@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WriteHub - Universal Writing &amp; Copywriting Terminal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">WriteHub</span>
+        <span class="brand-sub" data-i18n="brandSub">Independent Writing &amp; Copywriting Terminal | Sibling to CollabHub</span>
+      </div>
+      <div class="top-controls">
+        <span id="statusPill" class="pill-status">
+          <span id="statusDot" class="pill-dot"></span>
+          <span id="statusText">Booting</span>
+        </span>
+        <button id="btnCmdPalette" class="btn btn-sm" type="button">Ctrl+K</button>
+        <button id="btnLangToggle" class="btn btn-sm" type="button">EN</button>
+        <button id="btnThemeToggle" class="btn btn-sm" type="button" data-i18n="themeDark">Dark</button>
+      </div>
+    </div>
+    <nav class="nav-strip" aria-label="Workspaces">
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-tab="studio" type="button" data-i18n="tabStudio">Write &amp; Brief</button>
+        <button class="nav-tab" data-tab="audit" type="button" data-i18n="tabAudit">Audit &amp; Surgery</button>
+        <button class="nav-tab" data-tab="derive" type="button" data-i18n="tabDerive">Multi-Channel Derive</button>
+        <button class="nav-tab" data-tab="federation" type="button" data-i18n="tabFed">Voice Vault &amp; CollabHub</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <section id="ws-studio" class="workspace active" aria-labelledby="studioTitle">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h1 id="studioTitle" class="panel-title" data-i18n="studioEditorTitle">Draft, Task Prompt &amp; Evidence</h1>
+            <span id="liveCounter" class="meta-note">0 chars | 0 Hanzi | 0s spoken</span>
+          </div>
+
+          <div class="preset-row" aria-label="Sample presets">
+            <button id="presetWechat" class="btn btn-sm" type="button" data-i18n="presetWechat">WeChat Tech Case</button>
+            <button id="presetListing" class="btn btn-sm" type="button" data-i18n="presetListing">Digital SKU Copy</button>
+            <button id="presetEveryday" class="btn btn-sm" type="button" data-i18n="presetEveryday">Everyday Reply</button>
+            <button id="presetNovel" class="btn btn-sm" type="button" data-i18n="presetNovel">Fiction Scene</button>
+          </div>
+
+          <label class="field-label" for="promptInput" data-i18n="lblPrompt">Task Intent / Prompt (Auto-Route)</label>
+          <input id="promptInput" type="text" placeholder="e.g., Write a GitHub README or WeChat engineering note..." />
+
+          <label class="field-label" for="domainSelect" data-i18n="lblDomain">Orthogonal Domain (12 Profiles)</label>
+          <select id="domainSelect"></select>
+
+          <label class="field-label" for="evidenceInput" data-i18n="lblEvidence">Ground-Truth Evidence (Numbers, Versions, Specs)</label>
+          <textarea id="evidenceInput" class="mono" rows="3" placeholder="Paste factual measurements, prices, file counts, or research notes..."></textarea>
+
+          <label class="field-label" for="draftInput" data-i18n="lblDraft">Draft Text / Master Copy</label>
+          <textarea id="draftInput" rows="11" placeholder="Write or paste your draft here..."></textarea>
+
+          <div class="btn-row">
+            <button id="btnAutoRoute" class="btn" type="button" data-i18n="btnRoute">Route Prompt</button>
+            <button id="btnCompileBrief" class="btn" type="button" data-i18n="btnBrief">Compile Pre-Write Brief</button>
+            <button id="btnRunAudit" class="btn btn-primary" type="button" data-i18n="btnAudit">Run 6-Gate Audit</button>
+            <button id="btnRunDerive" class="btn" type="button" data-i18n="btnDerive">Derive Views</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title" data-i18n="briefTitle">Pre-Write Blueprint &amp; Firewall Contract</h2>
+            <span id="routeBadge" class="meta-note">domain: general_prose_biz</span>
+          </div>
+          <div id="briefPanel">
+            <p class="meta-note" data-i18n="briefEmpty">Click "Compile Pre-Write Brief" or "Route Prompt" to lock structural beats, evidence facts, and cross-domain rules before writing.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ws-audit" class="workspace" aria-labelledby="auditTitle">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="auditTitle" class="panel-title" data-i18n="auditHeading">Six-Gate Deterministic Audit &amp; Stylometry</h2>
+          <div class="btn-row" style="margin-top:0">
+            <button id="btnReAudit" class="btn btn-primary btn-sm" type="button" data-i18n="btnReAudit">Re-run Audit</button>
+            <button id="btnHandoffFromAudit" class="btn btn-sm" type="button" data-i18n="btnSendCollab">Prepare CollabHub Handoff</button>
+          </div>
+        </div>
+        <div id="auditVerdict" class="verdict-banner ok">
+          <span data-i18n="auditWaiting">Run an audit from the studio to inspect metrics and findings.</span>
+          <span id="auditDigest" class="meta-note"></span>
+        </div>
+        <div id="auditKpis" class="kpi-grid"></div>
+        <div class="grid-equal">
+          <div>
+            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="findingsTitle">Findings &amp; Fixes</h3>
+            <div id="findingsBox" class="finding-list"></div>
+          </div>
+          <div>
+            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="evidenceLockTitle">Evidence Lock &amp; Plugin Telemetry</h3>
+            <pre id="telemetryBox" class="code-box">{}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ws-derive" class="workspace" aria-labelledby="deriveTitle">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="deriveTitle" class="panel-title" data-i18n="deriveHeading">Single-Master Multi-Channel Derivation</h2>
+          <div class="btn-row" style="margin-top:0">
+            <button id="btnDeriveNow" class="btn btn-primary btn-sm" type="button" data-i18n="btnGenerateViews">Generate All Views</button>
+            <button id="btnCopyDerived" class="btn btn-sm" type="button" data-i18n="btnCopyOutput">Copy Current View</button>
+          </div>
+        </div>
+        <div id="deriveTabs" class="preset-row">
+          <button class="btn btn-sm btn-primary" data-target="wechat" type="button">WeChat 2026 HTML</button>
+          <button class="btn btn-sm" data-target="xhs" type="button">XHS 3:4 Cards</button>
+          <button class="btn btn-sm" data-target="short_video" type="button">9:16 Spoken Script</button>
+          <button class="btn btn-sm" data-target="ecommerce" type="button">Listing Copy</button>
+          <button class="btn btn-sm" data-target="overseas_en" type="button">Overseas EN</button>
+        </div>
+        <div class="grid-equal">
+          <div>
+            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="deriveRawTitle">Generated Output Source</h3>
+            <pre id="deriveSourceBox" class="code-box">Click "Generate All Views" to derive channel outputs from your master draft.</pre>
+          </div>
+          <div>
+            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="derivePreviewTitle">Rendered Preview</h3>
+            <div id="derivePreviewBox" class="preview-box">Preview ready.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ws-federation" class="workspace" aria-labelledby="fedTitle">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 id="fedTitle" class="panel-title" data-i18n="voiceTitle">Voice-DNA Extractor &amp; Drift Guard</h2>
+            <button id="btnExtractVoice" class="btn btn-primary btn-sm" type="button" data-i18n="btnExtractVoice">Extract Voice DNA</button>
+          </div>
+          <label class="field-label" for="voiceSampleInput" data-i18n="lblVoiceSample">Author Reference Corpus (500-2000 chars)</label>
+          <textarea id="voiceSampleInput" rows="6" placeholder="Paste real past writing from the target human voice to extract sentence burstiness, pronouns, and anchor terms..."></textarea>
+          <pre id="voiceResultBox" class="code-box" style="margin-top:10px;">{}</pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title" data-i18n="collabTitle">CollabHub (5290) &amp; A2A Peer Federation</h2>
+            <button id="btnRefreshFed" class="btn btn-sm" type="button" data-i18n="btnRefreshFed">Probe Peers</button>
+          </div>
+          <pre id="collabBox" class="code-box">Checking local daemon and sibling CollabHub...</pre>
+          <div class="btn-row">
+            <button id="btnBuildHandoff" class="btn btn-primary btn-sm" type="button" data-i18n="btnBuildHandoff">Build SHA-256 Handoff &amp; Blind Review</button>
+            <button id="btnViewA2A" class="btn btn-sm" type="button" data-i18n="btnViewA2A">Inspect A2A Agent Card</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;">
+        <div class="panel-head">
+          <h2 class="panel-title" data-i18n="matrixTitle">12 Orthogonal Domain Firewalls</h2>
+          <span class="meta-note">Zero cross-domain bleed</span>
+        </div>
+        <div class="table-wrap">
+          <table class="fw-table">
+            <thead>
+              <tr>
+                <th>Domain ID</th>
+                <th>Register</th>
+                <th>Language</th>
+                <th>Length Budget</th>
+                <th>Lead Contract</th>
+              </tr>
+            </thead>
+            <tbody id="domainMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="cmdDialog" class="cmd-modal" aria-labelledby="cmdTitle">
+    <div class="panel-head">
+      <h3 id="cmdTitle" class="panel-title">Quick Command Palette</h3>
+      <button id="btnCloseCmd" class="btn btn-sm" type="button">Esc</button>
+    </div>
+    <input id="cmdSearch" type="text" placeholder="Filter actions..." />
+    <div id="cmdList" class="cmd-list"></div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

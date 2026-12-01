@@ -1,0 +1,90 @@
+{
+  "pack_id": "novel_female",
+  "schema_version": "writehub_v1",
+  "language": "zh",
+  "description": "Restrained emotional fiction and sensory subtext prose (8%-24% dialogue ceiling, anti-melodrama, anti-author-intrusion).",
+  "exempt_registers": [
+    "formal_prose",
+    "en_clinical",
+    "en_landing",
+    "script_av",
+    "spoken_video",
+    "ecommerce_human"
+  ],
+  "rules": [
+    {
+      "id": "female-subtext-over-explain",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:其实[她他]心里早明白|命运似乎早已注定|这一刻[她他]终于懂得|原来爱就是|说到底不过是为了)"
+      ],
+      "message": "Author intrusion '{match}' over-explains emotional subtext instead of showing physical restraint.",
+      "suggestion": "Cut explanatory thesis and show a concrete physical gesture, temperature drop, or delayed object detail."
+    },
+    {
+      "id": "female-ceo-melodrama-cliche",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:猩红着眼眶|撕心裂肺地哭|冰冷彻骨的眼神|薄唇轻启|周身散发着生人勿近|掐住[她他]的下巴|将[她他]死死按在墙上)"
+      ],
+      "message": "Overused melodrama trope '{match}' breaks grounded emotional realism.",
+      "suggestion": "Replace melodramatic caricature with calm ordinary cruelty, polite distance, or understated body habits."
+    },
+    {
+      "id": "female-stock-tear-filler",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_per_1k": 1.8,
+      "patterns": [
+        "(?:泪水顺着脸颊滑落|晶莹的泪珠|眼眶瞬间红了|眼泪止不住地流|心如刀绞|痛彻心扉)"
+      ],
+      "message": "Repeated stock tear or chest-pain filler weakens genuine heartbreak impact.",
+      "suggestion": "Hold back direct crying words; convey grief through breathing pauses, practical chores, or visual misfocus."
+    },
+    {
+      "id": "female-half-quantifier-cluster",
+      "kind": "occurrence",
+      "severity": "advisory",
+      "max_count": 3,
+      "max_per_1k": 4.0,
+      "patterns": [
+        "一(?:丝|抹|缕)(?:苦笑|寒意|嘲讽|复杂|说不清|苦涩)"
+      ],
+      "message": "Vague emotional half-quantifier crutches appear too frequently.",
+      "suggestion": "Name exact acoustic or tactile perceptions rather than abstract emotional mists."
+    },
+    {
+      "id": "female-dialogue-band",
+      "kind": "metric",
+      "metric": "dialogue_ratio",
+      "min_value": 0.06,
+      "max_value": 0.25,
+      "min_chars_before_check": 600,
+      "severity": "advisory",
+      "message": "Dialogue ratio falls outside the restrained 6%-25% band for quiet emotional fiction.",
+      "suggestion": "Maintain internal acoustic space and sensory beats without padding dialogue turns."
+    },
+    {
+      "id": "female-couplet-balance-ceiling",
+      "kind": "metric",
+      "metric": "couplet_ratio",
+      "max_value": 0.38,
+      "min_chars_before_check": 600,
+      "severity": "advisory",
+      "message": "Adjacent sentence length symmetry creates mechanical cadence.",
+      "suggestion": "Mix clipped three-to-six-Hanzi cuts with fuller multi-clause observational sentences."
+    },
+    {
+      "id": "female-mobile-para-ceiling",
+      "kind": "metric",
+      "metric": "max_para_chars",
+      "max_value": 260,
+      "min_chars_before_check": 600,
+      "severity": "advisory",
+      "message": "Overly dense paragraph wall strains mobile vertical reading.",
+      "suggestion": "Split long descriptive blocks along eye-line shifts or breath beats."
+    }
+  ]
+}

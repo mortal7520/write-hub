@@ -1,0 +1,49 @@
+{
+  "pack_id": "novel_male",
+  "language": "zh",
+  "description": "Male-skew serial fiction (cold modern Chinese prose, anti-dialect, anti-translationese, bounded dialogue).",
+  "rules": [
+    {
+      "id": "male-translationese-connector-overload",
+      "kind": "occurrence",
+      "severity": "blocking",
+      "max_per_1k": 1.2,
+      "patterns": [
+        "(?:随即|偏偏|紧跟着|陡然|悄然|悄无声息|立时|待他|唯余|恰恰|宛如|仿佛|登时|旋即|蓦然)"
+      ],
+      "message": "Overuse of fake-archaic or translationese narrative connectors.",
+      "suggestion": "Drive scene progression via concrete physical cause and effect instead of adverb glue."
+    },
+    {
+      "id": "male-stock-facial-tell",
+      "kind": "occurrence",
+      "severity": "blocking",
+      "max_count": 0,
+      "patterns": [
+        "(?:目光(?:瞬间)?一凝|神色(?:彻底)?沉冷|脸色(?:瞬间)?白透|瞳孔微缩|喉结微滚|背脊一寸寸绷直|呼吸一滞)"
+      ],
+      "message": "Detected repetitive webnovel stock body-tell cliche.",
+      "suggestion": "Show specific hand actions, object interaction, or breathing pause instead of stock tells."
+    },
+    {
+      "id": "male-rural-dialect-cliche",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:外头|里头|这会儿|那会儿|啥时候|咋办|甭管|寻思)"
+      ],
+      "message": "Dialect filler '{match}' violates modern standard Chinese cold-prose rule.",
+      "suggestion": "Replace with clean standard Chinese phrasing."
+    },
+    {
+      "id": "male-dialogue-floor",
+      "kind": "metric",
+      "metric": "dialogue_ratio",
+      "min_value": 0.14,
+      "max_value": 0.36,
+      "min_chars_before_check": 800,
+      "severity": "advisory",
+      "message": "Dialogue ratio outside 14%-36% band for male suspense prose."
+    }
+  ]
+}

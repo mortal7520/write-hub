@@ -1,0 +1,38 @@
+{
+  "pack_id": "wechat_article",
+  "language": "zh",
+  "description": "WeChat Official Account deep nonfiction & column pack.",
+  "rules": [
+    {
+      "id": "wechat-fake-bold-list-spam",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_count": 3,
+      "mask_code": false,
+      "patterns": [
+        "(?m)^[-*]\\s*\\*\\*[^*\\n]{2,18}[：:]\\*\\*"
+      ],
+      "message": "Excessive AI-style '- **Label:** ...' bullet lists break authentic column voice.",
+      "suggestion": "Collapse unnecessary bullet labels into direct narrative paragraphs."
+    },
+    {
+      "id": "wechat-long-mobile-block",
+      "kind": "metric",
+      "metric": "long_mobile_paras",
+      "max_value": 4,
+      "severity": "advisory",
+      "message": "Too many dense paragraphs exceed 130 characters (~4 mobile screen lines).",
+      "suggestion": "Split heavy paragraphs at natural thought turns for phone readability."
+    },
+    {
+      "id": "wechat-moralizing-ending",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:这何尝不是一种|真正的胜出从来不是|未来的竞争归根结底是)"
+      ],
+      "message": "Inflated moralizing closer '{match}' weakens editorial punch.",
+      "suggestion": "End on a specific empirical takeaway or crisp actionable conclusion."
+    }
+  ]
+}

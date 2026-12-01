@@ -1,0 +1,48 @@
+{
+  "pack_id": "ad_law_cn",
+  "language": "zh",
+  "description": "China Advertising Law superlatives, efficacy/financial claims, spaced homophone traffic diversion, engagement bait, and internal QA draft leak guards.",
+  "exempt_registers": ["fiction_cold", "fiction_angst", "en_clinical"],
+  "rules": [
+    {
+      "id": "adlaw-absolute-superlatives",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:国家级|世界级|宇宙级|最高级|最佳|第一品牌|全网最低|全网第一|销量第一|排名第一|史无前例|绝无仅有|绝对有效|百分百有效|100%\\s*有效|顶级品质|天花板级|YYDS|闭眼入|稳赚不赔|包过|免考包过|包治|彻底根治|根治|第\\s*1\\s*(?:品牌|名|选择))"
+      ],
+      "message": "Prohibited absolute or inducement advertising phrase '{match}' detected.",
+      "suggestion": "Replace with verifiable product specs, test scope, or plain factual phrasing."
+    },
+    {
+      "id": "adlaw-medical-and-financial-hype",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:消炎杀菌|排毒养颜|溶脂瘦身|闪电减肥|暴瘦不反弹|一洗白|彻底祛斑|促生发|治疗失眠|财富自由|躺赚|零成本暴富|无本万利|保本保息|高收益零风险|日入过万|月入(?:十万|过万))"
+      ],
+      "message": "High-risk medical, cosmetic efficacy, or income inducement claim '{match}' detected.",
+      "suggestion": "Remove unverified efficacy or income guarantees and describe factual attributes only."
+    },
+    {
+      "id": "adlaw-homophone-diversion",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:薇\\s*信|威\\s*信|微\\s*[xX]|绿泡泡|某宝|某音|猫狗平台|小红薯私信|小破站私信|私聊暗号|主页简介加|(?<![A-Za-z0-9])(?:加\\s*[vV]|[vV]\\s*我|[vV][xX]\\s*(?:联系|加|详聊))(?![A-Za-z0-9]))"
+      ],
+      "message": "Off-platform homophone or split-character diversion '{match}' triggers platform throttling or bans.",
+      "suggestion": "Keep fulfillment instructions within native platform rules without coded diversion phrases."
+    },
+    {
+      "id": "adlaw-internal-qa-leak",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:内部文案草稿|未获外发(?:或发布)?授权|待补充截图|仅供参考请勿外传|内部评审记录|AI生成仅供参考|本轮未创建商品|修订记录[（(]20\\d{2})"
+      ],
+      "message": "Internal review or draft disclaimer '{match}' leaked into public-facing copy.",
+      "suggestion": "Strip internal audit headers before publishing customer-facing text."
+    }
+  ]
+}

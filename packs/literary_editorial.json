@@ -1,0 +1,76 @@
+{
+  "pack_id": "literary_editorial",
+  "schema_version": "writehub_v1",
+  "language": "zh",
+  "description": "Cross-domain literary cadence, translationese removal, and anti-reflection-tail editorial checks.",
+  "exempt_registers": [
+    "en_clinical",
+    "script_av"
+  ],
+  "rules": [
+    {
+      "id": "lit-translationese-connective",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_per_1k": 1.5,
+      "patterns": [
+        "(?:一种难以言喻的|仿佛被什么抽空了|不知过了多久，终于|在这一瞬间的寂静里|空气仿佛凝固了)"
+      ],
+      "message": "Translationese atmosphere filler blunts scene specificity.",
+      "suggestion": "Replace vague suspended-air formulas with concrete room noise, cold surfaces, or timed movement."
+    },
+    {
+      "id": "lit-reflection-tail-filler",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:归根结底，我们都在|或许这就是生活的本来面目|时间会给出最好的答案|这一场相遇教会了)"
+      ],
+      "exempt_registers": [
+        "formal_prose"
+      ],
+      "message": "Closing reflection statement '{match}' lectures the reader about theme.",
+      "suggestion": "End immediately after a concrete physical detail or unresolved dramatic beat."
+    },
+    {
+      "id": "lit-passive-noun-bloat",
+      "kind": "occurrence",
+      "severity": "advisory",
+      "max_per_1k": 3.0,
+      "patterns": [
+        "(?:的缺失导致了|的存在使得|的蔓延正在侵蚀|引发了深刻的思考)"
+      ],
+      "exempt_registers": [
+        "formal_prose"
+      ],
+      "message": "Abstract nominalization subject constructions flatten prose momentum.",
+      "suggestion": "Name human actors performing direct actions."
+    },
+    {
+      "id": "lit-long-run-sentence-cap",
+      "kind": "metric",
+      "metric": "max_sentence_len",
+      "max_value": 95,
+      "min_chars_before_check": 600,
+      "exempt_registers": [
+        "formal_prose"
+      ],
+      "severity": "advisory",
+      "message": "Single unbroken sentence exceeds breath threshold for natural read-aloud flow.",
+      "suggestion": "Break overstuffed clause chains at natural causal pivots."
+    },
+    {
+      "id": "lit-adj-delta-floor",
+      "kind": "metric",
+      "metric": "adj_delta",
+      "min_value": 2.8,
+      "min_chars_before_check": 600,
+      "exempt_registers": [
+        "formal_prose"
+      ],
+      "severity": "advisory",
+      "message": "Adjacent sentences have uniform lengths, creating robotic rhythm.",
+      "suggestion": "Introduce sharp contrast between brief declarative beats and fuller descriptive lines."
+    }
+  ]
+}

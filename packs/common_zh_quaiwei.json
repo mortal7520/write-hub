@@ -1,0 +1,70 @@
+{
+  "pack_id": "common_zh_quaiwei",
+  "language": "zh",
+  "description": "Eight Chinese AI-slop families with formal/legal/technical register exceptions (qu-ai-wei / Humanizer-zh model).",
+  "rules": [
+    {
+      "id": "zh-grandiose-opener",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:在当今数字化时代|随着人工智能的飞速发展|在快速变化的时代背景下)"
+      ],
+      "message": "Hollow macro filler opener '{match}' adds zero concrete information.",
+      "suggestion": "Delete filler and open with the concrete problem, event, or fact."
+    },
+    {
+      "id": "zh-signpost-scaffold",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:接下来让我们|让我们深入探讨|总而言之|综上所述|值得注意的是|不可否认的是)"
+      ],
+      "exempt_registers": ["formal_prose"],
+      "message": "Mechanical AI signpost phrase '{match}' breaks natural flow.",
+      "suggestion": "State the next point or conclusion directly without announcer scaffolding."
+    },
+    {
+      "id": "zh-false-antithesis",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_count": 1,
+      "patterns": [
+        "不是[^，。\n]{1,18}，而是[^，。\n]{1,24}"
+      ],
+      "message": "Repeated 'not X, but Y' symmetrical framing detected.",
+      "suggestion": "Preserve real semantic exclusions cleanly without dramatic symmetry crutches."
+    },
+    {
+      "id": "zh-buzzword-inflation",
+      "kind": "occurrence",
+      "severity": "blocking",
+      "max_per_1k": 1.5,
+      "patterns": [
+        "(?:赋能|闭环|抓手|底层逻辑|全景拆解|保姆级|重塑格局)"
+      ],
+      "message": "Dense corporate buzzword inflation without concrete actors or actions.",
+      "suggestion": "Replace abstract jargon with specific verbs and observable actions."
+    },
+    {
+      "id": "zh-repeated-paragraph-openers",
+      "kind": "repetition",
+      "severity": "review_required",
+      "prefix_chars": 5,
+      "max_consecutive_openers": 2,
+      "message": "Consecutive paragraphs share identical template openings.",
+      "suggestion": "Vary sentence structure and subject entry across consecutive blocks."
+    },
+    {
+      "id": "zh-mobile-sentence-burstiness",
+      "kind": "metric",
+      "metric": "sentence_cv",
+      "min_value": 0.22,
+      "min_chars_before_check": 400,
+      "exempt_registers": ["formal_prose", "en_clinical"],
+      "severity": "advisory",
+      "message": "Uniform sentence cadence suggests synthetic phrasing.",
+      "suggestion": "Mix crisp short sentences with fuller concrete clauses."
+    }
+  ]
+}

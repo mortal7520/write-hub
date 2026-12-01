@@ -1,0 +1,28 @@
+{
+  "pack_id": "general_prose_biz",
+  "language": "zh",
+  "description": "General formal writing, proposals, notices, and project docs (formal register strictly preserved).",
+  "rules": [
+    {
+      "id": "biz-pseudo-disclosure-scaffolding",
+      "kind": "existence",
+      "severity": "advisory",
+      "patterns": [
+        "(?:看似[\\u4e00-\\u9fff]{1,12}，实则|表面上是[\\u4e00-\\u9fff]{1,12}，本质上是|问题来了|答案很简单)"
+      ],
+      "message": "Theatrical self-Q&A / pseudo-revelation phrasing '{match}' delays core statement.",
+      "suggestion": "State causes and findings directly."
+    },
+    {
+      "id": "biz-weak-nominalization",
+      "kind": "occurrence",
+      "severity": "advisory",
+      "max_per_1k": 4.0,
+      "patterns": [
+        "(?:进行了(?:深入)?讨论|开展了(?:系统化)?实践|做出了(?:重要)?贡献)"
+      ],
+      "message": "Weak nominalized verb padding ('进行了...') can often become direct verbs.",
+      "suggestion": "Prefer direct concrete verbs when legal/formal terminology does not require nominalization."
+    }
+  ]
+}

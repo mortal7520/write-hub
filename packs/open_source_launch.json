@@ -1,0 +1,48 @@
+{
+  "pack_id": "open_source_launch",
+  "language": "en",
+  "description": "GitHub README, release notes, Show HN, and launch announcement hygiene: lead with verified metrics and real commands, zero hype.",
+  "rules": [
+    {
+      "id": "oss-launch-thrilled-opener",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:I['’]?m thrilled to announce|We are excited to unveil|Today marks a major milestone|今天非常激动地宣布|重磅开源发布)"
+      ],
+      "message": "Hype announcement opener '{match}' triggers developer skepticism.",
+      "suggestion": "Open with what the tool does, what problem it eliminates, and one concrete benchmark or command."
+    },
+    {
+      "id": "oss-ungrounded-adjective-soup",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_count": 1,
+      "patterns": [
+        "\\b(?:blazingly fast|next-gen(?:eration)?|revolutionary|effortlessly|cutting-edge|world-class|supercharge)\\b"
+      ],
+      "message": "Vague launch superlative '{match}' lacks measurable backing.",
+      "suggestion": "Replace with exact latency, dependency count, binary size, or supported protocols."
+    },
+    {
+      "id": "oss-emoji-hype-cluster",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "[🚀✨🔥💡🎯🌟]{2,}"
+      ],
+      "message": "Stacked decorative emoji cluster signals template-generated release copy.",
+      "suggestion": "Use clean headings and verified architecture tables instead of stacked emojis."
+    },
+    {
+      "id": "oss-readme-missing-quickstart",
+      "kind": "conditional",
+      "severity": "advisory",
+      "trigger_pattern": "(?:GitHub|CLI|install|pip install|npm install|MIT)",
+      "requires_pattern": "(?:```|python -m|git clone|usage|quickstart|快速开始)",
+      "mask_code": false,
+      "message": "Open-source project copy mentions installation/tooling without a runnable code snippet or quickstart command.",
+      "suggestion": "Include a minimal copy-pasteable command block that works offline or locally."
+    }
+  ]
+}

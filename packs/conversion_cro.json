@@ -1,0 +1,38 @@
+{
+  "pack_id": "conversion_cro",
+  "language": "zh",
+  "description": "Seven-Sweeps conversion hygiene, mobile fold readability, swap-test buzzwords, and ungrounded ROI claims.",
+  "exempt_registers": ["fiction_cold", "fiction_angst", "en_clinical"],
+  "rules": [
+    {
+      "id": "cro-ungrounded-roi-hype",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:10,?000%\\s*ROI|0\\.0001\\s*ms|日入过万|躺赚|月入十万|零成本暴富)"
+      ],
+      "message": "Ungrounded hyperbolic ROI or latency claim '{match}' fails conversion proof check.",
+      "suggestion": "Cite real measured latency, concrete hours saved, or emit [NEED: verified metric]."
+    },
+    {
+      "id": "cro-empty-generic-tagline",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:专为现代团队打造的一站式解决方案|让你的效率实现质的飞跃|开启全新工作方式|Built for modern teams|Unlock productivity at scale)"
+      ],
+      "message": "Generic Swap-Test failure '{match}' could describe any unrelated product.",
+      "suggestion": "Name the concrete user, pain point, workflow step, and measurable difference."
+    },
+    {
+      "id": "cro-passive-hero-opener",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:欢迎来到我们的官网|在当今竞争激烈的市场环境中|致力于成为行业领先者)"
+      ],
+      "message": "Passive filler opening '{match}' wastes the first 125-char above-the-fold slot.",
+      "suggestion": "Lead directly with the reader problem, concrete artifact, and measurable outcome."
+    }
+  ]
+}

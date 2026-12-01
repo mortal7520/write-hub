@@ -1,0 +1,28 @@
+{
+  "pack_id": "overseas_en",
+  "language": "en",
+  "description": "English landing page & SaaS product copy (Swap Test + anti-buzzword clarity).",
+  "rules": [
+    {
+      "id": "en-saas-buzzword-soup",
+      "kind": "occurrence",
+      "severity": "review_required",
+      "max_count": 1,
+      "patterns": [
+        "\\b(?:next-gen|world-class|supercharge|revolutionize|frictionless|effortlessly|streamline|synergy|robust solution)\\b"
+      ],
+      "message": "Generic SaaS buzzwords fail the competitor Swap Test.",
+      "suggestion": "Replace adjectives with concrete workflow steps, formats, or benchmark times."
+    },
+    {
+      "id": "en-empty-cta",
+      "kind": "existence",
+      "severity": "advisory",
+      "patterns": [
+        "(?:Click here|Learn more here|Submit now)"
+      ],
+      "message": "Vague CTA '{match}' hurts accessibility and conversion clarity.",
+      "suggestion": "Name the concrete action (e.g., Export bundle, Run local audit, Read CLI spec)."
+    }
+  ]
+}

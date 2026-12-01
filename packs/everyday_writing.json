@@ -1,0 +1,49 @@
+{
+  "pack_id": "everyday_writing",
+  "language": "zh",
+  "description": "Everyday emails, messages, replies, memos, and personal prose without robotic chatbot openings, forced bullet sprawl, or hollow sign-offs.",
+  "rules": [
+    {
+      "id": "everyday-email-bot-opener",
+      "kind": "existence",
+      "severity": "blocking",
+      "patterns": [
+        "(?:希望这封邮件(?:能)?找到你|非常感谢您的来信和宝贵时间|很高兴为您解答|I hope this email finds you well|Thank you for reaching out!)"
+      ],
+      "message": "Generic AI correspondence opener '{match}' sounds distant and automated.",
+      "suggestion": "Open directly with the context, question, or concrete decision."
+    },
+    {
+      "id": "everyday-hollow-closer",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:如果您有任何问题[，,]?请随时联系我|如有任何疑问欢迎随时沟通|期待与您的进一步合作|Please do not hesitate to reach out|Let me know if you need anything else!)"
+      ],
+      "message": "Scripted customer-service closing '{match}' weakens human warmth.",
+      "suggestion": "Close with the concrete next action, timeline, or a natural conversational line."
+    },
+    {
+      "id": "everyday-overstructured-short-reply",
+      "kind": "occurrence",
+      "severity": "advisory",
+      "max_count": 3,
+      "patterns": [
+        "(?m)^\\s*(?:\\d+\\.|[-*])\\s+\\*\\*[^*\\n]{1,16}[：:]\\*\\*"
+      ],
+      "exempt_registers": ["formal_prose", "en_clinical"],
+      "message": "Repeated bold-lead bullet templates turn everyday prose into a slide deck.",
+      "suggestion": "Combine short points into natural paragraphs when writing messages or personal notes."
+    },
+    {
+      "id": "everyday-fake-profundity",
+      "kind": "existence",
+      "severity": "review_required",
+      "patterns": [
+        "(?:这不仅是一次[^，。\n]{1,16}，更是一次|归根结底[，,]真正的|这何尝不是一种|At the end of the day,|More importantly, it reminds us)"
+      ],
+      "message": "Unsolicited philosophical closer '{match}' adds unearned weight to everyday writing.",
+      "suggestion": "End on the concrete detail, observation, or plain request."
+    }
+  ]
+}

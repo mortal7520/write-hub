@@ -1,0 +1,17 @@
+# WriteHub v2.0.0 - Universal Writing, Everyday Writing ("写字"), Copywriting & Stylometry Terminal
+
+WriteHub is a standalone, local-first, zero-dependency editorial and copywriting cortex (Python >= 3.10 stdlib + vanilla ES2022) running cleanly alongside CollabHub (`127.0.0.1:5290`).
+
+## Primary Interfaces
+- Web Editorial Studio v2 (6 workspaces, works offline via `?demo=1`): http://127.0.0.1:5292/
+- A2A Agent Card: http://127.0.0.1:5292/.well-known/agent-card.json
+- Health & Peer Probe: http://127.0.0.1:5292/health
+- OTLP GenAI Trace Export (metadata-only): http://127.0.0.1:5292/api/traces/otlp
+- Streamable HTTP MCP Endpoint (`?profile=core|studio|full`): http://127.0.0.1:5292/mcp
+- CLI Binary: `wh` / `write-hub` (24 subcommands: `doctor`, `domains`, `route`, `init`, `brief`, `lint`, `fact-lock`, `derive`, `audit`, `polish`, `everyday`, `learn-diff`, `plan-longform`, `claim-graph`, `arena`, `recipes`, `memory`, `voice-dna`, `canon-check`, `sanitize`, `collab-status`, `hook`, `hud`, `serve`, `tui`, `mcp`)
+
+## Core Capabilities
+- **12 Orthogonal Writing Domains**: `novel_male`, `novel_female`, `drama_vertical`, `wechat_article`, `xhs_cards`, `short_video_script`, `ecommerce_listing`, `overseas_en_copy`, `tech_security_report`, `general_prose_biz`, `everyday_writing`, `open_source_launch`.
+- **11 Loaded Specialist Plugins**: `stylometry_v2` (generation-vs-edit separation), `voice_dna`, `editorial_council`, `compliance_guard`, `conversion_engine`, `span_lock`, `script_bridge`, `degeneration_guard`, `translationese_guard`, `preference_learner` (`PRELUDE`/`CIPHER`/`PROSE` + `AnchorWheel`), `copy_arena`.
+- **Byte-Identical Structural Polisher**: `subtle`, `balanced`, `full`, `voice-match`, `formal-safe` preserving code blocks, inline code, URLs, frontmatter, headings, and tables verbatim via PUA checksum tokens.
+- **24 Built-In Recipes & FTS5/BM25 Governed Memory**: searchable playbooks and versioned style/glossary/taboo rules with `speculative -> observed -> verified` promotion.

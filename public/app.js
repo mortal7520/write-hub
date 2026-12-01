@@ -3,90 +3,142 @@
 
   const I18N = {
     zh: {
-      brandSub: "独立全品类写作与文案终端 | 与 CollabHub 并列协同",
+      brandSub: "独立全品类写作、日常写字与文案终端 | 与 CollabHub 并列协同",
       themeDark: "深色",
       themeLight: "浅纸",
-      tabStudio: "写作与蓝图",
-      tabAudit: "六门审校与计量",
-      tabDerive: "一稿多端派生",
-      tabFed: "声纹库与双枢联动",
+      tabStudio: "写作与日常写字",
+      tabPolish: "确定性净稿台",
+      tabAudit: "六门审校与事实图",
+      tabDerive: "竞技场与多端派生",
+      tabVoice: "声纹与自进化",
+      tabRecipes: "24配方与双枢联动",
       studioEditorTitle: "任务意图、草稿与事实依据",
       presetWechat: "公众号实测长文",
       presetListing: "闲鱼数字品文案",
       presetEveryday: "日常沟通与写字",
       presetNovel: "小说片段",
       lblPrompt: "写作任务意图 (自动路由)",
-      lblDomain: "12 域正交赛道配置",
+      lblDomain: "12 域正交赛道",
+      lblRecipient: "日常写字对象",
+      lblTargetWords: "长文预算字数",
       lblEvidence: "一手事实依据 (数字、版本、清单、日期)",
       lblDraft: "待审正文 / 母稿输入",
       btnRoute: "自动路由",
       btnBrief: "生成写前蓝图",
+      btnEveryday: "日常写字框架",
+      btnLongform: "长文分段预算",
       btnAudit: "执行六门全审",
-      btnDerive: "派生多端成品",
-      briefTitle: "写前蓝图与文风防火墙契约",
-      briefEmpty: "点击“生成写前蓝图”或“自动路由”，在落笔前先锁定段落节奏、事实锚点与跨领域禁忌。",
-      auditHeading: "六门确定性审校与计量体检",
+      btnQuickPolish: "一键净稿",
+      briefTitle: "写前蓝图、日常框架与长文规划",
+      briefEmpty: "点击写前蓝图、日常写字框架或长文分段预算，先锁定结构、篇幅与防火墙契约。",
+      polishHeading: "确定性多档净稿台 (代码 / URL / 表格字节级原样保护)",
+      btnRunPolish: "执行净稿清洗",
+      btnApplyPolish: "写回左侧正文",
+      polishWaiting: "运行净稿后可查看字节级结构守恒状态、净稿结果与前后差分。",
+      polishOutTitle: "清洗后正文",
+      polishDiffTitle: "Unified Diff 与已应用规则",
+      auditHeading: "六门确定性审校、异议隔离与原子事实图",
       btnReAudit: "重新体检",
+      btnClaimGraph: "原子事实对齐图",
       btnSendCollab: "打包 CollabHub 盲审交接",
-      auditWaiting: "在“写作与蓝图”中运行全审后，可在此查看指标与修改定位。",
-      findingsTitle: "问题清单与手术建议",
-      evidenceLockTitle: "事实锁与插件遥测",
+      auditWaiting: "在工作台运行全审后，可在此查看定量指标、外科手术修改与事实对齐结果。",
+      findingsTitle: "外科手术问题清单与改法",
+      evidenceLockTitle: "原子事实图 (SAFE F1) 与 11 插件遥测",
       deriveHeading: "单母稿多端零幻觉派生",
       btnGenerateViews: "一键生成全部视图",
       btnCopyOutput: "复制当前视图",
       deriveRawTitle: "生成源码 / 文本",
       derivePreviewTitle: "移动端排版预览",
+      arenaHeading: "14 模块漏斗、5 屏视觉文案与 Bradley-Terry 竞技场",
+      btnRunArena: "对比评测排序",
+      btnCompileFunnel: "编译 14 模块漏斗与 5 屏卡",
+      arenaResultTitle: "对战排行榜与推理链",
       voiceTitle: "作者声纹 DNA 提取与漂移校验",
       btnExtractVoice: "提取声纹 DNA",
       lblVoiceSample: "参考样章 (500 到 2000 字真人历史写作)",
-      collabTitle: "CollabHub (5290) 与 A2A 双枢联动",
+      memoryHeading: "可控 FTS5/BM25 术语与文风记忆库",
+      btnSearchMem: "检索记忆库",
+      learnDiffTitle: "PRELUDE/CIPHER 编辑差分自进化",
+      btnLearnDiff: "从我的修改学习",
+      btnSyncAnchorWheel: "摄取 AnchorWheel 侧边栏修改",
+      lblDiffBefore: "原始草稿 / AI 输出 (Before)",
+      lblDiffAfter: "我改完后的定稿 (After)",
+      recipesHeading: "24 套内置高频写作与日常写字配方 (点击一键加载)",
+      collabTitle: "CollabHub (5290)、A2A 与 OTLP 双枢联动",
       btnRefreshFed: "探测节点状态",
-      btnBuildHandoff: "生成 SHA-256 交接包与冷读提示",
+      btnBuildHandoff: "生成 SHA-256 交接包",
       btnViewA2A: "查看 A2A 能力卡片",
+      btnViewOtlp: "OTLP 追踪摘要",
       matrixTitle: "12 域文风正交防火墙矩阵",
       copied: "已复制"
     },
     en: {
-      brandSub: "Independent Writing & Copywriting Terminal | Sibling to CollabHub",
+      brandSub: "Independent Writing, Everyday Prose & Copywriting Terminal | Peer to CollabHub",
       themeDark: "Dark",
       themeLight: "Paper",
       tabStudio: "Write & Brief",
-      tabAudit: "Audit & Surgery",
-      tabDerive: "Multi-Channel Derive",
-      tabFed: "Voice Vault & CollabHub",
+      tabPolish: "Polish & Diff",
+      tabAudit: "Audit & Claims",
+      tabDerive: "Arena & Derive",
+      tabVoice: "Voice & Evolution",
+      tabRecipes: "24 Recipes & Peers",
       studioEditorTitle: "Draft, Task Prompt & Evidence",
       presetWechat: "WeChat Tech Case",
       presetListing: "Digital SKU Copy",
       presetEveryday: "Everyday Reply",
       presetNovel: "Fiction Scene",
       lblPrompt: "Task Intent / Prompt (Auto-Route)",
-      lblDomain: "Orthogonal Domain (12 Profiles)",
+      lblDomain: "12 Orthogonal Domains",
+      lblRecipient: "Everyday Recipient",
+      lblTargetWords: "Longform Budget",
       lblEvidence: "Ground-Truth Evidence (Numbers, Versions, Specs)",
       lblDraft: "Draft Text / Master Copy",
       btnRoute: "Route Prompt",
-      btnBrief: "Compile Pre-Write Brief",
+      btnBrief: "Pre-Write Brief",
+      btnEveryday: "Everyday Blueprint",
+      btnLongform: "Longform DAG",
       btnAudit: "Run 6-Gate Audit",
-      btnDerive: "Derive Views",
-      briefTitle: "Pre-Write Blueprint & Firewall Contract",
-      briefEmpty: "Click Compile Pre-Write Brief or Route Prompt to lock structural beats, evidence anchors, and firewall limits before drafting.",
-      auditHeading: "Six-Gate Deterministic Audit & Stylometry",
+      btnQuickPolish: "Polish Draft",
+      briefTitle: "Pre-Write Blueprint & Planner Contract",
+      briefEmpty: "Compile a Pre-Write Brief, Everyday Blueprint, or Longform DAG before drafting.",
+      polishHeading: "Deterministic Polisher (Byte-Identical Code, URLs & Tables)",
+      btnRunPolish: "Polish Active Draft",
+      btnApplyPolish: "Replace Studio Draft",
+      polishWaiting: "Run deterministic polish to clean slop and typography while guaranteeing structure invariants.",
+      polishOutTitle: "Polished Output",
+      polishDiffTitle: "Unified Diff & Applied Fixes",
+      auditHeading: "Six-Gate Audit, Surgical Brief & Atomic Claim Graph",
       btnReAudit: "Re-run Audit",
+      btnClaimGraph: "Atomic Claim Graph",
       btnSendCollab: "Prepare CollabHub Handoff",
-      auditWaiting: "Run an audit from Write & Brief to inspect quantitative metrics and findings.",
-      findingsTitle: "Findings & Surgical Fixes",
-      evidenceLockTitle: "Evidence Lock & Plugin Telemetry",
+      auditWaiting: "Run an audit from Write & Brief to inspect stylometry, claim alignment, and fixes.",
+      findingsTitle: "Surgical Findings & Fixes",
+      evidenceLockTitle: "Claim Graph (SAFE F1) & 11-Plugin Telemetry",
       deriveHeading: "Single-Master Multi-Channel Derivation",
       btnGenerateViews: "Generate All Views",
       btnCopyOutput: "Copy Current View",
       deriveRawTitle: "Generated Output Source",
       derivePreviewTitle: "Rendered Preview",
+      arenaHeading: "14-Module Funnel, 5-Slide Spec & Bradley-Terry Arena",
+      btnRunArena: "Rank Variants",
+      btnCompileFunnel: "14-Module Funnel & 5-Slide Deck",
+      arenaResultTitle: "Arena Leaderboard & Funnel Output",
       voiceTitle: "Voice-DNA Extractor & Drift Guard",
       btnExtractVoice: "Extract Voice DNA",
       lblVoiceSample: "Author Reference Corpus (500-2000 chars)",
-      collabTitle: "CollabHub (5290) & A2A Peer Federation",
+      memoryHeading: "Governed FTS5/BM25 Glossary & Style Memory",
+      btnSearchMem: "Search / Refresh",
+      learnDiffTitle: "PRELUDE/CIPHER Edit-Diff Self-Evolution",
+      btnLearnDiff: "Learn From My Edit",
+      btnSyncAnchorWheel: "Ingest AnchorWheel",
+      lblDiffBefore: "Original / AI Draft (Before)",
+      lblDiffAfter: "My Manual Edit (After)",
+      recipesHeading: "24 Built-in Writing & Copywriting Recipes (Click to Load)",
+      collabTitle: "CollabHub (5290), A2A & OTLP Peer Federation",
       btnRefreshFed: "Probe Peers",
-      btnBuildHandoff: "Build SHA-256 Handoff & Blind Review",
-      btnViewA2A: "Inspect A2A Agent Card",
+      btnBuildHandoff: "Build SHA-256 Handoff",
+      btnViewA2A: "Inspect A2A Card",
+      btnViewOtlp: "OTLP Traces",
       matrixTitle: "12 Orthogonal Domain Firewalls",
       copied: "Copied"
     }
@@ -105,6 +157,33 @@
     { domain_id: "general_prose_biz", display_name: "Formal Proposal & Business Memo", language: "zh", register: "formal_prose", recommended_length_min: 80, recommended_length_max: 5000, lead_track: "unified" },
     { domain_id: "everyday_writing", display_name: "Everyday Writing, Emails & Notes", language: "zh", register: "everyday_human", recommended_length_min: 40, recommended_length_max: 2500, lead_track: "unified" },
     { domain_id: "open_source_launch", display_name: "GitHub README, Releases & Show HN", language: "en", register: "oss_launch", recommended_length_min: 120, recommended_length_max: 4500, lead_track: "unified" }
+  ];
+
+  const DEMO_RECIPES = [
+    { slug: "everyday-quick-reply", category: "everyday", domain_id: "everyday_writing", title: "Direct Workplace / Peer Reply", summary: "Conclusion first, concrete time slot, zero apologetic bloat." },
+    { slug: "say-no-without-friction", category: "everyday", domain_id: "everyday_writing", title: "Refuse Politely Without Over-Explaining", summary: "One-clause acknowledge, clear boundary, narrower option." },
+    { slug: "rough-notes-to-memo", category: "everyday", domain_id: "everyday_writing", title: "Turn Bullet Notes Into Clean Prose", summary: "Synthesize scattered bullets into crisp factual paragraphs." },
+    { slug: "en-zh-de-translationese", category: "everyday", domain_id: "everyday_writing", title: "EN->ZH De-Translationese Polish", summary: "Break nested '的' chains and empty nominalizations cleanly." },
+    { slug: "incident-apology-update", category: "everyday", domain_id: "everyday_writing", title: "Own Miss & Ship Verified Fix", summary: "One-line ownership, verified diff, exact re-check time." },
+    { slug: "anchor-wheel-voice-clone", category: "everyday", domain_id: "everyday_writing", title: "Evolve Style From My Real Edits", summary: "Ingest sidebar manual diffs into verified CIPHER rules." },
+    { slug: "github-readme-launch", category: "tech_oss", domain_id: "open_source_launch", title: "GitHub README Launch Kit", summary: "Mechanism first, reproducible commands, benchmark table." },
+    { slug: "release-notes-changelog", category: "tech_oss", domain_id: "open_source_launch", title: "Grounded Release Notes", summary: "Bind every highlight to tested outputs without hype." },
+    { slug: "show-hn-post", category: "tech_oss", domain_id: "open_source_launch", title: "Show HN Empirical Story", summary: "Real bottleneck, architecture trade-off, honest scope limits." },
+    { slug: "bug-bounty-clinical-report", category: "tech_oss", domain_id: "tech_security_report", title: "Clinical Vulnerability Report", summary: "Two-sentence summary, exact request/response repro, zero hype." },
+    { slug: "rfc-adr-synthesis", category: "tech_oss", domain_id: "tech_security_report", title: "Architecture Decision Record", summary: "Options matrix, rejected alternatives, blast radius, rollback." },
+    { slug: "wechat-empirical-column", category: "copy_media", domain_id: "wechat_article", title: "WeChat Empirical Column", summary: "Mobile-scannable short blocks + safe 2026 inline HTML." },
+    { slug: "wechat-friend-chat-viral", category: "copy_media", domain_id: "wechat_article", title: "WeChat Low-Defense Essay", summary: "Conversational opening pitfall + verified empirical close." },
+    { slug: "xhs-5card-visual-deck", category: "copy_media", domain_id: "xhs_cards", title: "Xiaohongshu 3:4 Card Deck", summary: "<=12-char hook cover, 3 comparison cards, clean CTA." },
+    { slug: "xianyu-peer-seller-sku", category: "copy_media", domain_id: "ecommerce_listing", title: "Peer Builder Digital SKU Copy", summary: "Exact file count, fit/non-fit boundary, delivery terms." },
+    { slug: "douyin-3s-spoken-hook", category: "copy_media", domain_id: "short_video_script", title: "Short-Video 3s Spoken Hook", summary: "[Visual | Sec | Spoken] timeline at 180-220 Hanzi/min." },
+    { slug: "saas-landing-seven-sweeps", category: "copy_media", domain_id: "overseas_en_copy", title: "SaaS Landing (Seven Sweeps)", summary: "Pass Competitor Swap Test and lock concrete metrics." },
+    { slug: "ab-headline-arena", category: "copy_media", domain_id: "ecommerce_listing", title: "Bradley-Terry Variant Arena", summary: "Rank 2-8 titles/drafts on grounding, purity, specificity." },
+    { slug: "ecommerce-5slide-main-images", category: "copy_media", domain_id: "ecommerce_listing", title: "5-Slide Main Image Spec", summary: "Hero <=10 chars + comparison + specs + boundary + fulfillment." },
+    { slug: "tomato-serial-chapter", category: "narrative", domain_id: "novel_male", title: "Fast-Paced Serial Chapter", summary: "2-3 Pressure Units, conflict <300 chars, sharp end hook." },
+    { slug: "qidian-worldbuilding-chapter", category: "narrative", domain_id: "novel_male", title: "Structured World-Building Chapter", summary: "Resource/injury canon tracking, smart opponent motives." },
+    { slug: "female-angst-restraint-scene", category: "narrative", domain_id: "novel_female", title: "Restrained Literary Scene", summary: "Close FID sensory objects, zero melodramatic clichés." },
+    { slug: "vertical-drama-9x16-episode", category: "narrative", domain_id: "drama_vertical", title: "9:16 Vertical Micro-Drama Ep", summary: "3s visual hook, shootable action, <=30% VO cap." },
+    { slug: "three-layer-story-deslop", category: "narrative", domain_id: "novel_male", title: "3-Layer Story Deslop Pass", summary: "Expression + pacing + causality check keeping cadence alive." }
   ];
 
   const PRESETS = {
@@ -139,9 +218,11 @@
     theme: "light",
     demoMode: new URLSearchParams(window.location.search).has("demo") || window.location.protocol === "file:" || window.location.hostname.endsWith("github.io"),
     domains: DEMO_DOMAINS,
+    recipes: DEMO_RECIPES,
     domainManuallySelected: false,
     lastBrief: null,
     lastAudit: null,
+    lastPolished: "",
     lastDerived: {},
     activeDeriveTarget: "wechat",
     healthInfo: null
@@ -208,7 +289,32 @@
     }
   }
 
-  // Deterministic offline fallback mirrors backend routing/lint/derive for static GitHub Pages ?demo=1
+  function renderRecipesGrid(filterText = "") {
+    const grid = $("recipesGrid");
+    if (!grid) return;
+    const q = filterText.trim().toLowerCase();
+    const list = state.recipes.filter((r) => !q || (r.slug + " " + r.category + " " + r.domain_id + " " + r.title + " " + r.summary).toLowerCase().includes(q));
+    grid.innerHTML = "";
+    list.forEach((r) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "recipe-card";
+      card.innerHTML =
+        "<div class='recipe-card-meta'>" + escapeHtml(r.category) + " | " + escapeHtml(r.domain_id) + "</div>" +
+        "<div class='recipe-card-title'>" + escapeHtml(r.title) + "</div>" +
+        "<div class='recipe-card-desc'>" + escapeHtml(r.summary) + "</div>";
+      card.addEventListener("click", () => {
+        $("promptInput").value = r.title + ": " + r.summary;
+        state.domainManuallySelected = true;
+        $("domainSelect").value = r.domain_id;
+        switchTab("studio");
+        doBrief();
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  // Deterministic offline fallbacks for static GitHub Pages ?demo=1
   function demoRoute(prompt, explicit) {
     if (explicit) return { domain_id: explicit, confidence: 1.0, matched_by: "explicit", matched_terms: [] };
     const low = (prompt || "").toLowerCase();
@@ -251,6 +357,21 @@
     };
   }
 
+  function demoPolish(payload) {
+    const raw = payload.text || "";
+    const out = raw
+      .replace(/值得注意的是[，,]?\s*|需要指出的是[，,]?\s*|总而言之[，,]?\s*/g, "")
+      .replace(/\u00b7|\u30fb/g, " - ");
+    return {
+      mode: payload.mode || "balanced",
+      domain_id: payload.domain_id || "everyday_writing",
+      polished_text: out,
+      applied_fixes: out !== raw ? ["demo-slop-strip"] : [],
+      invariants_verified: true,
+      unified_diff: out === raw ? "" : "- " + raw.slice(0, 80) + "\n+ " + out.slice(0, 80)
+    };
+  }
+
   function demoAudit(payload) {
     const txt = payload.text || "";
     const domId = payload.domain_id || "general_prose_biz";
@@ -279,9 +400,10 @@
         hanzi_count: hanzi,
         char_count: txt.replace(/\s+/g, "").length,
         findings,
-        metrics: { sentence_cv: 0.34, adj_delta: 4.5, dialogue_ratio: 0.08, seven_sweeps_score: blocking ? 64 : 92 }
+        metrics: { sentence_cv: 0.34, adj_delta: 4.5, dialogue_ratio: 0.08, lexical_density: 0.68 }
       },
       evidence: { passed: true, locked_facts_count: (payload.evidence_text || "").trim() ? 3 : 0, ungrounded_claims: [] },
+      claim_graph: { claims_count: 2, supported_count: 2, contradicted_count: 0, unverified_count: 0, factuality_f1: 1.0 },
       plugins: [{ module: "demo_offline_engine", owner: "local", loaded: true, passed: blocking === 0 }],
       blocking_reasons: blocking ? findings.map((f) => f.rule_id) : []
     };
@@ -330,14 +452,14 @@
     const text = $("statusText");
     if (state.demoMode || !state.healthInfo) {
       dot.classList.add("offline");
-      text.textContent = "Static Demo Mode | 12 Domains";
+      text.textContent = "Static Demo | 12 Domains";
       return;
     }
     dot.classList.remove("offline");
     const h = state.healthInfo;
     const ch = h.collabhub && h.collabhub.available ? "CollabHub ON" : "Standalone";
     const pl = Array.isArray(h.plugins_loaded) ? h.plugins_loaded.length : 0;
-    text.textContent = "Port " + h.port + " | " + pl + "/7 Plugins | " + ch;
+    text.textContent = "Port " + h.port + " | " + pl + " Plugins | " + ch;
   }
 
   function renderBrief(brief) {
@@ -361,7 +483,7 @@
     hBeats.innerHTML = "<label class='field-label'>Structural Beats</label>";
     const ul = document.createElement("ul");
     ul.className = "beat-list";
-    (brief.structural_beats || []).forEach((b) => {
+    (brief.structural_beats || brief.beats || []).forEach((b) => {
       const li = document.createElement("li");
       li.textContent = b;
       ul.appendChild(li);
@@ -369,23 +491,39 @@
     hBeats.appendChild(ul);
     box.appendChild(hBeats);
 
-    const hLim = document.createElement("div");
-    hLim.innerHTML = "<label class='field-label'>Firewall Hard Limits</label>";
-    const ul2 = document.createElement("ul");
-    ul2.className = "beat-list";
-    (brief.hard_limits || []).forEach((l) => {
-      const li = document.createElement("li");
-      li.textContent = l;
-      ul2.appendChild(li);
-    });
-    hLim.appendChild(ul2);
-    box.appendChild(hLim);
+    if (brief.hard_limits || brief.avoid_cliches) {
+      const hLim = document.createElement("div");
+      hLim.innerHTML = "<label class='field-label'>Guardrails &amp; Firewalls</label>";
+      const ul2 = document.createElement("ul");
+      ul2.className = "beat-list";
+      (brief.hard_limits || brief.avoid_cliches || []).forEach((l) => {
+        const li = document.createElement("li");
+        li.textContent = l;
+        ul2.appendChild(li);
+      });
+      hLim.appendChild(ul2);
+      box.appendChild(hLim);
+    }
+
+    if (Array.isArray(brief.sections)) {
+      const sDiv = document.createElement("div");
+      sDiv.innerHTML = "<label class='field-label'>STORM / AgentWrite Sections (" + brief.allocated_words_sum + " words)</label>";
+      const sUl = document.createElement("ul");
+      sUl.className = "beat-list";
+      brief.sections.forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent = s.section_id + " [" + s.word_budget + "w] " + s.title + " (" + s.perspective_lens + ")";
+        sUl.appendChild(li);
+      });
+      sDiv.appendChild(sUl);
+      box.appendChild(sDiv);
+    }
 
     const evCount = (brief.locked_evidence || []).length;
     const evDiv = document.createElement("p");
     evDiv.className = "meta-note";
     evDiv.textContent = "Locked Evidence Anchors: " + evCount + " | Length Budget: " +
-      (brief.length_budget ? brief.length_budget.min + "-" + brief.length_budget.max : "auto");
+      (brief.length_budget ? brief.length_budget.min + "-" + brief.length_budget.max : (brief.recommended_max_chars || "auto"));
     box.appendChild(evDiv);
   }
 
@@ -397,11 +535,12 @@
     $("auditDigest").textContent = "domain=" + rep.domain_id;
 
     const m = (rep.lint && rep.lint.metrics) || {};
+    const cg = rep.claim_graph || (rep.evidence && rep.evidence.claim_graph) || {};
     const kpis = [
       ["Hanzi", rep.lint ? rep.lint.hanzi_count : 0],
       ["Sentence CV", m.sentence_cv !== undefined ? m.sentence_cv : "-"],
-      ["Adj Delta", m.adj_delta !== undefined ? m.adj_delta : "-"],
-      ["Dialogue", m.dialogue_ratio !== undefined ? m.dialogue_ratio : "-"],
+      ["Lex Density", m.lexical_density !== undefined ? m.lexical_density : "-"],
+      ["Claim F1", cg.factuality_f1 !== undefined ? cg.factuality_f1 : "-"],
       ["Facts Locked", rep.evidence ? rep.evidence.locked_facts_count : 0],
       ["Plugins Active", Array.isArray(rep.plugins) ? rep.plugins.length : 0]
     ];
@@ -426,7 +565,7 @@
       const okItem = document.createElement("div");
       okItem.className = "finding-item";
       okItem.style.borderLeftColor = "var(--status-ok)";
-      okItem.textContent = "Zero lint, firewall, compliance, or evidence-drift issues detected.";
+      okItem.textContent = "Zero lint, firewall, compliance, degeneration, or evidence-drift issues detected.";
       fBox.appendChild(okItem);
     } else {
       allFindings.forEach((f) => {
@@ -449,7 +588,13 @@
     }
 
     $("telemetryBox").textContent = JSON.stringify(
-      { evidence: rep.evidence, plugins: rep.plugins, need_unlocks: rep.need_unlocks || [] },
+      {
+        evidence: rep.evidence,
+        claim_graph: cg,
+        writer_surgical_brief: rep.writer_surgical_brief || [],
+        plugins: rep.plugins,
+        need_unlocks: rep.need_unlocks || []
+      },
       null,
       2
     );
@@ -521,6 +666,70 @@
     renderBrief(res);
   }
 
+  async function doEveryday() {
+    const res = await apiPost(
+      "/api/everyday",
+      { prompt: $("promptInput").value || "回复消息", recipient: $("recipientSelect").value, key_points: $("evidenceInput").value },
+      (p) => ({
+        domain_id: "everyday_writing",
+        pipeline_role: "Everyday Writing -> recipient=" + p.recipient,
+        beats: [
+          "1. Name conclusion or exact time slot directly in sentence one.",
+          "2. Keep verified key points crisp without corporate clichés.",
+          "3. End cleanly without defensive over-apologies."
+        ],
+        avoid_cliches: ["希望这封邮件", "全面赋能", "不要误会"],
+        recommended_max_chars: p.recipient === "friend" ? 180 : 320
+      })
+    );
+    $("domainSelect").value = "everyday_writing";
+    state.domainManuallySelected = true;
+    renderBrief(res);
+  }
+
+  async function doPlanLongform() {
+    const res = await apiPost(
+      "/api/plan-longform",
+      {
+        prompt: $("promptInput").value || "Longform Empirical Guide",
+        domain_id: state.domainManuallySelected ? ($("domainSelect").value || null) : null,
+        target_words: Number($("targetWordsInput").value) || 3000,
+        evidence_text: $("evidenceInput").value
+      },
+      (p) => ({
+        domain_id: p.domain_id || "wechat_article",
+        pipeline_role: "STORM + AgentWrite Planner (" + p.target_words + " words)",
+        allocated_words_sum: p.target_words,
+        sections: [
+          { section_id: "S1", title: "Cold Lead & Concrete Stakes", word_budget: Math.round(p.target_words * 0.2), perspective_lens: "First-Time Reader" },
+          { section_id: "S2", title: "Core Mechanism & Empirical Proof", word_budget: Math.round(p.target_words * 0.45), perspective_lens: "Practitioner" },
+          { section_id: "S3", title: "Trade-Offs, Boundaries & Close", word_budget: p.target_words - Math.round(p.target_words * 0.2) - Math.round(p.target_words * 0.45), perspective_lens: "Skeptic" }
+        ]
+      })
+    );
+    renderBrief(res);
+  }
+
+  async function doPolish(switchToTab) {
+    const res = await apiPost(
+      "/api/polish",
+      {
+        text: $("draftInput").value,
+        domain_id: $("domainSelect").value || "everyday_writing",
+        mode: $("polishModeSelect") ? $("polishModeSelect").value : "balanced"
+      },
+      demoPolish
+    );
+    state.lastPolished = res.polished_text || "";
+    $("polishOutputBox").textContent = state.lastPolished;
+    $("polishStatusText").textContent = res.invariants_verified
+      ? "INVARIANTS 100% VERIFIED | Code, URLs, Headings & Tables byte-identical"
+      : "INVARIANT ROLLBACK APPLIED";
+    $("polishDeltaMeta").textContent = "fixes=" + (res.applied_fixes || []).length;
+    $("polishDiffBox").textContent = (res.unified_diff || "(no changes)") + "\n\nApplied Fixes: " + JSON.stringify(res.applied_fixes || []);
+    if (switchToTab) switchTab("polish");
+  }
+
   async function doAudit() {
     const payload = {
       domain_id: $("domainSelect").value || "general_prose_biz",
@@ -531,6 +740,21 @@
     const res = await apiPost("/api/audit", payload, demoAudit);
     renderAudit(res);
     switchTab("audit");
+  }
+
+  async function doClaimGraph() {
+    const res = await apiPost(
+      "/api/claim-graph",
+      { draft_text: $("draftInput").value, evidence_text: $("evidenceInput").value, strict_provenance: true },
+      (p) => ({
+        passed: true,
+        claims_count: 2,
+        supported_count: 2,
+        factuality_f1: 1.0,
+        note: "Demo atomic claim verification for " + (p.draft_text || "").slice(0, 40)
+      })
+    );
+    $("telemetryBox").textContent = JSON.stringify(res, null, 2);
   }
 
   async function doDerive() {
@@ -546,6 +770,30 @@
     });
     renderDeriveTarget(state.activeDeriveTarget);
     switchTab("derive");
+  }
+
+  async function doArena(funnelOnly) {
+    const dom = $("domainSelect").value || "ecommerce_listing";
+    const ev = $("evidenceInput").value;
+    if (funnelOnly) {
+      const res = await apiPost(
+        "/api/arena",
+        { product_summary: $("promptInput").value || $("arenaVarA").value, evidence_text: ev, domain_id: dom },
+        (p) => ({ mode: "demo_funnel", product_summary: p.product_summary, modules: 14, slides: 5 })
+      );
+      $("arenaOutputBox").textContent = JSON.stringify(res, null, 2);
+      return;
+    }
+    const res = await apiPost(
+      "/api/arena",
+      { variants: [$("arenaVarA").value, $("arenaVarB").value], domain_id: dom, evidence_text: ev },
+      (p) => ({
+        winner_label: "Variant_1",
+        leaderboard: p.variants.map((v, idx) => ({ label: "Variant_" + (idx + 1), composite_score: idx === 0 ? 89.4 : 44.0, excerpt: v.slice(0, 50) })),
+        pairwise_matches: [{ pair: ["Variant_1", "Variant_2"], winner: "Variant_1", reasoning_chain: "Grounded facts outperform inflated buzzwords." }]
+      })
+    );
+    $("arenaOutputBox").textContent = JSON.stringify(res, null, 2);
   }
 
   async function doVoiceExtract() {
@@ -564,9 +812,34 @@
     $("voiceResultBox").textContent = JSON.stringify(res, null, 2);
   }
 
+  async function doLearnDiff(fromAnchorWheel) {
+    const payload = fromAnchorWheel
+      ? { from_anchor_wheel: true, domain_id: $("domainSelect").value || "everyday_writing" }
+      : { before_text: $("diffBeforeInput").value, after_text: $("diffAfterInput").value, domain_id: $("domainSelect").value || "everyday_writing" };
+    const res = await apiPost(
+      "/api/learn-diff",
+      payload,
+      (p) => ({
+        demo: true,
+        extracted_rules: p.from_anchor_wheel ? [] : [{ summary: "Prefer concrete factual nouns over filler openings", trust_tier: "speculative" }]
+      })
+    );
+    $("learnDiffBox").textContent = JSON.stringify(res, null, 2);
+  }
+
+  async function doSearchMemories() {
+    const q = $("memQueryInput").value || "";
+    if (state.demoMode) {
+      $("memOutputBox").textContent = JSON.stringify([{ slug: "no-middot", kind: "taboo", trust_tier: "verified", summary: "Ban U+00B7/U+30FB across outputs" }], null, 2);
+      return;
+    }
+    const res = await fetch("/api/memories?q=" + encodeURIComponent(q)).then((r) => r.json());
+    $("memOutputBox").textContent = JSON.stringify(res, null, 2);
+  }
+
   async function doRefreshFed() {
     if (state.demoMode) {
-      $("collabBox").textContent = JSON.stringify({ mode: "static_demo", writehub: "ready", collabhub_peer: "offline_demo_fallback" }, null, 2);
+      $("collabBox").textContent = JSON.stringify({ mode: "static_demo", writehub: "v2.0.0 ready", collabhub_peer: "offline_demo_fallback" }, null, 2);
       return;
     }
     try {
@@ -594,16 +867,16 @@
       })
     );
     $("collabBox").textContent = JSON.stringify(res, null, 2);
-    switchTab("federation");
+    switchTab("recipes");
   }
 
-  async function doViewA2A() {
+  async function doViewJson(endpoint, demoFallback) {
     if (state.demoMode) {
-      $("collabBox").textContent = JSON.stringify({ name: "WriteHub", version: "1.0.0", url: "http://127.0.0.1:5292", capabilities: { a2a: true, mcp: true } }, null, 2);
+      $("collabBox").textContent = JSON.stringify(demoFallback, null, 2);
       return;
     }
-    const card = await fetch("/.well-known/agent-card.json").then((r) => r.json());
-    $("collabBox").textContent = JSON.stringify(card, null, 2);
+    const data = await fetch(endpoint).then((r) => r.json());
+    $("collabBox").textContent = JSON.stringify(data, null, 2);
   }
 
   function loadPreset(key) {
@@ -623,9 +896,12 @@
     const list = $("cmdList");
     const actions = [
       ["Switch to Write & Brief", () => switchTab("studio")],
-      ["Switch to Audit & Surgery", () => switchTab("audit")],
-      ["Switch to Multi-Channel Derive", () => switchTab("derive")],
-      ["Switch to Voice Vault & CollabHub", () => switchTab("federation")],
+      ["Switch to Polish & Diff", () => switchTab("polish")],
+      ["Switch to Audit & Claims", () => switchTab("audit")],
+      ["Switch to Arena & Derive", () => switchTab("derive")],
+      ["Switch to Voice & Evolution", () => switchTab("voice")],
+      ["Switch to 24 Recipes & Peers", () => switchTab("recipes")],
+      ["Run Deterministic Polish", () => doPolish(true)],
       ["Run 6-Gate Audit", doAudit],
       ["Compile Pre-Write Brief", doBrief],
       ["Generate All Derived Views", doDerive],
@@ -654,6 +930,7 @@
 
   async function boot() {
     renderDomains();
+    renderRecipesGrid();
     applyI18n();
 
     document.querySelectorAll(".nav-tab").forEach((btn) => {
@@ -691,9 +968,23 @@
     $("draftInput").addEventListener("input", updateCounter);
     $("btnAutoRoute").addEventListener("click", doRoute);
     $("btnCompileBrief").addEventListener("click", doBrief);
+    $("btnEveryday").addEventListener("click", doEveryday);
+    $("btnPlanLongform").addEventListener("click", doPlanLongform);
     $("btnRunAudit").addEventListener("click", doAudit);
+    $("btnQuickPolish").addEventListener("click", () => doPolish(true));
+    $("btnRunPolish").addEventListener("click", () => doPolish(false));
+    $("btnApplyPolish").addEventListener("click", () => {
+      if (state.lastPolished) {
+        $("draftInput").value = state.lastPolished;
+        updateCounter();
+        switchTab("studio");
+      }
+    });
+
     $("btnReAudit").addEventListener("click", doAudit);
-    $("btnRunDerive").addEventListener("click", doDerive);
+    $("btnClaimGraph").addEventListener("click", doClaimGraph);
+    $("btnHandoffFromAudit").addEventListener("click", doHandoff);
+
     $("btnDeriveNow").addEventListener("click", doDerive);
     $("btnCopyDerived").addEventListener("click", async () => {
       const txt = $("deriveSourceBox").textContent || "";
@@ -705,28 +996,46 @@
       btn.textContent = (I18N[state.lang] || I18N.zh).copied;
       setTimeout(() => { btn.textContent = old; }, 1200);
     });
+    $("btnRunArena").addEventListener("click", () => doArena(false));
+    $("btnCompileFunnel").addEventListener("click", () => doArena(true));
 
     $("btnExtractVoice").addEventListener("click", doVoiceExtract);
+    $("btnLearnDiff").addEventListener("click", () => doLearnDiff(false));
+    $("btnSyncAnchorWheel").addEventListener("click", () => doLearnDiff(true));
+    $("btnSearchMem").addEventListener("click", doSearchMemories);
+
+    $("recipeFilterInput").addEventListener("input", (e) => renderRecipesGrid(e.target.value));
     $("btnRefreshFed").addEventListener("click", doRefreshFed);
     $("btnBuildHandoff").addEventListener("click", doHandoff);
-    $("btnHandoffFromAudit").addEventListener("click", doHandoff);
-    $("btnViewA2A").addEventListener("click", doViewA2A);
+    $("btnViewA2A").addEventListener("click", () => doViewJson("/.well-known/agent-card.json", { name: "WriteHub", protocol: "a2a/1.0", version: "2.0.0", url: "http://127.0.0.1:5292", capabilities: { domains: 12, plugins: 11, recipes: 24, a2a: true, mcp: true } }));
+    $("btnViewOtlp").addEventListener("click", () => doViewJson("/api/traces/otlp", { resourceSpans: [] }));
 
     $("presetWechat").addEventListener("click", () => loadPreset("wechat"));
     $("presetListing").addEventListener("click", () => loadPreset("listing"));
     $("presetEveryday").addEventListener("click", () => loadPreset("everyday"));
     $("presetNovel").addEventListener("click", () => loadPreset("novel"));
 
+    window.addEventListener("message", (ev) => {
+      if (ev.data && ev.data.method === "ui/initialize") {
+        window.parent.postMessage({ jsonrpc: "2.0", id: ev.data.id, result: { ready: true, version: "2.0.0" } }, "*");
+      }
+    });
+
     if (!state.demoMode) {
       try {
-        const [h, d] = await Promise.all([
+        const [h, d, rec] = await Promise.all([
           fetch("/health").then((r) => r.json()),
-          fetch("/api/domains").then((r) => r.json())
+          fetch("/api/domains").then((r) => r.json()),
+          fetch("/api/recipes").then((r) => r.json())
         ]);
         state.healthInfo = h;
         if (Array.isArray(d.domains) && d.domains.length) {
           state.domains = d.domains;
           renderDomains();
+        }
+        if (Array.isArray(rec.recipes) && rec.recipes.length) {
+          state.recipes = rec.recipes;
+          renderRecipesGrid();
         }
         $("collabBox").textContent = JSON.stringify(h, null, 2);
       } catch (_err) {

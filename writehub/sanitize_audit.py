@@ -69,10 +69,6 @@ def audit_repo_sanitization(
             continue
         if path.suffix.lower() not in _TEXT_EXTS and path.name != "LICENSE":
             continue
-        # Allow unit tests that intentionally construct synthetic leak strings inside tests/.
-        is_test_file = "tests" in path.relative_to(root).parts
-        if is_test_file:
-            continue
 
         if files_scanned >= max_files:
             findings.append(

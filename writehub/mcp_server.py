@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from . import __version__
 from .auditor import run_unified_audit
 from .blueprints import compile_writing_brief
 from .canon_engine import validate_canon_consistency
+from .claim_graph import build_claim_evidence_graph
 from .collab_bridge import (
     build_handoff_contract,
     format_cross_family_blind_review_prompt,
@@ -18,11 +20,17 @@ from .collab_bridge import (
     push_handoff_validation,
 )
 from .contracts import SCHEMA_VERSION, default_packs_dir, discover_plugins, load_local_overlay, repo_root
+from .copy_arena import compile_copy_funnel, rank_copy_variants
 from .deriver import derive_multi_views
 from .evidence_lock import extract_evidence_ledger, verify_against_evidence
+from .longform_planner import plan_longform_document
+from .polisher import compose_everyday_blueprint, polish_text
+from .preference_learner import ingest_anchor_wheel_edits, learn_from_edit_diff
+from .recipes import get_recipe, list_recipes, search_recipes
 from .registry import list_domains, route_task
 from .rule_engine import lint_text
 from .sanitize_audit import audit_repo_sanitization
+from .store import WriteHubStore
 
 _MCP_TOOLS: List[Dict[str, Any]] = [
     {
@@ -108,7 +116,7 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "writehub_audit",
-        "description": "Run the unified 6-gate WriteHub audit (rules + style firewalls + overlay blacklist + evidence lock + all 7 peer plugins).",
+        "description": "Run the unified 6-gate WriteHub audit (rules + style firewalls + overlay blacklist + claim graph + 11 plugins).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -181,19 +189,178 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
             "required": ["text", "domain_id"],
         },
     },
+    {
+        "name": "writehub_polish",
+        "description": "Deterministically polish prose (subtle/balanced/full/voice-match/formal-safe) while guaranteeing byte-identical code, URLs, headings, frontmatter, and tables.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "mode": {"type": "string", "enum": ["subtle", "balanced", "full", "voice-match", "formal-safe"]},
+                "quote_mode": {"type": "string", "enum": ["keep", "corner", "curly"]},
+                "apply_learned": {"type": "boolean"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "writehub_everyday",
+        "description": "Build an everyday writing ('写字') blueprint calibrated by recipient (superior/peer/client/friend) and intent without chatbot filler.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string"},
+                "recipient": {"type": "string"},
+                "intent": {"type": "string"},
+                "tone": {"type": "string"},
+                "key_points": {"type": "string"},
+                "language": {"type": "string"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+            "required": ["prompt"],
+        },
+    },
+    {
+        "name": "writehub_learn_diff",
+        "description": "Learn persistent writing style preferences from a before->after edit pair or ingest AnchorWheel sidebar edits.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "before_text": {"type": "string"},
+                "after_text": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "from_anchor_wheel": {"type": "boolean"},
+                "source_label": {"type": "string"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+        },
+    },
+    {
+        "name": "writehub_plan_longform",
+        "description": "Compile a STORM multi-perspective + AgentWrite word-budgeted long-form section DAG.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "target_words": {"type": "integer"},
+                "evidence_text": {"type": "string"},
+                "perspectives": {"type": "array", "items": {"type": "string"}},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+            "required": ["prompt"],
+        },
+    },
+    {
+        "name": "writehub_claim_graph",
+        "description": "Decompose draft prose into atomic factual propositions and verify alignment against EvidenceLedger (SAFE factuality_f1).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "draft_text": {"type": "string"},
+                "evidence_text": {"type": "string"},
+                "strict_provenance": {"type": "boolean"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+            "required": ["draft_text"],
+        },
+    },
+    {
+        "name": "writehub_arena",
+        "description": "Compile a 14-module copy funnel + 5-slide visual deck, or rank 2-8 variants via Bradley-Terry pairwise tournament.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "variants": {"type": "array", "items": {"type": "string"}},
+                "product_summary": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "evidence_text": {"type": "string"},
+                "awareness_stage": {"type": "string"},
+                "target_channel": {"type": "string"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+        },
+    },
+    {
+        "name": "writehub_recipes",
+        "description": "List, search, or retrieve 24 built-in structured workflows for everyday writing, copywriting, OSS launches, and fiction.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "slug": {"type": "string"},
+                "category": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+        },
+    },
+    {
+        "name": "writehub_memory",
+        "description": "Query or manage governed SQLite FTS5/BM25 writing memories (glossary, taboo, swipe_exemplar, style_note) with supersedes lineage.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "search", "upsert"]},
+                "query": {"type": "string"},
+                "slug": {"type": "string"},
+                "kind": {"type": "string"},
+                "domain_id": {"type": "string"},
+                "title": {"type": "string"},
+                "body": {"type": "string"},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "trust_tier": {"type": "string", "enum": ["speculative", "observed", "verified"]},
+                "supersedes_slug": {"type": "string"},
+                "limit": {"type": "integer"},
+                "_format": {"type": "string", "enum": ["json", "toon"]},
+            },
+        },
+    },
 ]
+
+_CORE_TOOL_NAMES = frozenset({
+    "writehub_doctor", "writehub_route", "writehub_brief", "writehub_lint",
+    "writehub_fact_lock", "writehub_derive", "writehub_audit", "writehub_polish",
+    "writehub_everyday", "writehub_sanitize",
+})
+_STUDIO_TOOL_NAMES = _CORE_TOOL_NAMES | frozenset({
+    "writehub_voice_dna", "writehub_learn_diff", "writehub_plan_longform",
+    "writehub_claim_graph", "writehub_recipes", "writehub_memory",
+})
+
+
+_VALID_PROFILES = ("core", "studio", "full")
+
+
+def _normalize_profile(profile: Optional[str] = None) -> str:
+    prof = (profile or os.environ.get("WRITEHUB_MCP_PROFILE", "full")).strip().lower()
+    if prof not in _VALID_PROFILES:
+        raise ValueError(f"Unsupported MCP profile '{prof}'. Choose one of: {', '.join(_VALID_PROFILES)}.")
+    return prof
+
+
+def list_mcp_tools(profile: Optional[str] = None) -> List[Dict[str, Any]]:
+    prof = _normalize_profile(profile)
+    if prof == "core":
+        return [t for t in _MCP_TOOLS if t["name"] in _CORE_TOOL_NAMES]
+    if prof == "studio":
+        return [t for t in _MCP_TOOLS if t["name"] in _STUDIO_TOOL_NAMES]
+    return list(_MCP_TOOLS)
 
 _MCP_RESOURCES: List[Dict[str, Any]] = [
     {
         "uri": "ui://write-hub/studio.html",
         "name": "WriteHub Editorial Broadsheet Studio",
-        "description": "Interactive 4-workspace writing, 6-gate audit, multi-channel derive, and Voice-DNA studio.",
+        "description": "Interactive 6-workspace writing, polishing, claims, arena, self-evolution, and recipes studio.",
         "mimeType": "text/html;profile=mcp-app",
+        "_meta": {"ui": {"resourceUri": "ui://write-hub/studio.html"}, "com.google.antigravity/ui": {"entrypoint": "aux_pane", "global": True}},
     },
     {
         "uri": "ui://write-hub/brief-strip.html",
         "name": "WriteHub Pre-Write Brief Strip",
-        "description": "Compact pre-write blueprint and firewall status card.",
+        "description": "Compact pre-write blueprint and firewall status card with bidirectional postMessage bridge.",
         "mimeType": "text/html;profile=mcp-app",
     },
 ]
@@ -217,8 +384,12 @@ def _render_ui_resource(uri: str) -> Optional[str]:
         return "<!doctype html><html><body><h1>WriteHub Studio</h1><p>Start write-hub serve --port 5292.</p></body></html>"
     if uri == "ui://write-hub/brief-strip.html":
         return (
-            "<!doctype html><html><body style=\"font-family:sans-serif;background:#faf9f5;color:#181715;padding:12px;\">"
-            "<strong>WriteHub Ready</strong><p>12 domains | 7 specialist plugins | Port 5292</p>"
+            "<!doctype html><html><body style=\"font-family:sans-serif;background:#faf8f4;color:#181715;padding:12px;\">"
+            "<strong>WriteHub v2.0 Ready</strong>"
+            "<p>12 domains | 11 specialist plugins | 24 recipes | Port 5292</p>"
+            "<script>window.addEventListener('message',function(e){"
+            "if(e.data&&e.data.method==='ui/initialize'){window.parent.postMessage({jsonrpc:'2.0',id:e.data.id,result:{ready:true}},'*');}"
+            "});</script>"
             "</body></html>"
         )
     return None
@@ -388,10 +559,120 @@ def _call_mcp_tool(name: str, args: Mapping[str, Any]) -> Dict[str, Any]:
                 base_url=ov.get("collabhub_url", "http://127.0.0.1:5290"),
             )
         return res
+    if name == "writehub_polish":
+        dom = str(args.get("domain_id", "everyday_writing"))
+        learned_rules: List[Dict[str, Any]] = []
+        voice_prof: Optional[Dict[str, Any]] = None
+        if bool(args.get("apply_learned", True)):
+            try:
+                st = WriteHubStore()
+                learned_rules = st.list_learned_rules(domain_id=dom, min_tier="speculative", limit=20)
+                voices = st.list_voice_profiles(domain_id=dom, active_only=True, limit=1)
+                voice_prof = voices[0] if voices else None
+            except Exception:
+                learned_rules = []
+        return polish_text(
+            str(args.get("text", "")),
+            domain_id=dom,
+            mode=str(args.get("mode", "balanced")),
+            voice_profile=voice_prof,
+            learned_rules=learned_rules,
+            quote_mode=str(args.get("quote_mode", "keep")),
+        )
+    if name == "writehub_everyday":
+        return compose_everyday_blueprint(
+            str(args.get("prompt", "")),
+            recipient=str(args.get("recipient", "peer")),
+            intent=str(args.get("intent", "reply")),
+            tone=str(args.get("tone", "natural")),
+            key_points=str(args.get("key_points", "")),
+            language=str(args.get("language", "zh")),
+        )
+    if name == "writehub_learn_diff":
+        dom = str(args.get("domain_id", "everyday_writing"))
+        st = WriteHubStore()
+        if bool(args.get("from_anchor_wheel", False)):
+            return ingest_anchor_wheel_edits(domain_id=dom, store=st)
+        return learn_from_edit_diff(
+            str(args.get("before_text", "")),
+            str(args.get("after_text", "")),
+            domain_id=dom,
+            store=st,
+            source_label=str(args.get("source_label", "mcp_diff")),
+        )
+    if name == "writehub_plan_longform":
+        return plan_longform_document(
+            str(args.get("prompt", "")),
+            domain_id=args.get("domain_id"),
+            target_words=int(args.get("target_words", 3000) or 3000),
+            evidence_text=str(args.get("evidence_text", "")),
+            perspectives=normalize_str_seq(args.get("perspectives")),
+        )
+    if name == "writehub_claim_graph":
+        return build_claim_evidence_graph(
+            str(args.get("draft_text", "")),
+            str(args.get("evidence_text", "")),
+            strict_provenance=bool(args.get("strict_provenance", True)),
+        )
+    if name == "writehub_arena":
+        raw_vars = args.get("variants")
+        if isinstance(raw_vars, (list, tuple)) and len(raw_vars) >= 2:
+            return rank_copy_variants(
+                [str(v) for v in raw_vars],
+                domain_id=str(args.get("domain_id", "ecommerce_listing")),
+                evidence_text=str(args.get("evidence_text", "")),
+            )
+        return compile_copy_funnel(
+            str(args.get("product_summary", "")),
+            evidence_text=str(args.get("evidence_text", "")),
+            awareness_stage=str(args.get("awareness_stage", "problem_aware")),
+            target_channel=str(args.get("target_channel", "ecommerce_listing")),
+        )
+    if name == "writehub_recipes":
+        slug = str(args.get("slug", "")).strip()
+        if slug:
+            rec = get_recipe(slug)
+            if rec is None:
+                raise KeyError(f"Unknown recipe slug: {slug}")
+            return {"recipe": rec}
+        query = str(args.get("query", "")).strip()
+        if query:
+            items = search_recipes(query)
+        else:
+            items = list_recipes(
+                category=args.get("category"),
+                domain_id=args.get("domain_id"),
+            )
+        return {"count": len(items), "recipes": items}
+    if name == "writehub_memory":
+        st = WriteHubStore()
+        act = str(args.get("action", "list")).strip().lower()
+        dom = args.get("domain_id")
+        kind = args.get("kind")
+        limit = int(args.get("limit", 20) or 20)
+        if act == "upsert":
+            return {
+                "ok": True,
+                "memory": st.upsert_memory(
+                    slug=str(args.get("slug", "")),
+                    kind=str(kind or "style_note"),
+                    domain_id=str(dom or "global"),
+                    title=str(args.get("title", "")),
+                    body=str(args.get("body", "")),
+                    tags=normalize_str_seq(args.get("tags")),
+                    trust_tier=str(args.get("trust_tier", "observed")),
+                    supersedes_slug=str(args.get("supersedes_slug", "")),
+                ),
+            }
+        if act == "search":
+            hits = st.search_memories(str(args.get("query", "")), domain_id=dom, kind=kind, limit=limit)
+            return {"count": len(hits), "memories": hits}
+        items = st.list_memories(domain_id=dom, kind=kind, limit=limit)
+        return {"count": len(items), "memories": items}
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
-def _handle_single_jsonrpc(req: Any) -> Optional[Dict[str, Any]]:
+def _handle_single_jsonrpc(req: Any, *, profile: Optional[str] = None) -> Optional[Dict[str, Any]]:
     if not isinstance(req, Mapping):
         return {
             "jsonrpc": "2.0",
@@ -431,7 +712,7 @@ def _handle_single_jsonrpc(req: Any) -> Optional[Dict[str, Any]]:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": _MCP_TOOLS}
+            result = {"tools": list_mcp_tools(profile)}
         elif method == "resources/list":
             result = {"resources": _MCP_RESOURCES}
         elif method == "resources/read":
@@ -449,7 +730,11 @@ def _handle_single_jsonrpc(req: Any) -> Optional[Dict[str, Any]]:
                 ]
             }
         elif method == "tools/call":
+            active_profile = _normalize_profile(profile)
+            allowed_tools = {t["name"] for t in list_mcp_tools(active_profile)}
             tname = str(params.get("name", ""))
+            if tname not in allowed_tools:
+                raise ValueError(f"Tool '{tname}' is not enabled under MCP profile '{active_profile}'.")
             targs = params.get("arguments")
             if targs is None:
                 targs = {}
@@ -488,7 +773,7 @@ def _handle_single_jsonrpc(req: Any) -> Optional[Dict[str, Any]]:
         }
 
 
-def handle_jsonrpc_request(req: Any) -> Any:
+def handle_jsonrpc_request(req: Any, *, profile: Optional[str] = None) -> Any:
     """Handle one JSON-RPC 2.0 object or batch array cleanly for stdio and HTTP /mcp."""
     if isinstance(req, list):
         if not req:
@@ -497,12 +782,12 @@ def handle_jsonrpc_request(req: Any) -> Any:
                 "id": None,
                 "error": {"code": -32600, "message": "Invalid Request: empty batch array."},
             }
-        responses = [resp for item in req if (resp := _handle_single_jsonrpc(item)) is not None]
+        responses = [resp for item in req if (resp := _handle_single_jsonrpc(item, profile=profile)) is not None]
         return responses if responses else None
-    return _handle_single_jsonrpc(req)
+    return _handle_single_jsonrpc(req, profile=profile)
 
 
-def serve_stdio() -> int:
+def serve_stdio(*, profile: Optional[str] = None) -> int:
     """Run newline-delimited JSON-RPC 2.0 MCP server on stdin/stdout."""
     for raw_line in sys.stdin:
         line = raw_line.strip()
@@ -515,7 +800,7 @@ def serve_stdio() -> int:
             sys.stdout.write(json.dumps(err, ensure_ascii=False) + "\n")
             sys.stdout.flush()
             continue
-        resp = handle_jsonrpc_request(req)
+        resp = handle_jsonrpc_request(req, profile=profile)
         if resp is not None:
             sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
             sys.stdout.flush()

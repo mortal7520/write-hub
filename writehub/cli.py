@@ -12,6 +12,7 @@ from . import __version__
 from .auditor import run_unified_audit
 from .blueprints import compile_writing_brief
 from .canon_engine import validate_canon_consistency
+from .claim_graph import build_claim_evidence_graph
 from .collab_bridge import build_handoff_contract, probe_collabhub, push_handoff_validation
 from .contracts import (
     DEFAULT_HOST,
@@ -22,10 +23,17 @@ from .contracts import (
     load_local_overlay,
     repo_root,
 )
+from .copy_arena import compile_copy_funnel, rank_copy_variants
 from .deriver import derive_multi_views
 from .evidence_lock import extract_evidence_ledger, format_data_gaps_markdown, verify_against_evidence
+from .hooks import run_hook
 from .http_server import serve_http
+from .hud import render_hud
+from .longform_planner import plan_longform_document
 from .mcp_server import serve_stdio
+from .polisher import compose_everyday_blueprint, polish_text
+from .preference_learner import ingest_anchor_wheel_edits, learn_from_edit_diff
+from .recipes import get_recipe, list_recipes, search_recipes
 from .registry import get_domain, list_domains, route_task
 from .rule_engine import lint_text
 from .sanitize_audit import audit_repo_sanitization
@@ -321,6 +329,156 @@ def _cmd_collab_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_polish(args: argparse.Namespace) -> int:
+    txt = _read_text_arg(args.file, args.text)
+    learned: List[Dict[str, Any]] = []
+    voice_prof: Optional[Dict[str, Any]] = None
+    try:
+        st = WriteHubStore()
+        learned = st.list_learned_rules(domain_id=args.domain, min_tier="speculative", limit=20)
+        voices = st.list_voice_profiles(domain_id=args.domain, active_only=True, limit=1)
+        voice_prof = voices[0] if voices else None
+    except Exception:
+        learned = []
+    res = polish_text(
+        txt,
+        domain_id=args.domain,
+        mode=args.mode,
+        voice_profile=voice_prof,
+        learned_rules=learned,
+        quote_mode=args.quote_mode,
+    )
+    if args.in_place and args.file and res["invariants_verified"]:
+        Path(args.file).write_text(res["polished_text"], encoding="utf-8")
+    if args.json:
+        _emit(res, as_json=True)
+    elif args.diff:
+        print(res["unified_diff"], end="")
+    else:
+        print(res["polished_text"], end="" if res["polished_text"].endswith("\n") else "\n")
+    return 0
+
+
+def _cmd_everyday(args: argparse.Namespace) -> int:
+    res = compose_everyday_blueprint(
+        args.prompt,
+        recipient=args.recipient,
+        intent=args.intent,
+        tone=args.tone,
+        key_points=args.key_points or "",
+        language=args.language,
+    )
+    _emit(res, as_json=args.json)
+    return 0
+
+
+def _cmd_learn_diff(args: argparse.Namespace) -> int:
+    st = WriteHubStore()
+    if args.from_anchor_wheel:
+        hist_p = Path(args.history_file) if args.history_file else None
+        res = ingest_anchor_wheel_edits(edit_history_path=hist_p, domain_id=args.domain, store=st)
+    else:
+        if not args.before or not args.after:
+            raise ValueError("Provide before and after file paths, or pass --from-anchor-wheel.")
+        before_txt = Path(args.before).read_text(encoding="utf-8-sig")
+        after_txt = Path(args.after).read_text(encoding="utf-8-sig")
+        res = learn_from_edit_diff(before_txt, after_txt, domain_id=args.domain, store=st, source_label="cli_diff")
+    _emit(res, as_json=args.json)
+    return 0
+
+
+def _cmd_plan_longform(args: argparse.Namespace) -> int:
+    ev_txt = Path(args.evidence).read_text(encoding="utf-8-sig") if args.evidence else ""
+    res = plan_longform_document(
+        args.prompt,
+        domain_id=args.domain,
+        target_words=args.words,
+        evidence_text=ev_txt,
+    )
+    _emit(res, as_json=args.json)
+    return 0
+
+
+def _cmd_claim_graph(args: argparse.Namespace) -> int:
+    draft_txt = _read_text_arg(args.draft, args.text)
+    ev_txt = Path(args.evidence).read_text(encoding="utf-8-sig") if args.evidence else ""
+    res = build_claim_evidence_graph(
+        draft_txt,
+        ev_txt,
+        strict_provenance=not args.relaxed,
+    )
+    _emit(res, as_json=args.json)
+    return 0
+
+
+def _cmd_arena(args: argparse.Namespace) -> int:
+    ev_txt = Path(args.evidence).read_text(encoding="utf-8-sig") if args.evidence else ""
+    if args.funnel:
+        res = compile_copy_funnel(
+            args.product or "",
+            evidence_text=ev_txt,
+            awareness_stage=args.awareness,
+            target_channel=args.domain,
+        )
+    else:
+        texts = [Path(vp).read_text(encoding="utf-8-sig") for vp in (args.variants or ())]
+        res = rank_copy_variants(texts, domain_id=args.domain, evidence_text=ev_txt)
+    _emit(res, as_json=args.json)
+    return 0
+
+
+def _cmd_recipes(args: argparse.Namespace) -> int:
+    if args.query:
+        single = get_recipe(args.query)
+        if single is not None:
+            _emit({"recipe": single}, as_json=args.json)
+            return 0
+        items = search_recipes(args.query)
+    else:
+        items = list_recipes(category=args.category, domain_id=args.domain)
+    _emit({"count": len(items), "recipes": items}, as_json=args.json)
+    return 0
+
+
+def _cmd_memory(args: argparse.Namespace) -> int:
+    st = WriteHubStore()
+    if args.action == "add":
+        if not args.slug or not args.body:
+            raise ValueError("memory add requires --slug and --body.")
+        res = st.upsert_memory(
+            slug=args.slug,
+            kind=args.kind,
+            domain_id=args.domain,
+            title=args.title or args.slug,
+            body=args.body,
+            tags=[t.strip() for t in (args.tags or "").split(",") if t.strip()],
+            trust_tier=args.trust,
+            supersedes_slug=args.supersedes or "",
+        )
+        _emit({"ok": True, "memory": res}, as_json=args.json)
+        return 0
+    if args.action == "search":
+        hits = st.search_memories(args.query or "", domain_id=args.domain if args.domain != "all" else None, limit=args.limit)
+        _emit({"count": len(hits), "memories": hits}, as_json=args.json)
+        return 0
+    items = st.list_memories(domain_id=args.domain if args.domain != "all" else None, limit=args.limit)
+    _emit({"count": len(items), "memories": items}, as_json=args.json)
+    return 0
+
+
+def _cmd_hook(args: argparse.Namespace) -> int:
+    res = run_hook(args.event)
+    msg = str(res.get("message", "") or "").strip()
+    if msg:
+        print(msg)
+    return 0
+
+
+def _cmd_hud(args: argparse.Namespace) -> int:
+    print(render_hud(args.format))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="write-hub", description="WriteHub global writing & copywriting terminal")
     sub = p.add_subparsers(dest="command", required=True)
@@ -435,11 +593,99 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=lambda a: serve_http(host=a.host, port=a.port))
 
     sp = sub.add_parser("mcp", help="Run WriteHub stdio MCP JSON-RPC 2.0 server")
-    sp.set_defaults(func=lambda a: serve_stdio())
+    sp.add_argument("--profile", choices=["core", "studio", "full"], default="full")
+    sp.set_defaults(func=lambda a: serve_stdio(profile=a.profile))
 
     sp = sub.add_parser("tui", help="Launch interactive terminal UI or --demo preview")
     sp.add_argument("--demo", action="store_true")
     sp.set_defaults(func=lambda a: run_tui(demo=a.demo))
+
+    sp = sub.add_parser("polish", help="Deterministically polish prose with byte-identical invariant proof")
+    sp.add_argument("file", nargs="?")
+    sp.add_argument("--text")
+    sp.add_argument("--domain", default="everyday_writing")
+    sp.add_argument("--mode", choices=["subtle", "balanced", "full", "voice-match", "formal-safe"], default="balanced")
+    sp.add_argument("--quote-mode", choices=["keep", "corner", "curly"], default="keep")
+    sp.add_argument("--in-place", action="store_true")
+    sp.add_argument("--diff", action="store_true")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_polish)
+
+    sp = sub.add_parser("everyday", help="Build calibrated everyday writing ('写字') blueprint")
+    sp.add_argument("--prompt", required=True)
+    sp.add_argument("--recipient", default="peer")
+    sp.add_argument("--intent", default="reply")
+    sp.add_argument("--tone", default="natural")
+    sp.add_argument("--key-points", default="")
+    sp.add_argument("--language", default="zh")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_everyday)
+
+    sp = sub.add_parser("learn-diff", help="Learn writing preferences from edit diffs or AnchorWheel history")
+    sp.add_argument("before", nargs="?")
+    sp.add_argument("after", nargs="?")
+    sp.add_argument("--domain", default="everyday_writing")
+    sp.add_argument("--from-anchor-wheel", action="store_true")
+    sp.add_argument("--history-file")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_learn_diff)
+
+    sp = sub.add_parser("plan-longform", help="Plan multi-perspective STORM + AgentWrite word-budget DAG")
+    sp.add_argument("--prompt", required=True)
+    sp.add_argument("--domain")
+    sp.add_argument("--words", type=int, default=3000)
+    sp.add_argument("--evidence")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_plan_longform)
+
+    sp = sub.add_parser("claim-graph", help="Verify atomic factual claims against EvidenceLedger")
+    sp.add_argument("draft", nargs="?")
+    sp.add_argument("--text")
+    sp.add_argument("--evidence")
+    sp.add_argument("--relaxed", action="store_true")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_claim_graph)
+
+    sp = sub.add_parser("arena", help="Compile copy funnel/visual deck or run Bradley-Terry variant comparison")
+    sp.add_argument("variants", nargs="*")
+    sp.add_argument("--domain", default="ecommerce_listing")
+    sp.add_argument("--evidence")
+    sp.add_argument("--funnel", action="store_true")
+    sp.add_argument("--product", default="")
+    sp.add_argument("--awareness", default="problem_aware")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_arena)
+
+    sp = sub.add_parser("recipes", help="Browse or search 24 built-in writing workflows")
+    sp.add_argument("query", nargs="?")
+    sp.add_argument("--category")
+    sp.add_argument("--domain")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_recipes)
+
+    sp = sub.add_parser("memory", help="Manage governed FTS5/BM25 writing memories and glossaries")
+    sp.add_argument("action", choices=["list", "search", "add"])
+    sp.add_argument("--slug")
+    sp.add_argument("--kind", default="style_note")
+    sp.add_argument("--domain", default="global")
+    sp.add_argument("--title")
+    sp.add_argument("--body")
+    sp.add_argument("--tags")
+    sp.add_argument("--trust", choices=["speculative", "observed", "verified"], default="observed")
+    sp.add_argument("--supersedes")
+    sp.add_argument("--query", default="")
+    sp.add_argument("--limit", type=int, default=20)
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=_cmd_memory)
+
+    sp = sub.add_parser("hook", help="Run fail-open SessionStart/PostToolUse/Stop host integration hooks")
+    sp.add_argument("event", choices=["session-start", "post-tool-use", "stop"])
+    sp.add_argument("--client", default="cli")
+    sp.set_defaults(func=_cmd_hook)
+
+    sp = sub.add_parser("hud", help="Render compact ANSI TrueColor status bar")
+    sp.add_argument("--format", choices=["statusline", "plain", "json"], default="statusline")
+    sp.set_defaults(func=_cmd_hud)
 
     return p
 

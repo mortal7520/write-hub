@@ -20,12 +20,12 @@ from writehub.blueprints import compile_writing_brief
 from writehub.cli import main as cli_main
 from writehub.contracts import discover_plugins
 from writehub.http_server import create_http_server
-from writehub.mcp_server import handle_jsonrpc_request
+from writehub.mcp_server import handle_jsonrpc_request, list_mcp_tools
 from writehub.registry import list_domains, route_task
 
 
 class StudioMcpA2aBriefTests(unittest.TestCase):
-    def test_01_twelve_domains_and_seven_plugins_loaded(self) -> None:
+    def test_01_twelve_domains_and_eleven_plugins_loaded(self) -> None:
         doms = list_domains()
         self.assertEqual(len(doms), 12)
         dom_ids = {d.domain_id for d in doms}
@@ -36,17 +36,20 @@ class StudioMcpA2aBriefTests(unittest.TestCase):
         self.assertEqual(route_task("Draft Show HN and GitHub README launch copy")["domain_id"], "open_source_launch")
 
         caps = discover_plugins()
-        self.assertEqual(len(caps), 7)
+        self.assertEqual(len(caps), 11)
         self.assertTrue(all(c.loaded for c in caps), [c.to_dict() for c in caps])
 
-    def test_02_mcp_12_tools_toon_and_sep1865_resources(self) -> None:
+    def test_02_mcp_20_tools_profiles_toon_and_sep1865_resources(self) -> None:
         init = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertIn("resources", init["result"]["capabilities"])
 
         tools = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
         tool_names = {t["name"] for t in tools["result"]["tools"]}
-        self.assertEqual(len(tool_names), 12)
+        self.assertEqual(len(tool_names), 20)
+        self.assertEqual(len(list_mcp_tools("core")), 10)
+        self.assertEqual(len(list_mcp_tools("studio")), 16)
         self.assertIn("writehub_brief", tool_names)
+        self.assertIn("writehub_polish", tool_names)
         self.assertIn("writehub_voice_dna", tool_names)
         self.assertIn("writehub_collab_handoff", tool_names)
 
@@ -381,7 +384,7 @@ class StudioMcpA2aBriefTests(unittest.TestCase):
         self.assertIn("/home/example/.writehub/local", block)
         self.assertNotIn("\\local", block)
 
-        win_block = build_rule_block(r"D:\workspace\write-hub", r"D:\Apps\WriteHub")
+        win_block = build_rule_block(r"D:\workspace\write-hub", r"D:\Tools\WriteHub")
         first = upsert_marked_block("# Intro\n", win_block)
         second = upsert_marked_block(first, win_block)
         self.assertEqual(first, second)

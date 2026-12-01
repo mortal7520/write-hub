@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -283,6 +284,31 @@ def _finding(
         "excerpt": excerpt[:120],
         "suggestion": suggestion,
     }
+
+
+def _char_entropy(text: str) -> float:
+    cleaned = re.sub(r"\s+", "", text)
+    if not cleaned:
+        return 0.0
+    freq: Dict[str, int] = {}
+    for ch in cleaned:
+        freq[ch] = freq.get(ch, 0) + 1
+    total = float(len(cleaned))
+    return round(-sum((c / total) * math.log2(c / total) for c in freq.values()), 3)
+
+
+def _lexical_density(text: str) -> float:
+    hanzi = _HANZI_RE.findall(text)
+    if len(hanzi) >= 20:
+        func_chars = set("的了着是在有和与及或而被把对将就也都很太更")
+        content = sum(1 for c in hanzi if c not in func_chars)
+        return round(content / max(1, len(hanzi)), 3)
+    words = [w.lower() for w in _LATIN_WORD_RE.findall(text)]
+    if not words:
+        return 0.0
+    stop_en = {"the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "of", "and", "or", "for", "with", "that", "this", "it"}
+    content_w = sum(1 for w in words if w not in stop_en)
+    return round(content_w / max(1, len(words)), 3)
 
 
 def analyze_stylometry_v2(
@@ -641,6 +667,31 @@ def analyze_stylometry_v2(
             "elevated_signals": elevated,
             "calibration_hint": profile["calibration_hint"],
         }
+
+    # arXiv:2608.27855 Generation-vs-Edit Stylometric Footprint Separation
+    source_text = str(ctx.get("source_text", "") or "")
+    edit_mode = bool(ctx.get("edit_mode", False) or source_text.strip())
+    lex_density = _lexical_density(clean_body)
+    char_ent = _char_entropy(clean_body)
+    metrics["lexical_density"] = lex_density
+    metrics["char_entropy"] = char_ent
+    metrics["footprinting_mode"] = "edit" if edit_mode else "generate"
+    if edit_mode and source_text.strip():
+        src_clean = strip_frontmatter(mask_protected_spans(source_text))
+        lex_delta = round(lex_density - _lexical_density(src_clean), 3)
+        ent_delta = round(char_ent - _char_entropy(src_clean), 3)
+        metrics["lexical_density_delta"] = lex_delta
+        metrics["char_entropy_delta"] = ent_delta
+        if lex_delta > 0.08 and ent_delta < -0.15 and not is_clinical_or_formal:
+            findings.append(
+                _finding(
+                    "stylometry-ai-editor-density-spike",
+                    "review_required",
+                    1,
+                    f"AI-edit footprint detected: lexical density rose (+{lex_delta}) while entropy dropped ({ent_delta}).",
+                    suggestion="Restore natural functional connectives and author rhythm stripped during editing.",
+                )
+            )
 
     diagnosis = classify_diagnosis(findings, metrics, register)
     passed = not any(f["severity"] == "blocking" for f in findings)

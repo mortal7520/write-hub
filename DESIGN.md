@@ -49,12 +49,14 @@ WriteHub is a craft-first writing and editorial studio. Its surface resembles fi
 - **Monospace Telemetry**: `ui-monospace, "Cascadia Code", "Consolas", monospace` for metrics, rule IDs, SHA-256 receipts, and HTML source output.
 - **Separator Rule**: Never use Unicode middle dots (`U+00B7` or `U+30FB`) in badges, telemetry, headings, or copy. Use `|` slashes, vertical dividers, or CSS pill spacing.
 
-## 4. Four-Workspace Layout & Hard Craft Rules
+## 4. Six-Workspace Layout & Hard Craft Rules
 
-1. **Write & Brief (`studio`)**: Task intent router + Pre-Write Brief compiler + Draft/Evidence split workspace with live Hanzi/word/CPM counter.
-2. **Audit & Surgery (`audit`)**: Stylometry and conversion metric grid + filterable severity findings list + `[NEED: ...]` unlock blockers + Edit Span Conflict checker.
-3. **Multi-Channel Derive (`derive`)**: Single-master output switcher (`WeChat 2026 HTML`, `XHS 3:4 Cards`, `9:16 Spoken Script`, `Marketplace Listing`, `Overseas EN`) with live HTML preview and copy buttons.
-4. **Voice Vault & Bridge (`federation`)**: Live Voice-DNA extractor + 12-domain firewall reference matrix + `CollabHub` peer health, A2A card inspection, and SHA-256 cold-read handoff builder.
+1. **Write & Brief (`studio`)**: Task intent router + Situation A/B/C Pre-Write Brief compiler + Long-Form STORM/AgentWrite planner + Everyday correspondence helper + Draft/Evidence split workspace.
+2. **Polish & Learn (`polish`)**: 5-mode deterministic structural polisher (`subtle`, `balanced`, `full`, `voice-match`, `formal-safe`) with protected-span verification badges, side-by-side edit comparison, and interactive `PRELUDE`/`CIPHER` diff rule extraction into SQLite memory.
+3. **Audit & Claims (`audit`)**: Stylometry (`edit_mode` deltas) and conversion metric grid + 11-plugin filterable findings list + `SAFE`/`FActScore` atomic Claim-Evidence Graph + `[NEED: ...]` unlock blockers + Edit Span Conflict checker.
+4. **Derive & Arena (`derive`)**: Single-master output switcher (`WeChat 2026 HTML`, `XHS 3:4 Cards`, `9:16 Spoken Script`, `Marketplace Listing`, `Overseas EN`) with live HTML preview plus Schwartz 5-stage visual funnel & Bradley-Terry pairwise Copy Arena comparator.
+5. **Voice, Memory & Bridge (`voice`)**: Live Voice-DNA extractor + governed memory lineage browser (FTS5/BM25 search) + 12-domain firewall matrix + `CollabHub` peer health, A2A card, OTLP traces, and SHA-256 cold-read handoff builder.
+6. **Recipes & Pack Library (`recipes`)**: Searchable library of 24 composable editorial workflows across Everyday, Tech/OSS, Copy/Media, and Narrative categories with one-click Studio prefill.
 
 ### Anti-Slop Guarantees
 - Zero purple/indigo-to-pink linear gradients.

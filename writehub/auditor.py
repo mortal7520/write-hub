@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from .claim_graph import build_claim_evidence_graph
 from .contracts import (
     EvidenceLedger,
     SCHEMA_VERSION,
@@ -15,6 +16,39 @@ from .contracts import (
 from .evidence_lock import extract_evidence_ledger, verify_against_evidence
 from .registry import check_firewalls_and_blacklist
 from .rule_engine import lint_text
+
+
+def filter_editorial_objections(
+    all_findings: Sequence[Mapping[str, Any]],
+    blocking_reasons: Sequence[str],
+) -> List[Dict[str, Any]]:
+    """Isolate surgical writer actions from critic noise to prevent over-defensive rewrites (arXiv:2610.36717)."""
+    order = {"blocking": 0, "review_required": 1, "advisory": 2}
+    seen: set[tuple[int, str]] = set()
+    filtered: List[Dict[str, Any]] = []
+    has_blocking = len(blocking_reasons) > 0
+    for f in sorted(all_findings, key=lambda x: (order.get(str(x.get("severity", "advisory")), 2), int(x.get("line", 1) or 1))):
+        sev = str(f.get("severity", "advisory"))
+        if has_blocking and sev == "advisory":
+            continue
+        ln = int(f.get("line", 1) or 1)
+        rid = str(f.get("rule_id") or f.get("code") or "rule")
+        sig = (ln, rid)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        filtered.append(
+            {
+                "severity": sev,
+                "line": ln,
+                "target": rid,
+                "action": str(f.get("suggestion") or f.get("need_action") or f.get("message") or ""),
+                "guardrail": "Fix the specific span directly without adding defensive apologies or disclaimers.",
+            }
+        )
+        if len(filtered) >= 12:
+            break
+    return filtered
 
 
 def run_unified_audit(
@@ -52,7 +86,14 @@ def run_unified_audit(
             strict_provenance=strict_provenance,
             require_anchor_retention=require_anchor_retention,
         )
+        cg = build_claim_evidence_graph(
+            text,
+            evidence_ledger=ledger,
+            strict_provenance=strict_provenance,
+        )
+        ev_rep["claim_graph"] = cg
     else:
+        cg = build_claim_evidence_graph(text, evidence_text="", strict_provenance=False)
         ev_rep = {
             "passed": True,
             "locked_facts_count": 0,
@@ -63,6 +104,7 @@ def run_unified_audit(
             "findings": [],
             "need_unlocks": [],
             "skipped": True,
+            "claim_graph": cg,
         }
 
     plugin_ctx = dict(context or {})
@@ -96,6 +138,15 @@ def run_unified_audit(
     if plugin_findings:
         lint_dict["plugin_findings"] = [pf.to_dict() for pf in plugin_findings]
 
+    combined = (
+        [f.to_dict() for f in lint_rep.findings]
+        + [pf.to_dict() for pf in plugin_findings]
+        + list(fw_rep.get("findings", ()))
+        + list(ev_rep.get("findings", ()))
+    )
+    surgical_brief = filter_editorial_objections(combined, blocking_reasons)
+    defensive_cnt = sum(1 for item in combined if str(item.get("rule_id", "")) == "over-defensive-disclaimer")
+
     return TerminalAuditReport(
         schema_version=SCHEMA_VERSION,
         domain_id=lint_rep.domain_id,
@@ -106,4 +157,7 @@ def run_unified_audit(
         plugins=plugin_payloads,
         need_unlocks=list(ev_rep.get("need_unlocks", ())),
         blocking_reasons=blocking_reasons,
+        claim_graph=cg,
+        writer_surgical_brief=surgical_brief,
+        defensive_count=defensive_cnt,
     )

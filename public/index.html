@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WriteHub - Universal Writing &amp; Copywriting Terminal</title>
+  <title>WriteHub v2.0 - Universal Writing &amp; Copywriting Terminal</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -26,14 +26,17 @@
     <nav class="nav-strip" aria-label="Workspaces">
       <div class="nav-tabs">
         <button class="nav-tab active" data-tab="studio" type="button" data-i18n="tabStudio">Write &amp; Brief</button>
-        <button class="nav-tab" data-tab="audit" type="button" data-i18n="tabAudit">Audit &amp; Surgery</button>
-        <button class="nav-tab" data-tab="derive" type="button" data-i18n="tabDerive">Multi-Channel Derive</button>
-        <button class="nav-tab" data-tab="federation" type="button" data-i18n="tabFed">Voice Vault &amp; CollabHub</button>
+        <button class="nav-tab" data-tab="polish" type="button" data-i18n="tabPolish">Polish &amp; Diff</button>
+        <button class="nav-tab" data-tab="audit" type="button" data-i18n="tabAudit">Audit &amp; Claims</button>
+        <button class="nav-tab" data-tab="derive" type="button" data-i18n="tabDerive">Arena &amp; Derive</button>
+        <button class="nav-tab" data-tab="voice" type="button" data-i18n="tabVoice">Voice &amp; Evolution</button>
+        <button class="nav-tab" data-tab="recipes" type="button" data-i18n="tabRecipes">24 Recipes &amp; Peers</button>
       </div>
     </nav>
   </header>
 
   <main class="shell">
+    <!-- Workspace 1: Write, Everyday Desk, Blueprint & Longform Planner -->
     <section id="ws-studio" class="workspace active" aria-labelledby="studioTitle">
       <div class="grid-2">
         <div class="panel">
@@ -50,69 +53,128 @@
           </div>
 
           <label class="field-label" for="promptInput" data-i18n="lblPrompt">Task Intent / Prompt (Auto-Route)</label>
-          <input id="promptInput" type="text" placeholder="e.g., Write a GitHub README or WeChat engineering note..." />
+          <input id="promptInput" type="text" placeholder="e.g., Write an email reply, GitHub README, or WeChat engineering note..." />
 
-          <label class="field-label" for="domainSelect" data-i18n="lblDomain">Orthogonal Domain (12 Profiles)</label>
-          <select id="domainSelect"></select>
+          <div class="grid-inline-3">
+            <div>
+              <label class="field-label" for="domainSelect" data-i18n="lblDomain">12 Domains</label>
+              <select id="domainSelect"></select>
+            </div>
+            <div>
+              <label class="field-label" for="recipientSelect" data-i18n="lblRecipient">Recipient (Everyday)</label>
+              <select id="recipientSelect">
+                <option value="peer">peer (同事/同行)</option>
+                <option value="superior">superior (上级/决策者)</option>
+                <option value="client">client (客户/甲方)</option>
+                <option value="seller_buyer">seller_buyer (闲鱼买家)</option>
+                <option value="direct_report">direct_report (协作成员)</option>
+                <option value="friend">friend (熟人朋友)</option>
+                <option value="public_community">public_community (社区公开)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="targetWordsInput" data-i18n="lblTargetWords">Longform Budget</label>
+              <input id="targetWordsInput" type="number" min="300" max="50000" value="3000" />
+            </div>
+          </div>
 
           <label class="field-label" for="evidenceInput" data-i18n="lblEvidence">Ground-Truth Evidence (Numbers, Versions, Specs)</label>
           <textarea id="evidenceInput" class="mono" rows="3" placeholder="Paste factual measurements, prices, file counts, or research notes..."></textarea>
 
           <label class="field-label" for="draftInput" data-i18n="lblDraft">Draft Text / Master Copy</label>
-          <textarea id="draftInput" rows="11" placeholder="Write or paste your draft here..."></textarea>
+          <textarea id="draftInput" rows="10" placeholder="Write or paste your draft here..."></textarea>
 
           <div class="btn-row">
             <button id="btnAutoRoute" class="btn" type="button" data-i18n="btnRoute">Route Prompt</button>
-            <button id="btnCompileBrief" class="btn" type="button" data-i18n="btnBrief">Compile Pre-Write Brief</button>
+            <button id="btnCompileBrief" class="btn" type="button" data-i18n="btnBrief">Pre-Write Brief</button>
+            <button id="btnEveryday" class="btn" type="button" data-i18n="btnEveryday">Everyday Blueprint</button>
+            <button id="btnPlanLongform" class="btn" type="button" data-i18n="btnLongform">Longform DAG</button>
             <button id="btnRunAudit" class="btn btn-primary" type="button" data-i18n="btnAudit">Run 6-Gate Audit</button>
-            <button id="btnRunDerive" class="btn" type="button" data-i18n="btnDerive">Derive Views</button>
+            <button id="btnQuickPolish" class="btn" type="button" data-i18n="btnQuickPolish">Polish Draft</button>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-head">
-            <h2 class="panel-title" data-i18n="briefTitle">Pre-Write Blueprint &amp; Firewall Contract</h2>
+            <h2 class="panel-title" data-i18n="briefTitle">Pre-Write Blueprint &amp; Planner Contract</h2>
             <span id="routeBadge" class="meta-note">domain: general_prose_biz</span>
           </div>
           <div id="briefPanel">
-            <p class="meta-note" data-i18n="briefEmpty">Click "Compile Pre-Write Brief" or "Route Prompt" to lock structural beats, evidence facts, and cross-domain rules before writing.</p>
+            <p class="meta-note" data-i18n="briefEmpty">Click "Pre-Write Brief", "Everyday Blueprint", or "Longform DAG" before drafting.</p>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- Workspace 2: Deterministic Prose Polisher & Byte-Identical Invariant Diff -->
+    <section id="ws-polish" class="workspace" aria-labelledby="polishTitle">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="polishTitle" class="panel-title" data-i18n="polishHeading">Deterministic Polisher &amp; Invariant Guard</h2>
+          <div class="btn-row btn-row-inline">
+            <select id="polishModeSelect" class="select-inline">
+              <option value="balanced">balanced (Default)</option>
+              <option value="subtle">subtle (Typography &amp; Trace Strip)</option>
+              <option value="full">full (Aggressive Anti-Slop)</option>
+              <option value="voice-match">voice-match (Learned Preferences)</option>
+              <option value="formal-safe">formal-safe (Preserve Legal/Tech)</option>
+            </select>
+            <button id="btnRunPolish" class="btn btn-primary btn-sm" type="button" data-i18n="btnRunPolish">Polish Active Draft</button>
+            <button id="btnApplyPolish" class="btn btn-sm" type="button" data-i18n="btnApplyPolish">Replace Studio Draft</button>
+          </div>
+        </div>
+        <div id="polishBanner" class="verdict-banner ok">
+          <span id="polishStatusText" data-i18n="polishWaiting">Run deterministic polish to clean slop, middle dots, and typography while keeping code, URLs, and tables byte-identical.</span>
+          <span id="polishDeltaMeta" class="meta-note"></span>
+        </div>
+        <div class="grid-equal">
+          <div>
+            <h3 class="panel-title subpanel-title" data-i18n="polishOutTitle">Polished Output</h3>
+            <pre id="polishOutputBox" class="code-box">Waiting for polish run...</pre>
+          </div>
+          <div>
+            <h3 class="panel-title subpanel-title" data-i18n="polishDiffTitle">Unified Diff &amp; Applied Fixes</h3>
+            <pre id="polishDiffBox" class="code-box">{}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workspace 3: Six-Gate Audit, Surgical Writer Brief & Atomic Claim Graph -->
     <section id="ws-audit" class="workspace" aria-labelledby="auditTitle">
       <div class="panel">
         <div class="panel-head">
-          <h2 id="auditTitle" class="panel-title" data-i18n="auditHeading">Six-Gate Deterministic Audit &amp; Stylometry</h2>
-          <div class="btn-row" style="margin-top:0">
+          <h2 id="auditTitle" class="panel-title" data-i18n="auditHeading">Six-Gate Deterministic Audit &amp; Claim Graph</h2>
+          <div class="btn-row btn-row-inline">
             <button id="btnReAudit" class="btn btn-primary btn-sm" type="button" data-i18n="btnReAudit">Re-run Audit</button>
+            <button id="btnClaimGraph" class="btn btn-sm" type="button" data-i18n="btnClaimGraph">Atomic Claim Graph</button>
             <button id="btnHandoffFromAudit" class="btn btn-sm" type="button" data-i18n="btnSendCollab">Prepare CollabHub Handoff</button>
           </div>
         </div>
         <div id="auditVerdict" class="verdict-banner ok">
-          <span data-i18n="auditWaiting">Run an audit from the studio to inspect metrics and findings.</span>
+          <span data-i18n="auditWaiting">Run an audit from Write &amp; Brief to inspect quantitative metrics and findings.</span>
           <span id="auditDigest" class="meta-note"></span>
         </div>
         <div id="auditKpis" class="kpi-grid"></div>
         <div class="grid-equal">
           <div>
-            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="findingsTitle">Findings &amp; Fixes</h3>
+            <h3 class="panel-title subpanel-title" data-i18n="findingsTitle">Surgical Findings &amp; Fixes</h3>
             <div id="findingsBox" class="finding-list"></div>
           </div>
           <div>
-            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="evidenceLockTitle">Evidence Lock &amp; Plugin Telemetry</h3>
+            <h3 class="panel-title subpanel-title" data-i18n="evidenceLockTitle">Claim Graph &amp; Plugin Telemetry</h3>
             <pre id="telemetryBox" class="code-box">{}</pre>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- Workspace 4: Copy Arena (Funnel + Bradley-Terry) & Multi-Channel Derivation -->
     <section id="ws-derive" class="workspace" aria-labelledby="deriveTitle">
       <div class="panel">
         <div class="panel-head">
           <h2 id="deriveTitle" class="panel-title" data-i18n="deriveHeading">Single-Master Multi-Channel Derivation</h2>
-          <div class="btn-row" style="margin-top:0">
+          <div class="btn-row btn-row-inline">
             <button id="btnDeriveNow" class="btn btn-primary btn-sm" type="button" data-i18n="btnGenerateViews">Generate All Views</button>
             <button id="btnCopyDerived" class="btn btn-sm" type="button" data-i18n="btnCopyOutput">Copy Current View</button>
           </div>
@@ -126,43 +188,104 @@
         </div>
         <div class="grid-equal">
           <div>
-            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="deriveRawTitle">Generated Output Source</h3>
+            <h3 class="panel-title subpanel-title" data-i18n="deriveRawTitle">Generated Output Source</h3>
             <pre id="deriveSourceBox" class="code-box">Click "Generate All Views" to derive channel outputs from your master draft.</pre>
           </div>
           <div>
-            <h3 class="panel-title" style="font-size:0.95rem;margin-bottom:8px;" data-i18n="derivePreviewTitle">Rendered Preview</h3>
+            <h3 class="panel-title subpanel-title" data-i18n="derivePreviewTitle">Rendered Preview</h3>
             <div id="derivePreviewBox" class="preview-box">Preview ready.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel panel-mt">
+        <div class="panel-head">
+          <h2 class="panel-title" data-i18n="arenaHeading">Copy Funnel &amp; Bradley-Terry Variant Arena</h2>
+          <div class="btn-row btn-row-inline">
+            <button id="btnRunArena" class="btn btn-primary btn-sm" type="button" data-i18n="btnRunArena">Rank Variants</button>
+            <button id="btnCompileFunnel" class="btn btn-sm" type="button" data-i18n="btnCompileFunnel">14-Module Funnel &amp; 5-Slide Deck</button>
+          </div>
+        </div>
+        <div class="grid-equal">
+          <div>
+            <label class="field-label" for="arenaVarA">Variant A</label>
+            <textarea id="arenaVarA" rows="4" placeholder="Paste candidate headline or copy draft A...">整理了 6 个自用 Python 脚本，在 Windows 11 实测通过，包含 2 份配置模板，售价 19.9 元。</textarea>
+            <label class="field-label" for="arenaVarB">Variant B</label>
+            <textarea id="arenaVarB" rows="4" placeholder="Paste candidate headline or copy draft B...">全网最低！绝绝子 AI 超级脚本神器，闭眼入轻松赋能工作效率！</textarea>
+          </div>
+          <div>
+            <h3 class="panel-title subpanel-title" data-i18n="arenaResultTitle">Arena Leaderboard &amp; Funnel Output</h3>
+            <pre id="arenaOutputBox" class="code-box">Run "Rank Variants" or "14-Module Funnel" to compare candidates.</pre>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="ws-federation" class="workspace" aria-labelledby="fedTitle">
+    <!-- Workspace 5: Voice DNA, Edit-Diff Self-Evolution & Governed Memory -->
+    <section id="ws-voice" class="workspace" aria-labelledby="voiceTitle">
       <div class="grid-2">
         <div class="panel">
           <div class="panel-head">
-            <h2 id="fedTitle" class="panel-title" data-i18n="voiceTitle">Voice-DNA Extractor &amp; Drift Guard</h2>
+            <h2 id="voiceTitle" class="panel-title" data-i18n="voiceTitle">Voice-DNA Extractor &amp; Governed Memory</h2>
             <button id="btnExtractVoice" class="btn btn-primary btn-sm" type="button" data-i18n="btnExtractVoice">Extract Voice DNA</button>
           </div>
           <label class="field-label" for="voiceSampleInput" data-i18n="lblVoiceSample">Author Reference Corpus (500-2000 chars)</label>
-          <textarea id="voiceSampleInput" rows="6" placeholder="Paste real past writing from the target human voice to extract sentence burstiness, pronouns, and anchor terms..."></textarea>
-          <pre id="voiceResultBox" class="code-box" style="margin-top:10px;">{}</pre>
+          <textarea id="voiceSampleInput" rows="5" placeholder="Paste real past writing from the target human voice to extract sentence burstiness, pronouns, and anchor terms..."></textarea>
+          <pre id="voiceResultBox" class="code-box code-box-mt">{}</pre>
+
+          <div class="panel-head panel-head-mt">
+            <h3 class="panel-title subpanel-title-sm" data-i18n="memoryHeading">FTS5/BM25 Glossary &amp; Style Memory</h3>
+            <button id="btnSearchMem" class="btn btn-sm" type="button" data-i18n="btnSearchMem">Search / Refresh</button>
+          </div>
+          <div class="filter-row">
+            <input id="memQueryInput" type="text" placeholder="Search memories or glossary..." />
+          </div>
+          <pre id="memOutputBox" class="code-box">[]</pre>
         </div>
 
         <div class="panel">
           <div class="panel-head">
-            <h2 class="panel-title" data-i18n="collabTitle">CollabHub (5290) &amp; A2A Peer Federation</h2>
-            <button id="btnRefreshFed" class="btn btn-sm" type="button" data-i18n="btnRefreshFed">Probe Peers</button>
+            <h2 class="panel-title" data-i18n="learnDiffTitle">PRELUDE/CIPHER Edit-Diff Self-Evolution</h2>
+            <div class="btn-row btn-row-inline">
+              <button id="btnLearnDiff" class="btn btn-primary btn-sm" type="button" data-i18n="btnLearnDiff">Learn From My Edit</button>
+              <button id="btnSyncAnchorWheel" class="btn btn-sm" type="button" data-i18n="btnSyncAnchorWheel">Ingest AnchorWheel</button>
+            </div>
           </div>
-          <pre id="collabBox" class="code-box">Checking local daemon and sibling CollabHub...</pre>
-          <div class="btn-row">
-            <button id="btnBuildHandoff" class="btn btn-primary btn-sm" type="button" data-i18n="btnBuildHandoff">Build SHA-256 Handoff &amp; Blind Review</button>
-            <button id="btnViewA2A" class="btn btn-sm" type="button" data-i18n="btnViewA2A">Inspect A2A Agent Card</button>
-          </div>
+          <label class="field-label" for="diffBeforeInput" data-i18n="lblDiffBefore">Original / AI Draft (Before)</label>
+          <textarea id="diffBeforeInput" rows="4">值得注意的是，这套方案在底层逻辑层面进行了深入的探讨，全面赋能日常写作流程。</textarea>
+          <label class="field-label" for="diffAfterInput" data-i18n="lblDiffAfter">My Manual Edit (After)</label>
+          <textarea id="diffAfterInput" rows="4">这套工具拆开了日常写稿流程，直接把事实依据锁进模板里。</textarea>
+          <pre id="learnDiffBox" class="code-box code-box-mt">Submit a manual edit pair to infer reusable rules (1x speculative -> 2x observed -> 3x verified).</pre>
         </div>
       </div>
+    </section>
 
-      <div class="panel" style="margin-top:18px;">
+    <!-- Workspace 6: 24 Built-in Recipes, 12-Domain Matrix & CollabHub Peer Federation -->
+    <section id="ws-recipes" class="workspace" aria-labelledby="recipesTitle">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="recipesTitle" class="panel-title" data-i18n="recipesHeading">24 Built-in Writing &amp; Copywriting Recipes</h2>
+          <div class="filter-row">
+            <input id="recipeFilterInput" class="input-filter" type="text" placeholder="Filter recipes (e.g., everyday, wechat, novel)..." />
+          </div>
+        </div>
+        <div id="recipesGrid" class="recipes-grid"></div>
+      </div>
+
+      <div class="panel panel-mt">
+        <div class="panel-head">
+          <h2 class="panel-title" data-i18n="collabTitle">CollabHub (5290), A2A &amp; OTLP Peer Federation</h2>
+          <div class="btn-row btn-row-inline">
+            <button id="btnRefreshFed" class="btn btn-sm" type="button" data-i18n="btnRefreshFed">Probe Peers</button>
+            <button id="btnBuildHandoff" class="btn btn-primary btn-sm" type="button" data-i18n="btnBuildHandoff">Build SHA-256 Handoff</button>
+            <button id="btnViewA2A" class="btn btn-sm" type="button" data-i18n="btnViewA2A">Inspect A2A Card</button>
+            <button id="btnViewOtlp" class="btn btn-sm" type="button" data-i18n="btnViewOtlp">OTLP Traces</button>
+          </div>
+        </div>
+        <pre id="collabBox" class="code-box">Checking local daemon and sibling CollabHub...</pre>
+      </div>
+
+      <div class="panel panel-mt">
         <div class="panel-head">
           <h2 class="panel-title" data-i18n="matrixTitle">12 Orthogonal Domain Firewalls</h2>
           <span class="meta-note">Zero cross-domain bleed</span>

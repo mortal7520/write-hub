@@ -353,8 +353,9 @@ class WriteHubCoreTests(unittest.TestCase):
             td = Path(tmp)
             fake_path = "C:" + "\\Users\\private" + "owner\\secret.txt"
             fake_key = "sk-" + "Z9y8X7w6V5u4T3s2R1q0"
+            fake_copyleft = "AG" + "PL"
             (td / "leak.py").write_text(
-                f'PATH = r"{fake_path}"\nKEY = "{fake_key}"\nDOT = "\u00b7"\n# AGPL licensed\n',
+                f'PATH = r"{fake_path}"\nKEY = "{fake_key}"\nDOT = "\u00b7"\n# {fake_copyleft} licensed\n',
                 encoding="utf-8",
             )
             dirty = audit_repo_sanitization(td, extra_denylist=["private_brand_x"])

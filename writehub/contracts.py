@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-SCHEMA_VERSION = "writehub_v1"
+SCHEMA_VERSION = "writehub_v2"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 5292
 DEFAULT_COLLABHUB_URL = "http://127.0.0.1:5290"
@@ -18,7 +18,7 @@ PEER_PLUGIN_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "module": "writehub.stylometry_v2",
         "owner": "track_09",
-        "role": "Multi-register stylometry, QUD/StoryScope discourse checks, and model fingerprint calibration",
+        "role": "Multi-register stylometry, generate-vs-edit separation, QUD checks, and model calibration",
         "fallback_funcs": ("analyze_stylometry_v2",),
     },
     {
@@ -56,6 +56,30 @@ PEER_PLUGIN_SPECS: Tuple[Dict[str, Any], ...] = (
         "owner": "track_08",
         "role": "Audiovisual 9:16 script linter and unidirectional canon manifest bridge",
         "fallback_funcs": ("lint_script_bridge",),
+    },
+    {
+        "module": "writehub.degeneration_guard",
+        "owner": "unified",
+        "role": "Zero-width char, reasoning-trace, verbatim loop, truncation, censored-pinyin, and meta leakage guard",
+        "fallback_funcs": ("audit_degeneration",),
+    },
+    {
+        "module": "writehub.translationese_guard",
+        "owner": "unified",
+        "role": "CJK/EN anti-translationese and over-defensive hedging detector with formal exemptions",
+        "fallback_funcs": ("audit_translationese",),
+    },
+    {
+        "module": "writehub.preference_learner",
+        "owner": "unified",
+        "role": "PRELUDE/CIPHER/PROSE user edit-diff preference learner and AnchorWheel ingestor",
+        "fallback_funcs": ("audit_learned_preferences",),
+    },
+    {
+        "module": "writehub.copy_arena",
+        "owner": "unified",
+        "role": "14-module copywriting funnel compiler, 5-slide visual deck, and Bradley-Terry variant ranker",
+        "fallback_funcs": ("audit_funnel_completeness",),
     },
 )
 
@@ -214,6 +238,9 @@ class TerminalAuditReport:
     plugins: List[Dict[str, Any]] = field(default_factory=list)
     need_unlocks: List[str] = field(default_factory=list)
     blocking_reasons: List[str] = field(default_factory=list)
+    claim_graph: Dict[str, Any] = field(default_factory=dict)
+    writer_surgical_brief: List[Dict[str, Any]] = field(default_factory=list)
+    defensive_count: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

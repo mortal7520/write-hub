@@ -264,6 +264,18 @@ def compile_writing_brief(
     if canon_summary:
         prewrite_checklist.append("Verify CanonIR physical state, prop materials, and knowledge floor before drafting next unit.")
 
+    from .recipes import list_recipes
+
+    dom_recipes = list_recipes(domain_id=dom_id)
+    learned_summary: Dict[str, Any] = {"learned_rules_count": 0, "learned_rules": [], "voice_profiles": []}
+    try:
+        from .preference_learner import retrieve_cipher_preferences
+
+        learned_summary = retrieve_cipher_preferences(dom_id, limit=5)
+    except Exception as exc:
+        # Fail-open fallback when local SQLite store is unavailable or locked
+        learned_summary["fallback_reason"] = type(exc).__name__
+
     return {
         "schema_version": SCHEMA_VERSION,
         "domain_id": dom_id,
@@ -284,6 +296,8 @@ def compile_writing_brief(
         "locked_evidence_count": len(locked_facts),
         "locked_evidence": locked_facts,
         "voice_dna": voice_summary,
+        "learned_preferences": learned_summary,
+        "recommended_recipes": dom_recipes[:4],
         "canon_context": dict(canon_summary) if canon_summary else None,
         "prewrite_checklist": prewrite_checklist,
     }

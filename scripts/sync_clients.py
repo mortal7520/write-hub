@@ -29,36 +29,38 @@ def build_rule_block(repo_dir: str = "<write-hub-repo>", home_dir: str = "~/.wri
     return f"""<!-- BEGIN write-hub-default -->
 ## WriteHub Global Writing & Copywriting Policy
 
-Across any workspace or project on this machine, route substantive writing, editing, localization, and copywriting deliverables through the standalone **WriteHub** terminal (`{repo_dir}`, runtime `{home_dir}`, port `127.0.0.1:5292`, CLI `{cli_hint}`):
+Across any workspace or project on this machine, route substantive writing, editing, localization, and copywriting deliverables through the standalone **WriteHub v2.0** terminal (`{repo_dir}`, runtime `{home_dir}`, port `127.0.0.1:5292`, CLI `{cli_hint}`):
 
 1. **Pre-Write Blueprint & 12-Domain Routing**:
-   - Classify and blueprint the deliverable first (`wh route --prompt "..."` / `wh brief --prompt "..."` or MCP `writehub_route` / `writehub_brief`) across the 12 orthogonal domains (`novel_male`, `novel_female`, `drama_vertical`, `wechat_article`, `xhs_cards`, `short_video_script`, `ecommerce_listing`, `overseas_en_copy`, `tech_security_report`, `general_prose_biz`, `everyday_writing`, `open_source_launch`).
+   - Classify and blueprint the deliverable first (`wh route --prompt "..."` / `wh brief --prompt "..."` / `wh everyday --prompt "..."` / `wh plan-longform` or MCP `writehub_route` / `writehub_brief` / `writehub_everyday` / `writehub_plan_longform`) across the 12 orthogonal domains (`novel_male`, `novel_female`, `drama_vertical`, `wechat_article`, `xhs_cards`, `short_video_script`, `ecommerce_listing`, `overseas_en_copy`, `tech_security_report`, `general_prose_biz`, `everyday_writing`, `open_source_launch`).
    - Never bleed conventions across domains (zero vertical-drama cues or e-commerce hype inside fiction; zero internal QA disclaimers inside public listings; never degrade clinical/formal registers into fake-casual chat).
-2. **Evidence-First Fact-Locking & Compliance**:
-   - Extract verifiable anchor facts (`wh fact-lock` / `wh audit --evidence ...`) before finalizing commercial, technical, or social copy. Emit `[NEED: ...]` gap unlocks instead of inventing numbers or superlatives.
-3. **Single-Master Multi-View Derivation**:
-   - Derive WeChat safe inline HTML, Xiaohongshu 3:4 cards, spoken short-video scripts, and listings from one canonical master document via `wh derive`.
+2. **Evidence-First Fact-Locking, Deterministic Polishing & Self-Evolution**:
+   - Extract verifiable anchor facts (`wh fact-lock` / `wh claim-graph` / `wh audit --evidence ...`) before finalizing commercial, technical, or social copy. Emit `[NEED: ...]` gap unlocks instead of inventing numbers or superlatives.
+   - Run `wh polish` (or `writehub_polish`) to strip AI slop, middle dots, and translationese while keeping code blocks, inline code, URLs, headings, frontmatter, and tables byte-identical; feed user manual edits via `wh learn-diff` and `wh memory`.
+3. **Single-Master Multi-View Derivation & Copy Arena**:
+   - Derive WeChat safe inline HTML, Xiaohongshu 3:4 cards, spoken short-video scripts, and listings from one canonical master document via `wh derive`, and rank headlines/drafts via `wh arena` (`24` built-in workflows in `wh recipes`).
 4. **Sibling Independence & Hygiene**:
-   - Cooperate loosely with `CollabHub` (`127.0.0.1:5290`) for typed SHA-256 handoffs and cross-family blind reviews while keeping `WriteHub` independently operable.
-   - Keep machine-local paths, private business rules, and stop-loss blacklists exclusively inside `{local_dir}`; run `wh sanitize` before any open-source repository release; never emit `U+00B7` or `U+30FB` middle dots or plaintext secrets.
+   - Cooperate loosely with `CollabHub` (`127.0.0.1:5290`) for typed SHA-256 handoffs and cross-family blind reviews while keeping `WriteHub` independently operable (`WriteHubLocal` service on `:5292`).
+   - Keep machine-local paths, private business rules, and stop-loss blacklists exclusively inside `{local_dir}`; run `wh sanitize --strict` before any open-source repository release; never emit `U+00B7` or `U+30FB` middle dots or plaintext secrets.
 <!-- END write-hub-default -->"""
 
 SKILL_MD = """---
 name: write-hub
-description: Route any writing, copywriting, everyday email/message, README, fiction, or script through the standalone WriteHub terminal (12 domains, pre-write blueprints, 7 specialist plugins, EvidenceLedger, multi-view derivation, and pre-release sanitization).
+description: Route any writing, copywriting, everyday email/message, README, fiction, or script through the standalone WriteHub v2.0 terminal (12 domains, pre-write blueprints, 11 specialist plugins, deterministic polish, PRELUDE/CIPHER diff evolution, 24 recipes, multi-view derivation, and pre-release sanitization).
 ---
 
-# WriteHub Operating Runbook
+# WriteHub v2.0 Operating Runbook
 
 Standalone HTTP Editorial Studio: `http://127.0.0.1:5292` (sibling to `CollabHub` `127.0.0.1:5290`).
 
 ## Core Workflow
 
-1. **Health & Plugins**: `writehub_doctor` (or `wh doctor --json`) confirms 12 domains and 7 specialist plugins.
-2. **Route & Pre-Write Brief**: Call `writehub_brief` (or `wh brief --prompt "..." --evidence <facts.txt> --json`) before drafting multi-section copy or prose.
-3. **Six-Gate Unified Audit**: Call `writehub_audit` (or `wh audit <draft.md> --domain <id> --evidence <facts.txt> --json`) covering rule packs, style firewalls, EvidenceLedger fact-lock, stylometry v2, Voice-DNA, Ad-Law compliance, conversion CRO, and script cues.
-4. **Single-Master Derive**: Call `writehub_derive` (or `wh derive <master.md> --targets wechat,xhs,short_video,ecommerce --out <dir>`) to emit channel-ready artifacts.
-5. **Pre-Release Sanitize**: Call `writehub_sanitize` (or `wh sanitize <repo_dir> --json`) before any Git commit or public GitHub release.
+1. **Health & Plugins**: `writehub_doctor` (or `wh doctor --json`) confirms 12 domains, 11 specialist plugins, and 24 recipes.
+2. **Route & Pre-Write Brief / Everyday "写字"**: Call `writehub_brief`, `writehub_everyday`, or `writehub_plan_longform` before drafting.
+3. **Polish & Self-Evolve**: Call `writehub_polish` (5 modes with byte-identical invariant proof) and `writehub_learn_diff` / `writehub_memory` to absorb user editing preferences.
+4. **Six-Gate Unified Audit & Claim Graph**: Call `writehub_audit` and `writehub_claim_graph` covering rules, firewalls, SAFE claim alignment, stylometry v2, Voice-DNA, degeneration, translationese, Ad-Law compliance, and conversion CRO.
+5. **Arena & Single-Master Derive**: Call `writehub_arena` to score variants or funnel stages, then `writehub_derive` to emit channel-ready artifacts.
+6. **Pre-Release Sanitize**: Call `writehub_sanitize` (or `wh sanitize <repo_dir> --strict --json`) before any Git commit or public GitHub release.
 """
 
 
@@ -164,41 +166,181 @@ def _write_json_mcp(cfg_path: Path, entry: Mapping[str, Any], backup_dir: Option
     return str(cfg_path)
 
 
+def _build_hook_command(python_exe: str, repo_dir: str, home_dir: str, event: str) -> str:
+    repo_posix = repo_dir.replace("\\", "/")
+    home_posix = home_dir.replace("\\", "/")
+    data_posix = (Path(home_dir) / "data").as_posix()
+    py_snippet = (
+        f"import os,sys;sys.path.insert(0,{repr(repo_posix)});"
+        f"os.environ.setdefault('WRITEHUB_HOME',{repr(home_posix)});"
+        f"os.environ.setdefault('WRITEHUB_DATA_DIR',{repr(data_posix)});"
+        f"from writehub.cli import main;raise SystemExit(main(['hook',{repr(event)}]))"
+    )
+    return f'"{python_exe}" -c "{py_snippet}"'
+
+
+def _collect_hook_commands(container: Any) -> set[str]:
+    cmds: set[str] = set()
+    if isinstance(container, list):
+        for item in container:
+            if isinstance(item, dict):
+                if isinstance(item.get("command"), str):
+                    cmds.add(item["command"])
+                cmds.update(_collect_hook_commands(item.get("hooks")))
+    elif isinstance(container, dict):
+        if isinstance(container.get("command"), str):
+            cmds.add(container["command"])
+        cmds.update(_collect_hook_commands(container.get("hooks")))
+    return cmds
+
+
+def _is_writehub_hook_cmd(cmd: str) -> bool:
+    return ("writehub.hooks" in cmd or "writehub.cli" in cmd) and ("hook" in cmd)
+
+
+def merge_claude_settings_hooks(
+    settings_path: Path,
+    python_exe: str,
+    repo_dir: str,
+    home_dir: str,
+    backup_dir: Optional[Path] = None,
+) -> str:
+    """Idempotently append/update WriteHub hooks in ~/.claude/settings.json without removing CollabHub or user hooks."""
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    data: Dict[str, Any] = {}
+    if settings_path.is_file():
+        _backup_file(settings_path, backup_dir)
+        raw = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+        if isinstance(raw, dict):
+            data = raw
+
+    if "hooks" in data and data["hooks"] is not None and not isinstance(data["hooks"], dict):
+        raise ValueError("Refusing to write settings.json: existing 'hooks' field is not a JSON object.")
+
+    preexisting_non_wh = {
+        c
+        for ev_val in (data.get("hooks") or {}).values()
+        for c in _collect_hook_commands(ev_val)
+        if not _is_writehub_hook_cmd(c)
+    }
+
+    hooks_root = data.setdefault("hooks", {})
+    if hooks_root is None:
+        hooks_root = {}
+        data["hooks"] = hooks_root
+
+    specs = (
+        ("SessionStart", "session-start", None),
+        ("PostToolUse", "post-tool-use", "Write|Edit|MultiEdit|write_file|edit_file"),
+        ("Stop", "stop", None),
+    )
+
+    for ev_key, cli_ev, matcher_val in specs:
+        cmd = _build_hook_command(python_exe, repo_dir, home_dir, cli_ev)
+        hook_obj = {"type": "command", "command": cmd, "timeout": 4}
+        existing_list = hooks_root.get(ev_key)
+        if existing_list is None:
+            new_entry: Dict[str, Any] = {"hooks": [hook_obj]}
+            if matcher_val:
+                new_entry["matcher"] = matcher_val
+            hooks_root[ev_key] = [new_entry]
+            continue
+
+        if isinstance(existing_list, list):
+            # Support flat Schema B ([{"type":"command",...}]) without breaking format
+            if existing_list and all(isinstance(x, dict) and "hooks" not in x and "command" in x for x in existing_list):
+                cleaned = [x for x in existing_list if not _is_writehub_hook_cmd(str(x.get("command", "")))]
+                cleaned.append(hook_obj)
+                hooks_root[ev_key] = cleaned
+                continue
+
+            # Schema A: [{"matcher"?:..., "hooks": [...]}] — strip empty shells left after removing old WriteHub entries
+            pruned_list = []
+            for entry in existing_list:
+                if isinstance(entry, dict) and isinstance(entry.get("hooks"), list):
+                    entry["hooks"] = [h for h in entry["hooks"] if not (isinstance(h, dict) and _is_writehub_hook_cmd(str(h.get("command", ""))))]
+                    if entry["hooks"] or entry.get("matcher") == matcher_val:
+                        pruned_list.append(entry)
+                else:
+                    pruned_list.append(entry)
+            hooks_root[ev_key] = pruned_list
+            existing_list = pruned_list
+
+            target_entry = None
+            for entry in existing_list:
+                if isinstance(entry, dict) and isinstance(entry.get("hooks"), list):
+                    if matcher_val is None or entry.get("matcher") == matcher_val:
+                        target_entry = entry
+                        break
+            if target_entry is not None:
+                target_entry["hooks"].append(hook_obj)
+            else:
+                new_entry = {"hooks": [hook_obj]}
+                if matcher_val:
+                    new_entry["matcher"] = matcher_val
+                existing_list.append(new_entry)
+
+    # Verification invariant: never lose any pre-existing non-WriteHub hook
+    post_cmds = {
+        c
+        for ev_val in hooks_root.values()
+        for c in _collect_hook_commands(ev_val)
+    }
+    if not preexisting_non_wh.issubset(post_cmds):
+        raise ValueError("Refusing to write settings.json: non-WriteHub hook set verification failed.")
+
+    serialized = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    tmp_path = settings_path.with_suffix(".json.tmp")
+    tmp_path.write_text(serialized, encoding="utf-8")
+    os.replace(tmp_path, settings_path)
+    return str(settings_path)
+
+
 def _sync_plugin_dir(plugin_dir: Path, python_exe: str, repo_dir: str, home_dir: str) -> None:
     (plugin_dir / "rules").mkdir(parents=True, exist_ok=True)
     (plugin_dir / "skills" / "write-hub").mkdir(parents=True, exist_ok=True)
 
     plugin_meta = {
         "name": "write-hub-default",
-        "displayName": "WriteHub Global Writing & Copywriting Terminal",
-        "version": "1.0.0",
-        "description": "Default machine-wide writing, copywriting, stylometry, evidence-lock, and multi-view derivation terminal (12 domains, 7 plugins, port 5292), sibling to CollabHub.",
+        "displayName": "WriteHub v2.0 Global Writing & Copywriting Terminal",
+        "version": "2.0.0",
+        "description": "Default machine-wide writing, everyday prose, copywriting, stylometry, self-evolution, evidence-lock, and multi-view derivation terminal (12 domains, 11 plugins, 24 recipes, port 5292), sibling to CollabHub.",
         "author": {"name": "Mortal", "url": "https://github.com/mortal7520/write-hub"},
         "repository": "https://github.com/mortal7520/write-hub",
         "license": "MIT",
         "suggestedPrompts": [
             "Route and compile a pre-write brief through WriteHub before drafting",
-            "Run WriteHub 6-gate audit with EvidenceLedger verification",
-            "Derive WeChat HTML, XHS 3:4 cards, short-video script, and listing from one master draft",
+            "Polish everyday email or prose with byte-identical invariant preservation",
+            "Run WriteHub 6-gate audit and SAFE claim graph verification",
+            "Learn my style preferences from recent edits and derive WeChat/XHS/video assets",
             "Run WriteHub pre-GitHub-release sanitization audit on this repository",
         ],
     }
     (plugin_dir / "plugin.json").write_text(json.dumps(plugin_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    # Fail-open lightweight SessionStart brief hook
-    hook_cmd = (
-        f'"{python_exe}" -c "import os; '
-        'print(\'[WriteHub Session Brief] 12 domains | 7 plugins | HTTP :5292 | CLI wh (brief/audit/derive/sanitize)\')"'
-    )
     hooks_meta = {
         "write-hub-session": {
             "SessionStart": [
                 {
                     "type": "command",
-                    "command": hook_cmd,
+                    "command": _build_hook_command(python_exe, repo_dir, home_dir, "session-start"),
                     "timeout": 4,
                 }
-            ]
+            ],
+            "PostToolUse": [
+                {
+                    "type": "command",
+                    "command": _build_hook_command(python_exe, repo_dir, home_dir, "post-tool-use"),
+                    "timeout": 4,
+                }
+            ],
+            "Stop": [
+                {
+                    "type": "command",
+                    "command": _build_hook_command(python_exe, repo_dir, home_dir, "stop"),
+                    "timeout": 4,
+                }
+            ],
         }
     }
     (plugin_dir / "hooks.json").write_text(json.dumps(hooks_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -291,6 +433,9 @@ def apply_sync(
         cl_skill.parent.mkdir(parents=True, exist_ok=True)
         cl_skill.write_text(SKILL_MD, encoding="utf-8")
         updated.append(str(cl_skill))
+
+        cl_settings = claude_dir / "settings.json"
+        updated.append(merge_claude_settings_hooks(cl_settings, python_exe, repo_dir, home_dir, backup_dir))
 
     if "codex" in targets:
         codex_dir = uhome / ".codex"

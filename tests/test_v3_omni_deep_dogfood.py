@@ -12,7 +12,7 @@ from writehub.contracts import load_local_overlay as llo
 from writehub.deriver import derive_multi_views as dmv
 from writehub.dynamic_rubric import evaluate_against_standard as eas, induce_dynamic_standard as ids
 from writehub.evidence_lock import extract_evidence_ledger as eel, verify_against_evidence as vae
-from writehub.fast_core import bump_cache_epoch as bce, get_clean_sentence_lengths as gcsl, memoize_call as mzc, parse_doc as pdc, run_benchmark as rbm
+from writehub.fast_core import _auto_hints as aht, bump_cache_epoch as bce, get_clean_sentence_lengths as gcsl, memoize_call as mzc, parse_doc as pdc, run_benchmark as rbm
 from writehub.http_server import create_http_server as chs
 from writehub.manuscript_engine import audit_manuscript_project as amp
 from writehub.mcp_server import handle_jsonrpc_request as rpc
@@ -187,5 +187,24 @@ class V3OmniDeepDogfoodTests(U.TestCase):
    finally:
     os.environ.pop("WRITEHUB_PACKS_DIR", None) if old is None else os.environ.__setitem__("WRITEHUB_PACKS_DIR", old)
     lt("reset", "everyday_writing")
+  import ast
+  srcs = [(p.name, p.read_text("utf-8")) for p in (_R / "writehub").glob("*.py")]
+  with zipfile.ZipFile(_R / "writehub" / "plugins.pyz") as zf:
+   srcs += [(n, zf.read(n).decode("utf-8")) for n in zf.namelist() if n.endswith(".py")]
+  for nm, src in srcs:
+   compile(src, nm, "exec")
+   if sys.version_info >= (3, 12):
+    for nd in ast.walk(ast.parse(src, nm)):
+     if isinstance(nd, ast.FormattedValue):
+      self.NI("\\", ast.get_source_segment(src, nd) or "", f"{nm}:{nd.lineno}")
+  lr0 = lt("Notably, this leverages seamless testing.", "tech_security_report"); n0 = len(lr0.findings); lr0.findings.clear(); lr0.metrics["probe"] = 99
+  lr1 = lt("Notably, this leverages seamless testing.", "tech_security_report"); self.E(len(lr1.findings), n0); self.NI("probe", lr1.metrics)
+  au0 = rua("Notably, this leverages seamless testing.", "tech_security_report"); b0 = len(au0.blocking_reasons); au0.blocking_reasons.append("mutated")
+  au1 = rua("Notably, this leverages seamless testing.", "tech_security_report"); self.E(len(au1.blocking_reasons), b0); self.NI("mutated", au1.blocking_reasons)
+  from writehub.batch_runner import run_batch as rbt
+  for dom, sm in (("tech_security_report", "Notably, this leverages seamless testing."), ("novel_female", "细纲。不仅如此。" * 25), ("academic_paper", "See \\cite{missing}."), ("ecommerce_listing", "全网最低价，绝对有效。")):
+   u = rua(sm, dom); b = rbt(".", action="audit", domain_id=dom, documents=[("s.md", sm)])["results"][0]
+   self.E((b["passed"], b["blocking_count"], b["blocking_reasons"], b["findings_count"]), (u.passed, len(u.blocking_reasons), u.blocking_reasons[:5], len(u.lint.get("findings", [])) + len(u.lint.get("plugin_findings", []))))
+  self.E(aht((r"\b(?:utilize|leverage)\b",)), ("utilize", "leverage"))
 if __name__ == "__main__":
  U.main()

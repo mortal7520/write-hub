@@ -80,6 +80,8 @@ class LintReport(_DictMixin):
  packs_loaded: List[str] = field(default_factory=list); findings: List[RuleFinding] = field(default_factory=list); metrics: Dict[str, Any] = field(default_factory=dict)
  def to_dict(self) -> Dict[str, Any]:
   return {"schema_version": self.schema_version, "domain_id": self.domain_id, "register": self.register, "passed": self.passed, "char_count": self.char_count, "hanzi_count": self.hanzi_count, "word_count": self.word_count, "blocking_count": self.blocking_count, "review_required_count": self.review_required_count, "advisory_count": self.advisory_count, "packs_loaded": list(self.packs_loaded), "findings": [f.to_dict() if hasattr(f, "to_dict") else dict(f) for f in self.findings], "metrics": dict(self.metrics)}
+ def _clone(self) -> "LintReport":
+  return LintReport(self.schema_version, self.domain_id, self.register, self.passed, self.char_count, self.hanzi_count, self.word_count, self.blocking_count, self.review_required_count, self.advisory_count, list(self.packs_loaded), [RuleFinding(f.rule_id, f.pack, f.severity, f.line, f.message, f.excerpt, f.suggestion, f.protected_note) for f in self.findings], dict(self.metrics))
 @dataclass
 class DerivedArtifact(_DictMixin):
  target: str; filename: str; mime_type: str; content: str
@@ -94,14 +96,17 @@ class TerminalAuditReport(_DictMixin):
  plugins: List[Dict[str, Any]] = field(default_factory=list); need_unlocks: List[str] = field(default_factory=list)
  blocking_reasons: List[str] = field(default_factory=list); claim_graph: Dict[str, Any] = field(default_factory=dict)
  writer_surgical_brief: List[Dict[str, Any]] = field(default_factory=list); defensive_count: int = 0
+ def _marshal_tuple(self) -> Tuple[Any, ...]:
+  return (self.schema_version, self.domain_id, self.passed, self.lint, self.firewall, self.evidence, self.plugins, self.need_unlocks, self.blocking_reasons, self.claim_graph, self.writer_surgical_brief, self.defensive_count)
 _OVERLAY_MEM: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
 _OV_TTL: Tuple[Any, float, Dict[str, Any]] = (None, 0.0, {})
 _EMPTY_OV: Dict[str, Any] = {"loaded_from": [], "blacklist_rules": [], "workspaces": [], "extra_packs_dirs": [], "domain_overrides": {}, "collabhub_url": DEFAULT_COLLABHUB_URL}
 def _load_overlay_ref(overlay_path: Optional[Path] = None) -> Dict[str, Any]:
  global _OV_TTL
- env_ov, hd = os.environ.get("WRITEHUB_OVERLAY_PATH", "").strip(), os.environ.get("WRITEHUB_HOME", "").strip()
- cu = os.environ.get("WRITEHUB_COLLABHUB_URL", DEFAULT_COLLABHUB_URL)
- no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
+ env = os.environ
+ env_ov, hd = env.get("WRITEHUB_OVERLAY_PATH", "").strip(), env.get("WRITEHUB_HOME", "").strip()
+ cu = env.get("WRITEHUB_COLLABHUB_URL", DEFAULT_COLLABHUB_URL)
+ no_c = env.get("WRITEHUB_NO_CACHE") == "1"
  qk = (fast_core._EPOCH, os.getcwd(), env_ov, hd, cu) if (overlay_path is None and not no_c) else None
  if qk is not None:
   ent = _OV_TTL

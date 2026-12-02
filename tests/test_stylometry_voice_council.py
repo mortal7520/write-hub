@@ -1,4 +1,3 @@
-"""Unit tests for Track 09 reserved WriteHub modules and rule packs."""
 from __future__ import annotations
 import sys, unittest as U, zipfile
 from pathlib import Path

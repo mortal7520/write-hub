@@ -1,4 +1,3 @@
-"""Comprehensive unit & integration tests for WriteHub v2/v3 engines and interfaces."""
 from __future__ import annotations
 import contextlib as cl, http.client as hc, io, json, os, sys, tempfile as tf, threading, unittest as U, urllib.error as ue, urllib.request as ur
 from pathlib import Path

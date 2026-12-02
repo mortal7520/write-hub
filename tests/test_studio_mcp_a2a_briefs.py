@@ -1,4 +1,3 @@
-"""Integration tests for 32-domain routing, 16 plugins, Pre-Write Blueprints, SEP-1865 MCP UI, A2A, and Studio."""
 from __future__ import annotations
 import contextlib as cl, gzip, http.client as hc, io, json, os, sys, tempfile as tf, threading, unittest as U, urllib.error as ue, urllib.request as ur
 from pathlib import Path
@@ -66,8 +65,8 @@ class StudioMcpA2aBriefTests(U.TestCase):
    td = Path(tmp); fu = td / "u"; (fu / ".gemini" / "config").mkdir(parents=True); (fu / ".gemini" / "config" / "config.json").write_text('{"plugins": {}}\n', "utf-8")
    (fu / ".codex").mkdir(parents=True); (fu / ".codex" / "config.toml").write_text("[windows]\nsandbox = 'elevated'\n", "utf-8")
    ws = td / "ws"; ws.mkdir(); (ws / "AGENTS.md").write_text("# Workspace\n", "utf-8")
-   self.T(apply_sync(target="all", confirm=False, python_exe="python", repo_dir=".", home_dir=str(td / "wh"), user_home=fu, workspace_dir=ws)["dry_run"])
-   self.F(apply_sync(target="all", confirm=True, python_exe="python", repo_dir=str(_R), home_dir=str(td / "wh"), user_home=fu, workspace_dir=ws)["dry_run"])
+   kw = dict(python_exe="python", repo_dir=str(_R), home_dir=str(td / "wh"), user_home=fu, workspace_dir=ws)
+   self.T(apply_sync(target="all", confirm=False, **kw)["dry_run"]); self.F(apply_sync(target="all", confirm=True, **kw)["dry_run"])
    self.IN("write-hub", (fu / ".gemini" / "config" / "mcp_config.json").read_text("utf-8"))
    self.IN("[mcp_servers.write-hub]", (fu / ".codex" / "config.toml").read_text("utf-8"))
    self.IN("BEGIN write-hub-default", (ws / "AGENTS.md").read_text("utf-8"))
@@ -89,12 +88,8 @@ class StudioMcpA2aBriefTests(U.TestCase):
  def test_10_sync_codex_toml_quote(self):
   cp, rp, hp = r"C:\O'Reilly Tools\python.exe", r"D:\O'Brien\write-hub", r"D:\O'Brien\.writehub"
   txt = upsert_codex_toml_mcp('[windows]\nsandbox = "read-only"\n', build_mcp_entry(cp, rp, hp)); self.IN("[mcp_servers.write-hub]", txt)
-  try:
-   import tomllib
-  except ModuleNotFoundError:
-   tomllib = None
-  if tomllib is not None:
-   pm = tomllib.loads(txt)["mcp_servers"]["write-hub"]; self.E((pm["command"], pm["env"]["WRITEHUB_HOME"]), (cp, hp))
+  if sys.version_info >= (3, 11):
+   import tomllib; pm = tomllib.loads(txt)["mcp_servers"]["write-hub"]; self.E((pm["command"], pm["env"]["WRITEHUB_HOME"]), (cp, hp))
  def test_11_sync_posix_backups(self):
   blk = build_rule_block("/opt/write-hub", "/home/example/.writehub")
   self.IN("CLI `wh`", blk); self.IN("/home/example/.writehub/local", blk); self.NI("\\local", blk)

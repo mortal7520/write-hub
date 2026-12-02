@@ -1,4 +1,3 @@
-"""Comprehensive unit and integration test suite for WriteHub standalone core."""
 from __future__ import annotations
 import contextlib as cl, io, json, sys, tempfile as tf, threading, types, unittest as U, urllib.request as ur
 from pathlib import Path
@@ -92,7 +91,8 @@ class WriteHubCoreTests(U.TestCase):
   self.assertIsNone(rpc({"jsonrpc": "2.0", "method": "notifications/initialized"}))
   names = {t["name"] for t in rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})["result"]["tools"]}
   self.T({"writehub_doctor", "writehub_route", "writehub_lint", "writehub_fact_lock", "writehub_derive", "writehub_audit", "writehub_canon_check", "writehub_sanitize", "writehub_collab_status"}.issubset(names))
-  self.E(rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "writehub_route", "arguments": {"prompt": "写篇小红书图文卡片"}}})["result"]["structuredContent"]["domain_id"], "xhs_cards")
+  _c = lambda i, n, a: rpc({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}})
+  self.E(_c(3, "writehub_route", {"prompt": "写篇小红书图文卡片"})["result"]["structuredContent"]["domain_id"], "xhs_cards")
  def test_16_http_server(self):
   srv = chs("127.0.0.1", 0, with_store=False); p = srv.server_address[1]
   t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
@@ -128,9 +128,10 @@ class WriteHubCoreTests(U.TestCase):
   arts = dmv("# 本地脚本实测\n\n别再盲目改参数。我们连续跑了 32 次真实对比，每次耗时稳定在 0.8s。", ["short_video"])
   self.E(len(arts), 1); self.IN("[画面提示:", arts[0].content); self.IN("口播原词:", arts[0].content); self.assertGreater(arts[0].metadata["estimated_duration_sec"], 0.0)
  def test_22_mcp_errors(self):
+  _c = lambda i, n, a: rpc({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}})
   self.E(rpc({"jsonrpc": "2.0", "id": 7, "method": "unknown/method", "params": {}})["error"]["code"], -32601)
-  self.IN("error", rpc({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}}))
-  self.T(rpc({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "writehub_audit", "arguments": {"domain_id": "overseas_en_copy", "evidence_text": "Benchmark ran 32 unit tests in 0.8s.", "text": "Our tool executes 32 unit tests in 0.8s locally."}}})["result"]["structuredContent"]["passed"])
+  self.IN("error", _c(8, "no_such_tool", {}))
+  self.T(_c(9, "writehub_audit", {"domain_id": "overseas_en_copy", "evidence_text": "Benchmark ran 32 unit tests in 0.8s.", "text": "Our tool executes 32 unit tests in 0.8s locally."})["result"]["structuredContent"]["passed"])
  def test_23_cli_e2e(self):
   with tf.TemporaryDirectory() as tmp:
    td = Path(tmp); ev = td / "ev.txt"; ev.write_text("5 scripts, 32 tests in 0.8s, price 19.9 元", "utf-8")

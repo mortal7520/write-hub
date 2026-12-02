@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "write-hub"
 version = "3.0.0"
-description = "Autonomous local-first omni-context writing, deterministic polishing, learning, fact-locking, X-Ray verification, and multi-channel content terminal with 32 domains, 13 specialist plugins, 40 recipes, 25 MCP tools, and 6-workspace Web Studio."
+description = "Autonomous local-first omni-context writing, deterministic polishing, learning, fact-locking, X-Ray verification, dynamic rubric calibration, autonomous deep research, and multi-file manuscript terminal with 32 domains, 16 specialist plugins, 40 recipes, 29 MCP tools, and 6-workspace Web Studio."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -41,4 +41,4 @@ wh = "writehub.cli:main"
 include = ["writehub*"]
 
 [tool.setuptools.package-data]
-writehub = ["*.pyz", "../packs/*.json", "../public/*"]
+writehub = ["*.pyz"]

@@ -1,4 +1,3 @@
-"""Deep dogfood tests for WriteHub v3.0.0 omni-context, X-Ray, LaTeX/Math safety, 100x speed & 50% size."""
 from __future__ import annotations
 import json, subprocess as sp, sys, tempfile as tf, unittest as U, zipfile
 from pathlib import Path
@@ -25,6 +24,7 @@ from writehub.sanitize_audit import audit_repo_sanitization as ars
 from writehub.store import WriteHubStore as WHS
 from writehub.xray_engine import analyze_readability_xray as xra
 _rids = lambda r: {f["rule_id"] for f in r["findings"]}
+_call = lambda n, **a: rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": n, "arguments": a}})
 class V3OmniDeepDogfoodTests(U.TestCase):
  T, F, E, GE, IN, NI = U.TestCase.assertTrue, U.TestCase.assertFalse, U.TestCase.assertEqual, U.TestCase.assertGreaterEqual, U.TestCase.assertIn, U.TestCase.assertNotIn
  def test_01_thirty_two_domains(self):
@@ -114,14 +114,17 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   self.IN("xray-l10n-placeholder-mismatch", _rids(xra("共有 {n} 项。", "bilingual_localization", {"source_text": "{count, plural, one {# item} other {# items}}."})))
   pol = ptx("Text.\n    $$a + b = c$$\nDone.", domain_id="academic_paper", mode="formal-safe")
   self.T(pol["invariants_verified"]); self.IN("    $$a + b = c$$", pol["polished_text"])
-  self.E(rpc({"jsonrpc": "2.0", "id": 50, "method": "tools/call", "params": {"name": "writehub_batch", "arguments": {"directory": str(_R.resolve().parent), "action": "audit"}}})["error"]["code"], -32602)
-  self.E(rpc({"jsonrpc": "2.0", "id": 51, "method": "tools/call", "params": {"name": "writehub_batch", "arguments": {"directory": str(_R), "action": "polish", "in_place": True}}})["error"]["code"], -32602)
+  self.E(_call("writehub_batch", directory=str(_R.resolve().parent), action="audit")["error"]["code"], -32602)
+  self.E(_call("writehub_batch", directory=str(_R), action="polish", in_place=True)["error"]["code"], -32602)
   srv = chs("127.0.0.1", 0, with_store=False); p = srv.server_address[1]
   t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
   try:
    with self.assertRaises(ue.HTTPError) as cm:
     ur.urlopen(ur.Request(f"http://127.0.0.1:{p}/mcp", headers={"Accept": "text/event-stream"}), timeout=3.0)
    self.E(cm.exception.code, 405); cm.exception.close()
+   with self.assertRaises(ue.HTTPError) as cm2:
+    ur.urlopen(f"http://127.0.0.1:{p}/api/bench?iterations=abc", timeout=3.0)
+   self.E(cm2.exception.code, 400); cm2.exception.close()
    with ur.urlopen(ur.Request(f"http://127.0.0.1:{p}/mcp", json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}).encode(), {"Content-Type": "application/json"}, method="POST"), timeout=3.0) as r202:
     self.E((r202.status, r202.read()), (202, b""))
   finally:
@@ -142,7 +145,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   ms_bad = amp(files={"ch1.tex": "\\label{sec:a}\n\\ref{sec:missing} \\cite{no_bib}. $L$ denotes total loss.", "ch2.tex": "\\label{sec:a}\n$L$ denotes layer depth. Throughput improves 50% with 10x speedup, latency is 5ms, and zero failures always.", "intro.md": "[next](missing.md#top).", "main.bib": "@article{valid25, title={V}}"}, requirements=["REQ-01: cross-ref", "REQ-99: unmapped"])
   self.F(ms_bad["passed"])
   self.T({"manuscript-duplicate-label", "manuscript-dangling-ref", "manuscript-unresolved-cite", "manuscript-broken-link", "manuscript-symbol-collision", "manuscript-rtm-gap", "manuscript-ungrounded-chapter"}.issubset(_rids(ms_bad)))
-  self.E(rpc({"jsonrpc": "2.0", "id": 52, "method": "tools/call", "params": {"name": "writehub_manuscript", "arguments": {"project_dir": str(_R.resolve().parent)}}})["error"]["code"], -32602)
+  self.E(_call("writehub_manuscript", project_dir=str(_R.resolve().parent))["error"]["code"], -32602)
   with tf.TemporaryDirectory() as tmp:
    st = WHS(Path(tmp) / "w2.db"); st.save_calibration_spec(spec); st.save_research_dossier(dos)
    self.E((st.stats()["calibration_specs"], st.stats()["research_dossiers"]), (1, 1))
@@ -153,16 +156,15 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   pm = ptx("公式 $$A中B$$ 完成。测试 \\(f(x)中文A\\) 完成。", domain_id="academic_paper", mode="formal-safe")
   self.T(pm["invariants_verified"]); self.IN("$$A中B$$", pm["polished_text"]); self.IN("\\(f(x)中文A\\)", pm["polished_text"])
   self.F(vip("$$A中B$$", "$$A 中 B$$")["passed"]); self.F(vip("\\(f(x)中文A\\)", "\\(f(x)中文 A\\)")["passed"])
-  self.T(xra("1. Chip base.\n2. Claim 1 layer.\n3. Claim 1 port.\n4. As in claim 2 or claim 3, add cap.", "patent_ip_spec")["passed"])
-  self.F(xra("1. 芯片。\n2. 根据权利要求1或3所述的芯片。", "patent_ip_spec")["passed"])
-  self.F(xra("1. 芯片。\n2. 根据权利要求1或者3所述的芯片。", "patent_ip_spec")["passed"])
-  self.F(xra("1. 芯片。\n3. 根据权利要求1至3所述的芯片。", "patent_ip_spec")["passed"])
-  self.F(xra("\n".join([*(f"{k}. S{k}." for k in range(1, 44) if k != 42), "44. 根据权利要求1至43所述的芯片。"]), "patent_ip_spec")["passed"])
+  _xp = lambda s: xra(s, "patent_ip_spec")["passed"]
+  self.T(_xp("1. Chip base.\n2. Claim 1 layer.\n3. Claim 1 port.\n4. As in claim 2 or claim 3, add cap."))
+  for p_s in ("1. 芯片。\n2. 根据权利要求1或3所述的芯片。", "1. 芯片。\n2. 根据权利要求1或者3所述的芯片。", "1. 芯片。\n3. 根据权利要求1至3所述的芯片。", "\n".join([*(f"{k}. S{k}." for k in range(1, 44) if k != 42), "44. 根据权利要求1至43所述的芯片。"])):
+   self.F(_xp(p_s))
   self.IN("<=50%", bpr().format_help())
   ag = arg("See [S1].", "academic_paper", {"dossier": {"sources": []}})
   self.F(ag["passed"]); self.E(ag["used_references"], 0)
   for bad_b in ("false", None):
-   self.E(rpc({"jsonrpc": "2.0", "id": 60, "method": "tools/call", "params": {"name": "writehub_recon", "arguments": {"topic": "x", "allow_live_web": bad_b}}})["error"]["code"], -32602)
+   self.E(_call("writehub_recon", topic="x", allow_live_web=bad_b)["error"]["code"], -32602)
   self.F(amp(files={"a.tex": "\\label{d}\n\\label{d}", "m.tex": "\\input{part}", "other/part.tex": "x", "ch.md": "Completed REQ-10."}, requirements=["REQ-1"])["passed"])
   self.F(eas("Draft.", {"domain_id": "general_prose_biz"}, strict_calibration=True)["passed"])
   ov0 = llo(); ov0["blacklist_rules"].append("probe"); self.NI("probe", llo()["blacklist_rules"])
@@ -197,14 +199,36 @@ class V3OmniDeepDogfoodTests(U.TestCase):
     for nd in ast.walk(ast.parse(src, nm)):
      if isinstance(nd, ast.FormattedValue):
       self.NI("\\", ast.get_source_segment(src, nd) or "", f"{nm}:{nd.lineno}")
-  lr0 = lt("Notably, this leverages seamless testing.", "tech_security_report"); n0 = len(lr0.findings); lr0.findings.clear(); lr0.metrics["probe"] = 99
-  lr1 = lt("Notably, this leverages seamless testing.", "tech_security_report"); self.E(len(lr1.findings), n0); self.NI("probe", lr1.metrics)
-  au0 = rua("Notably, this leverages seamless testing.", "tech_security_report"); b0 = len(au0.blocking_reasons); au0.blocking_reasons.append("mutated")
-  au1 = rua("Notably, this leverages seamless testing.", "tech_security_report"); self.E(len(au1.blocking_reasons), b0); self.NI("mutated", au1.blocking_reasons)
+  ns, ts = "Notably, this leverages seamless testing.", "tech_security_report"
+  lr0 = lt(ns, ts); n0 = len(lr0.findings); lr0.findings.clear(); lr0.metrics["probe"] = 99
+  lr1 = lt(ns, ts); self.E(len(lr1.findings), n0); self.NI("probe", lr1.metrics)
+  au0 = rua(ns, ts); b0 = len(au0.blocking_reasons); au0.blocking_reasons.append("mutated")
+  au1 = rua(ns, ts); self.E(len(au1.blocking_reasons), b0); self.NI("mutated", au1.blocking_reasons)
   from writehub.batch_runner import run_batch as rbt
-  for dom, sm in (("tech_security_report", "Notably, this leverages seamless testing."), ("novel_female", "细纲。不仅如此。" * 25), ("academic_paper", "See \\cite{missing}."), ("ecommerce_listing", "全网最低价，绝对有效。")):
+  for dom, sm in ((ts, ns), ("novel_female", "细纲。不仅如此。" * 25), ("academic_paper", "See \\cite{missing}."), ("ecommerce_listing", "全网最低价，绝对有效。")):
    u = rua(sm, dom); b = rbt(".", action="audit", domain_id=dom, documents=[("s.md", sm)])["results"][0]
    self.E((b["passed"], b["blocking_count"], b["blocking_reasons"], b["findings_count"]), (u.passed, len(u.blocking_reasons), u.blocking_reasons[:5], len(u.lint.get("findings", [])) + len(u.lint.get("plugin_findings", []))))
   self.E(aht((r"\b(?:utilize|leverage)\b",)), ("utilize", "leverage"))
+ def test_17_gap_fill_regressions(self):
+  from unittest.mock import patch
+  import types
+  from writehub import hooks as hk, mcp_server as ms, research_engine as re_eng
+  ts = "tech_security_report"; self.T({d.family for d in ld()}.issubset(re_eng._SEC_NEED)); sc: dict = {}
+  def fr(*a, **kw):
+   sc["a"], sc["e"] = a[0], kw.get("encoding")
+   return types.SimpleNamespace(returncode=0, stdout=json.dumps({"data": [{"title": "R", "url": "https://doi.org/10.1/x", "published": "2025", "platform": "papers", "author": [{"given": "Ada", "family": "Lovelace"}], "publisher": "ACL", "snippet": "95% 20ms."}]}), stderr="")
+  with patch("shutil.which", return_value="agent-reach"), patch.object(re_eng, "_fetch_json", return_value=None), patch("subprocess.run", fr):
+   its, pv = re_eng._live_search("rubric", max_results=1, family="academic_ip")
+  self.E((sc["a"], sc["e"], pv, its[0]["authors"], its[0]["year"], its[0]["venue"]), (["agent-reach", "search", "papers", "rubric", "--limit", "1"], "utf-8", ["agent-reach"], ["Ada Lovelace"], 2025, "ACL"))
+  rm = amp(project_dir=_R, domain_id=ts); self.T(rm["passed"], rm["findings"]); self.E(rm["reference_graph"]["broken_links"], 0); self.NI("RTM", rm["terminology_consistency"]["undefined_acronyms"])
+  self.E(_rids(amp(files={"a.md": "```md\n[b](x.md)\n```\n[Ok](b.md?v=2#s)\n", "b.md": "# S\n", "m.tex": "\\subfile{x}\n"}, domain_id="academic_paper")), {"manuscript-missing-include"})
+  ui = ms._render_ui("ui://write-hub/studio.html") or ""; self.IN("<style>", ui); self.IN("<script>", ui); self.NI('href="styles.css"', ui)
+  self.IN("strict", next(t for t in ms.list_mcp_tools("full") if t["name"] == "writehub_sanitize")["inputSchema"]["properties"])
+  ex_r = _call("writehub_audit", text="12ms run.", domain_id=ts, exemplars=["15ms run. Concise."])["result"]["structuredContent"]
+  da = rua("12ms.", ts, dossier=cdr("b", domain_id=ts, sources=["Measured 12ms latency across 20 runs with reproducible setup."]))
+  for ps in (ex_r["plugins"], da.plugins): self.E(next(p for p in ps if p["module"] == "writehub.dynamic_rubric")["metrics"]["dynamic_calibration_active"], 1)
+  with tf.TemporaryDirectory() as tmp:
+   tp = Path(tmp) / "p.tex"; tp.write_text("A\u00b7B", "utf-8"); self.IN("middle-dot", hk.run_hook("post-tool-use", {"tool_input": {"path": str(tp)}})["message"])
+  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN("16 specialist plugins", pp); self.IN("29 MCP tools", pp); self.NI("../", pp)
 if __name__ == "__main__":
  U.main()

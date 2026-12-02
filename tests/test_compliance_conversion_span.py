@@ -1,4 +1,3 @@
-"""Unit tests for Track 08 compliance_guard, conversion_engine, span_lock, script_bridge, and blueprints."""
 from __future__ import annotations
 import sys, unittest as U, zipfile
 from pathlib import Path

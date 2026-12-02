@@ -1,39 +1,5 @@
-{
-  "pack_id": "short_video_spoken",
-  "language": "zh",
-  "description": "Spoken short-video script cadence rules (oral phrasing, 3s cold hook, beat pacing, zero academic essay transitions).",
-  "exempt_registers": ["fiction_cold", "fiction_angst", "en_clinical", "formal_prose"],
-  "rules": [
-    {
-      "id": "spoken-written-essay-glue",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:综上所述|在当今数字化时代|不可否认的是|从宏观层面来看|值得注意的是|参考文献如下)"
-      ],
-      "message": "Written essay transition '{match}' breaks spoken short-video natural delivery.",
-      "suggestion": "Speak in direct short clauses as if explaining across a table."
-    },
-    {
-      "id": "spoken-overlong-single-beat",
-      "kind": "occurrence",
-      "severity": "review_required",
-      "max_count": 1,
-      "patterns": [
-        "(?m)^[^\\n]{95,}$"
-      ],
-      "message": "Single spoken line exceeds 95 characters without breath or visual cut boundary.",
-      "suggestion": "Split into punchy 12-30 char beats mapped to visual cues at 180-220 chars/min."
-    },
-    {
-      "id": "spoken-warm-up-intro-stall",
-      "kind": "existence",
-      "severity": "review_required",
-      "patterns": [
-        "(?:哈喽大家好今天我想和大家分享一下|欢迎来到本期视频今天我们来聊一聊)"
-      ],
-      "message": "Warm-up greeting '{match}' burns the 3-second short-video cold-hook window.",
-      "suggestion": "Start directly with a counter-intuitive number, problem scene, or crisp question."
-    }
-  ]
-}
+{"pack_id":"short_video_spoken","ex":["fc","fa","ec","fp"],"rules":[
+["spoken-written-essay-glue","b","(?:综上所述|在当今数字化时代|不可否认的是|从宏观层面来看|值得注意的是|参考文献如下)","Written glue '{match}'; speak directly"],
+{"i":"spoken-overlong-single-beat","k":"occurrence","sv":"r","mc":1,"p":"(?m)^[^\\n]{95,}$","m":"Spoken beat overlong; trim <=45 chars"},
+["spoken-warm-up-intro-stall","r","(?:哈喽大家好今天我想和大家分享一下|欢迎来到本期视频今天我们来聊一聊)","Slow warmup '{match}'; hook in 3s"]
+]}

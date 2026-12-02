@@ -1,0 +1,5 @@
+{"pack_id":"academic_latex","ex":["ev","sc","sv","mp"],"rules":[
+["acad-chatty-opener","r",["\\b(?:Let's delve into|In this blog|As you probably know)\\b","大家好今天我们来论文解读|众所周知本文"],"Chatty opener '{match}'; state gap"],
+["acad-vague-citation-appeal","r",["\\b(?:studies show|experts say|many researchers believe)\\b(?!\\s*(?:\\\\cite|\\[\\d+\\]))","(?:多项研究表明|学术界普遍认为)(?![（(\\[]\\d+)"],"Uncited '{match}'; add \\cite{}"],
+["acad-overclaim-certainty","r",["\\bproves beyond a shadow of a doubt\\b","\\b100% resolves all\\b"],"Absolute claim '{match}'; add CI bounds"]
+]}

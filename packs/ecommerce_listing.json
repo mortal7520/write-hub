@@ -1,36 +1,5 @@
-{
-  "pack_id": "ecommerce_listing",
-  "language": "zh",
-  "description": "Peer-to-peer / digital SKU listing rules (human seller tone, zero hype spam, zero internal QA leakage).",
-  "rules": [
-    {
-      "id": "ecom-hype-spam",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:！！+|全网最低|绝对稳定|闭眼入|假一赔万|不买后悔|史低神价|仅此一家)"
-      ],
-      "message": "Over-hyped ad-spam phrasing '{match}' destroys authentic peer-seller trust.",
-      "suggestion": "State actual tested specs, contents, and price plainly."
-    },
-    {
-      "id": "ecom-internal-leak",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:待审核|内部草稿|请勿外传|TODO:|待补截图|自查得分)"
-      ],
-      "message": "Internal draft/audit marker '{match}' leaked into buyer-facing copy.",
-      "suggestion": "Keep internal review ledgers strictly outside buyer-facing listings."
-    },
-    {
-      "id": "ecom-missing-delivery-boundary",
-      "kind": "conditional",
-      "severity": "review_required",
-      "trigger_pattern": "(?:拍下|网盘|压缩包|脚本|模板|自动发)",
-      "requires_pattern": "(?:清单|文件|格式|适用|合适|边界|虚拟|不可)",
-      "message": "Digital/script listing describes fulfillment without specifying contents or suitability boundaries.",
-      "suggestion": "List concrete included files/formats and who the package does or does not fit."
-    }
-  ]
-}
+{"pack_id":"ecommerce_listing","rules":[
+["ecom-hype-spam","b","(?:！！+|全网最低|绝对稳定|闭眼入|假一赔万|不买后悔|史低神价|仅此一家)","Marketplace hype '{match}'; write as peer"],
+["ecom-internal-leak","b","(?:待审核|内部草稿|请勿外传|TODO:|待补截图|自查得分)","Internal leak '{match}'; strip path"],
+{"i":"ecom-missing-delivery-boundary","k":"conditional","sv":"r","tr":"(?:拍下|网盘|压缩包|脚本|模板|自动发)","rq":"(?:清单|文件|格式|适用|合适|边界|虚拟|不可)","m":"Missing delivery/spec boundary"}
+]}

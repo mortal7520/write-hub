@@ -1,0 +1,5 @@
+{"pack_id":"prompt_microblog_live","rules":[
+["social-hashtag-spam","r","(?:#[A-Za-z0-9_\\u4e00-\\u9fff]+\\s*){6,}","Tag spam '{match}'; keep 2-3 tags"],
+["social-engagement-bait","b","(?:不转不是|不点收藏你会后悔|赶紧冲千万别犹豫|家人们谁懂啊赶紧冲)","Engagement bait '{match}'; drop bait"],
+["prompt-contradictory-mandate","r","\\b(?:extremely brief yet completely exhaustive|never use any formatting always use tables)\\b","Contradictory '{match}'; set one rule"]
+]}

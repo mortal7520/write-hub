@@ -1,0 +1,4 @@
+{"pack_id":"legal_gov_formal","ex":["fc","fa","sc","sv"],"rules":[
+["legal-ambiguous-modal","r",["(?:可能应该|尽量必须|酌情大概|原则上或许)","\\b(?:might probably|roughly required to|etc\\. and so on)\\b"],"Ambiguous modal '{match}'; bind verb"],
+["legal-informal-slang","b",["(?:绝绝子|家人们|震惊|破防了|赶紧冲|闭眼签)","!{2,}|！{2,}"],"Informal slang '{match}'; keep formal"]
+]}

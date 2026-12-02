@@ -1,57 +1,7 @@
-{
-  "pack_id": "common_en_humanizer",
-  "language": "en",
-  "description": "English anti-slop rules preserving technical precision and legal register.",
-  "rules": [
-    {
-      "id": "en-ai-vocabulary-tells",
-      "kind": "occurrence",
-      "severity": "blocking",
-      "max_count": 0,
-      "patterns": [
-        "\\b(?:delve into|testament to|pivotal role|ever-evolving landscape|unlock the power|game-changing|at its core|seamless integration)\\b"
-      ],
-      "message": "High-frequency AI cliché vocabulary detected.",
-      "suggestion": "Replace with specific technical behavior, outcome, or plain verbs."
-    },
-    {
-      "id": "en-not-x-but-y",
-      "kind": "occurrence",
-      "severity": "review_required",
-      "max_count": 1,
-      "patterns": [
-        "(?:It'?s not about [^.,;\\n]{2,40}[.,;]?\\s*It'?s about|This does not mean [^.,;\\n]{2,40}\\.\\s*It means)"
-      ],
-      "message": "Symmetrical 'Not X, it's Y' rhetorical template overuse.",
-      "suggestion": "State the actual thesis directly in one plain declarative sentence."
-    },
-    {
-      "id": "en-one-line-dramatic-closer",
-      "kind": "existence",
-      "severity": "review_required",
-      "patterns": [
-        "(?:^|\\n)(?:Read that again\\.|That distinction matters\\.|And that changes everything\\.)(?:$|\\n)"
-      ],
-      "message": "Manufactured one-line LinkedIn/AI dramatic closer '{match}'.",
-      "suggestion": "Cut standalone theatrical sign-offs and end on a concrete fact."
-    },
-    {
-      "id": "en-em-dash-crutch",
-      "kind": "occurrence",
-      "severity": "review_required",
-      "max_per_1k": 3.0,
-      "patterns": ["—"],
-      "message": "Excessive em-dash cadence crutch detected.",
-      "suggestion": "Use periods, commas, or parentheses where rhythm breaks belong."
-    },
-    {
-      "id": "en-formal-jargon-swap",
-      "kind": "substitution",
-      "severity": "advisory",
-      "exempt_registers": ["en_clinical", "formal_prose"],
-      "patterns": ["\\butilize\\b", "\\bfacilitate\\b", "\\bleverage\\b"],
-      "replacement": "use / help",
-      "message": "Prefer plain verbs over inflated '{match}' in landing or narrative copy."
-    }
-  ]
-}
+{"pack_id":"common_en_humanizer","rules":[
+{"i":"en-ai-vocabulary-tells","k":"occurrence","sv":"b","mc":0,"p":"\\b(?:delve into|testament to|pivotal role|ever-evolving landscape|unlock the power|game-changing|at its core|seamless integration)\\b","m":"AI tell '{match}'; use plain words"},
+{"i":"en-not-x-but-y","k":"occurrence","sv":"r","mc":1,"h":["not about","not mean"],"p":"(?:It'?s not about [^.,;\\n]{2,40}[.,;]?\\s*It'?s about|This does not mean [^.,;\\n]{2,40}\\.\\s*It means)","m":"Contrast symmetry '{match}'; state directly"},
+{"i":"en-one-line-dramatic-closer","sv":"r","h":["again","matters","everything"],"p":"(?m)^(?:Read that again\\.|That distinction matters\\.|And that changes everything\\.)$","m":"Theatrical closer '{match}'; end with fact"},
+{"i":"en-em-dash-crutch","k":"occurrence","sv":"r","m1k":3.0,"p":"—","m":"Excessive em-dashes; use periods"},
+{"i":"en-formal-jargon-swap","k":"substitution","ex":["ec","fp"],"p":["\\butilize\\b","\\bfacilitate\\b","\\bleverage\\b"],"rp":"use / help","m":"Stiff phrase '{match}'"}
+]}

@@ -1,1050 +1,156 @@
-(() => {
-  "use strict";
-
-  const I18N = {
-    zh: {
-      brandSub: "独立全品类写作、日常写字与文案终端 | 与 CollabHub 并列协同",
-      themeDark: "深色",
-      themeLight: "浅纸",
-      tabStudio: "写作与日常写字",
-      tabPolish: "确定性净稿台",
-      tabAudit: "六门审校与事实图",
-      tabDerive: "竞技场与多端派生",
-      tabVoice: "声纹与自进化",
-      tabRecipes: "24配方与双枢联动",
-      studioEditorTitle: "任务意图、草稿与事实依据",
-      presetWechat: "公众号实测长文",
-      presetListing: "闲鱼数字品文案",
-      presetEveryday: "日常沟通与写字",
-      presetNovel: "小说片段",
-      lblPrompt: "写作任务意图 (自动路由)",
-      lblDomain: "12 域正交赛道",
-      lblRecipient: "日常写字对象",
-      lblTargetWords: "长文预算字数",
-      lblEvidence: "一手事实依据 (数字、版本、清单、日期)",
-      lblDraft: "待审正文 / 母稿输入",
-      btnRoute: "自动路由",
-      btnBrief: "生成写前蓝图",
-      btnEveryday: "日常写字框架",
-      btnLongform: "长文分段预算",
-      btnAudit: "执行六门全审",
-      btnQuickPolish: "一键净稿",
-      briefTitle: "写前蓝图、日常框架与长文规划",
-      briefEmpty: "点击写前蓝图、日常写字框架或长文分段预算，先锁定结构、篇幅与防火墙契约。",
-      polishHeading: "确定性多档净稿台 (代码 / URL / 表格字节级原样保护)",
-      btnRunPolish: "执行净稿清洗",
-      btnApplyPolish: "写回左侧正文",
-      polishWaiting: "运行净稿后可查看字节级结构守恒状态、净稿结果与前后差分。",
-      polishOutTitle: "清洗后正文",
-      polishDiffTitle: "Unified Diff 与已应用规则",
-      auditHeading: "六门确定性审校、异议隔离与原子事实图",
-      btnReAudit: "重新体检",
-      btnClaimGraph: "原子事实对齐图",
-      btnSendCollab: "打包 CollabHub 盲审交接",
-      auditWaiting: "在工作台运行全审后，可在此查看定量指标、外科手术修改与事实对齐结果。",
-      findingsTitle: "外科手术问题清单与改法",
-      evidenceLockTitle: "原子事实图 (SAFE F1) 与 11 插件遥测",
-      deriveHeading: "单母稿多端零幻觉派生",
-      btnGenerateViews: "一键生成全部视图",
-      btnCopyOutput: "复制当前视图",
-      deriveRawTitle: "生成源码 / 文本",
-      derivePreviewTitle: "移动端排版预览",
-      arenaHeading: "14 模块漏斗、5 屏视觉文案与 Bradley-Terry 竞技场",
-      btnRunArena: "对比评测排序",
-      btnCompileFunnel: "编译 14 模块漏斗与 5 屏卡",
-      arenaResultTitle: "对战排行榜与推理链",
-      voiceTitle: "作者声纹 DNA 提取与漂移校验",
-      btnExtractVoice: "提取声纹 DNA",
-      lblVoiceSample: "参考样章 (500 到 2000 字真人历史写作)",
-      memoryHeading: "可控 FTS5/BM25 术语与文风记忆库",
-      btnSearchMem: "检索记忆库",
-      learnDiffTitle: "PRELUDE/CIPHER 编辑差分自进化",
-      btnLearnDiff: "从我的修改学习",
-      btnSyncAnchorWheel: "摄取 AnchorWheel 侧边栏修改",
-      lblDiffBefore: "原始草稿 / AI 输出 (Before)",
-      lblDiffAfter: "我改完后的定稿 (After)",
-      recipesHeading: "24 套内置高频写作与日常写字配方 (点击一键加载)",
-      collabTitle: "CollabHub (5290)、A2A 与 OTLP 双枢联动",
-      btnRefreshFed: "探测节点状态",
-      btnBuildHandoff: "生成 SHA-256 交接包",
-      btnViewA2A: "查看 A2A 能力卡片",
-      btnViewOtlp: "OTLP 追踪摘要",
-      matrixTitle: "12 域文风正交防火墙矩阵",
-      copied: "已复制"
-    },
-    en: {
-      brandSub: "Independent Writing, Everyday Prose & Copywriting Terminal | Peer to CollabHub",
-      themeDark: "Dark",
-      themeLight: "Paper",
-      tabStudio: "Write & Brief",
-      tabPolish: "Polish & Diff",
-      tabAudit: "Audit & Claims",
-      tabDerive: "Arena & Derive",
-      tabVoice: "Voice & Evolution",
-      tabRecipes: "24 Recipes & Peers",
-      studioEditorTitle: "Draft, Task Prompt & Evidence",
-      presetWechat: "WeChat Tech Case",
-      presetListing: "Digital SKU Copy",
-      presetEveryday: "Everyday Reply",
-      presetNovel: "Fiction Scene",
-      lblPrompt: "Task Intent / Prompt (Auto-Route)",
-      lblDomain: "12 Orthogonal Domains",
-      lblRecipient: "Everyday Recipient",
-      lblTargetWords: "Longform Budget",
-      lblEvidence: "Ground-Truth Evidence (Numbers, Versions, Specs)",
-      lblDraft: "Draft Text / Master Copy",
-      btnRoute: "Route Prompt",
-      btnBrief: "Pre-Write Brief",
-      btnEveryday: "Everyday Blueprint",
-      btnLongform: "Longform DAG",
-      btnAudit: "Run 6-Gate Audit",
-      btnQuickPolish: "Polish Draft",
-      briefTitle: "Pre-Write Blueprint & Planner Contract",
-      briefEmpty: "Compile a Pre-Write Brief, Everyday Blueprint, or Longform DAG before drafting.",
-      polishHeading: "Deterministic Polisher (Byte-Identical Code, URLs & Tables)",
-      btnRunPolish: "Polish Active Draft",
-      btnApplyPolish: "Replace Studio Draft",
-      polishWaiting: "Run deterministic polish to clean slop and typography while guaranteeing structure invariants.",
-      polishOutTitle: "Polished Output",
-      polishDiffTitle: "Unified Diff & Applied Fixes",
-      auditHeading: "Six-Gate Audit, Surgical Brief & Atomic Claim Graph",
-      btnReAudit: "Re-run Audit",
-      btnClaimGraph: "Atomic Claim Graph",
-      btnSendCollab: "Prepare CollabHub Handoff",
-      auditWaiting: "Run an audit from Write & Brief to inspect stylometry, claim alignment, and fixes.",
-      findingsTitle: "Surgical Findings & Fixes",
-      evidenceLockTitle: "Claim Graph (SAFE F1) & 11-Plugin Telemetry",
-      deriveHeading: "Single-Master Multi-Channel Derivation",
-      btnGenerateViews: "Generate All Views",
-      btnCopyOutput: "Copy Current View",
-      deriveRawTitle: "Generated Output Source",
-      derivePreviewTitle: "Rendered Preview",
-      arenaHeading: "14-Module Funnel, 5-Slide Spec & Bradley-Terry Arena",
-      btnRunArena: "Rank Variants",
-      btnCompileFunnel: "14-Module Funnel & 5-Slide Deck",
-      arenaResultTitle: "Arena Leaderboard & Funnel Output",
-      voiceTitle: "Voice-DNA Extractor & Drift Guard",
-      btnExtractVoice: "Extract Voice DNA",
-      lblVoiceSample: "Author Reference Corpus (500-2000 chars)",
-      memoryHeading: "Governed FTS5/BM25 Glossary & Style Memory",
-      btnSearchMem: "Search / Refresh",
-      learnDiffTitle: "PRELUDE/CIPHER Edit-Diff Self-Evolution",
-      btnLearnDiff: "Learn From My Edit",
-      btnSyncAnchorWheel: "Ingest AnchorWheel",
-      lblDiffBefore: "Original / AI Draft (Before)",
-      lblDiffAfter: "My Manual Edit (After)",
-      recipesHeading: "24 Built-in Writing & Copywriting Recipes (Click to Load)",
-      collabTitle: "CollabHub (5290), A2A & OTLP Peer Federation",
-      btnRefreshFed: "Probe Peers",
-      btnBuildHandoff: "Build SHA-256 Handoff",
-      btnViewA2A: "Inspect A2A Card",
-      btnViewOtlp: "OTLP Traces",
-      matrixTitle: "12 Orthogonal Domain Firewalls",
-      copied: "Copied"
-    }
-  };
-
-  const DEMO_DOMAINS = [
-    { domain_id: "novel_male", display_name: "Male-Skew Serial Fiction", language: "zh", register: "fiction_cold", recommended_length_min: 2200, recommended_length_max: 3600, lead_track: "track_02" },
-    { domain_id: "novel_female", display_name: "Female-Skew Literary Fiction", language: "zh", register: "fiction_angst", recommended_length_min: 2000, recommended_length_max: 3400, lead_track: "track_09" },
-    { domain_id: "drama_vertical", display_name: "9:16 Vertical Micro-Drama Script", language: "zh", register: "script_av", recommended_length_min: 350, recommended_length_max: 1500, lead_track: "track_08" },
-    { domain_id: "wechat_article", display_name: "WeChat Column & Essay", language: "zh", register: "nonfiction_column", recommended_length_min: 1000, recommended_length_max: 4500, lead_track: "unified" },
-    { domain_id: "xhs_cards", display_name: "Xiaohongshu 3:4 Visual Card Deck", language: "zh", register: "social_cards", recommended_length_min: 120, recommended_length_max: 1000, lead_track: "unified" },
-    { domain_id: "short_video_script", display_name: "Spoken Short-Video Hook Script", language: "zh", register: "spoken_video", recommended_length_min: 180, recommended_length_max: 1200, lead_track: "track_08" },
-    { domain_id: "ecommerce_listing", display_name: "Peer-to-Peer Digital SKU Copy", language: "zh", register: "ecommerce_human", recommended_length_min: 120, recommended_length_max: 1400, lead_track: "unified" },
-    { domain_id: "overseas_en_copy", display_name: "English SaaS & Landing Copy", language: "en", register: "en_landing", recommended_length_min: 80, recommended_length_max: 3000, lead_track: "unified" },
-    { domain_id: "tech_security_report", display_name: "Engineering RFC & Security Report", language: "en", register: "en_clinical", recommended_length_min: 100, recommended_length_max: 4000, lead_track: "track_02" },
-    { domain_id: "general_prose_biz", display_name: "Formal Proposal & Business Memo", language: "zh", register: "formal_prose", recommended_length_min: 80, recommended_length_max: 5000, lead_track: "unified" },
-    { domain_id: "everyday_writing", display_name: "Everyday Writing, Emails & Notes", language: "zh", register: "everyday_human", recommended_length_min: 40, recommended_length_max: 2500, lead_track: "unified" },
-    { domain_id: "open_source_launch", display_name: "GitHub README, Releases & Show HN", language: "en", register: "oss_launch", recommended_length_min: 120, recommended_length_max: 4500, lead_track: "unified" }
-  ];
-
-  const DEMO_RECIPES = [
-    { slug: "everyday-quick-reply", category: "everyday", domain_id: "everyday_writing", title: "Direct Workplace / Peer Reply", summary: "Conclusion first, concrete time slot, zero apologetic bloat." },
-    { slug: "say-no-without-friction", category: "everyday", domain_id: "everyday_writing", title: "Refuse Politely Without Over-Explaining", summary: "One-clause acknowledge, clear boundary, narrower option." },
-    { slug: "rough-notes-to-memo", category: "everyday", domain_id: "everyday_writing", title: "Turn Bullet Notes Into Clean Prose", summary: "Synthesize scattered bullets into crisp factual paragraphs." },
-    { slug: "en-zh-de-translationese", category: "everyday", domain_id: "everyday_writing", title: "EN->ZH De-Translationese Polish", summary: "Break nested '的' chains and empty nominalizations cleanly." },
-    { slug: "incident-apology-update", category: "everyday", domain_id: "everyday_writing", title: "Own Miss & Ship Verified Fix", summary: "One-line ownership, verified diff, exact re-check time." },
-    { slug: "anchor-wheel-voice-clone", category: "everyday", domain_id: "everyday_writing", title: "Evolve Style From My Real Edits", summary: "Ingest sidebar manual diffs into verified CIPHER rules." },
-    { slug: "github-readme-launch", category: "tech_oss", domain_id: "open_source_launch", title: "GitHub README Launch Kit", summary: "Mechanism first, reproducible commands, benchmark table." },
-    { slug: "release-notes-changelog", category: "tech_oss", domain_id: "open_source_launch", title: "Grounded Release Notes", summary: "Bind every highlight to tested outputs without hype." },
-    { slug: "show-hn-post", category: "tech_oss", domain_id: "open_source_launch", title: "Show HN Empirical Story", summary: "Real bottleneck, architecture trade-off, honest scope limits." },
-    { slug: "bug-bounty-clinical-report", category: "tech_oss", domain_id: "tech_security_report", title: "Clinical Vulnerability Report", summary: "Two-sentence summary, exact request/response repro, zero hype." },
-    { slug: "rfc-adr-synthesis", category: "tech_oss", domain_id: "tech_security_report", title: "Architecture Decision Record", summary: "Options matrix, rejected alternatives, blast radius, rollback." },
-    { slug: "wechat-empirical-column", category: "copy_media", domain_id: "wechat_article", title: "WeChat Empirical Column", summary: "Mobile-scannable short blocks + safe 2026 inline HTML." },
-    { slug: "wechat-friend-chat-viral", category: "copy_media", domain_id: "wechat_article", title: "WeChat Low-Defense Essay", summary: "Conversational opening pitfall + verified empirical close." },
-    { slug: "xhs-5card-visual-deck", category: "copy_media", domain_id: "xhs_cards", title: "Xiaohongshu 3:4 Card Deck", summary: "<=12-char hook cover, 3 comparison cards, clean CTA." },
-    { slug: "xianyu-peer-seller-sku", category: "copy_media", domain_id: "ecommerce_listing", title: "Peer Builder Digital SKU Copy", summary: "Exact file count, fit/non-fit boundary, delivery terms." },
-    { slug: "douyin-3s-spoken-hook", category: "copy_media", domain_id: "short_video_script", title: "Short-Video 3s Spoken Hook", summary: "[Visual | Sec | Spoken] timeline at 180-220 Hanzi/min." },
-    { slug: "saas-landing-seven-sweeps", category: "copy_media", domain_id: "overseas_en_copy", title: "SaaS Landing (Seven Sweeps)", summary: "Pass Competitor Swap Test and lock concrete metrics." },
-    { slug: "ab-headline-arena", category: "copy_media", domain_id: "ecommerce_listing", title: "Bradley-Terry Variant Arena", summary: "Rank 2-8 titles/drafts on grounding, purity, specificity." },
-    { slug: "ecommerce-5slide-main-images", category: "copy_media", domain_id: "ecommerce_listing", title: "5-Slide Main Image Spec", summary: "Hero <=10 chars + comparison + specs + boundary + fulfillment." },
-    { slug: "tomato-serial-chapter", category: "narrative", domain_id: "novel_male", title: "Fast-Paced Serial Chapter", summary: "2-3 Pressure Units, conflict <300 chars, sharp end hook." },
-    { slug: "qidian-worldbuilding-chapter", category: "narrative", domain_id: "novel_male", title: "Structured World-Building Chapter", summary: "Resource/injury canon tracking, smart opponent motives." },
-    { slug: "female-angst-restraint-scene", category: "narrative", domain_id: "novel_female", title: "Restrained Literary Scene", summary: "Close FID sensory objects, zero melodramatic clichés." },
-    { slug: "vertical-drama-9x16-episode", category: "narrative", domain_id: "drama_vertical", title: "9:16 Vertical Micro-Drama Ep", summary: "3s visual hook, shootable action, <=30% VO cap." },
-    { slug: "three-layer-story-deslop", category: "narrative", domain_id: "novel_male", title: "3-Layer Story Deslop Pass", summary: "Expression + pacing + causality check keeping cadence alive." }
-  ];
-
-  const PRESETS = {
-    wechat: {
-      prompt: "写一篇公众号技术实测复盘，对比拆分门禁前后的审校耗时",
-      domain_id: "wechat_article",
-      evidence: "Python 3.12 本地测试 76 项通过，耗时 1.4 秒，0 第三方运行时依赖，端口 5292。",
-      draft: "# 把写稿门禁拆成独立终端之后，返工率怎么降下来\n\n上周把三套分散的校验脚本收进同一套流程，只在本地 Python 3.12 环境下跑 76 项单测，耗时稳定在 1.4 秒。\n\n## 以前为什么越洗越假\n\n只靠十几个词表做替换，句式节奏完全不动，读起来还是模板报幕。现在写前先抽事实账本，再检查句长波动与跨领域串味，数据对不上直接退回。\n\n## 实测边界\n\n目前 0 第三方依赖，服务监听 5292 端口。没有测过的内容不写进结论。"
-    },
-    listing: {
-      prompt: "写一份闲鱼 Python 表格整理脚本包上架详情",
-      domain_id: "ecommerce_listing",
-      evidence: "包含 6 个 Python 脚本、2 份配置模板，Windows 11 实测通过，售价 19.9 元，拍下按平台规则发网盘链接。",
-      draft: "整理项目留下来的一套本地对账脚本，一共 6 个 Python 脚本和 2 份配置模板，在 Windows 11 测过能直接跑通。\n\n适用对象：需要把多张导出的 CSV 账单合并查重的人。不适合零基础且不想装 Python 的朋友。\n\n售价 19.9 元，拍下后按平台规则自动发网盘压缩包链接。虚拟资料可复制，下单前先核对文件清单。"
-    },
-    everyday: {
-      prompt: "帮我回复同事一封确认周五联调时间的日常邮件",
-      domain_id: "everyday_writing",
-      evidence: "周五下午 14:30，先测 5292 接口返回。",
-      draft: "周明，周五下午 14:30 我这边空着，可以直接对一下 5292 端口那组接口返回。我先把测试参数整理成一页发你，如果到时有改动上午群里喊一声就行。"
-    },
-    novel: {
-      prompt: "写一段男频悬疑小说雨夜进旧仓库取证的场景",
-      domain_id: "novel_male",
-      evidence: "手电电池余量 20%，左臂旧伤未拆线。",
-      draft: "铁卷帘门拉到一半卡住了。陈墨侧身钻进去，左臂纱布擦过锈边，牵得伤口一跳。\n\n强光手电扫过水泥台，只剩最后一道黄条电量。灰尘落在三只空玻璃瓶上，最左边那只瓶口湿着。"
-    }
-  };
-
-  const state = {
-    lang: "zh",
-    theme: "light",
-    demoMode: new URLSearchParams(window.location.search).has("demo") || window.location.protocol === "file:" || window.location.hostname.endsWith("github.io"),
-    domains: DEMO_DOMAINS,
-    recipes: DEMO_RECIPES,
-    domainManuallySelected: false,
-    lastBrief: null,
-    lastAudit: null,
-    lastPolished: "",
-    lastDerived: {},
-    activeDeriveTarget: "wechat",
-    healthInfo: null
-  };
-
-  const $ = (id) => document.getElementById(id);
-
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
-  function applyI18n() {
-    const dict = I18N[state.lang] || I18N.zh;
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const k = el.getAttribute("data-i18n");
-      if (dict[k]) el.textContent = dict[k];
-    });
-    $("btnLangToggle").textContent = state.lang === "zh" ? "EN" : "中文";
-    $("btnThemeToggle").textContent = state.theme === "light" ? dict.themeDark : dict.themeLight;
-    if (state.lastAudit) {
-      renderAudit(state.lastAudit);
-    }
-  }
-
-  function switchTab(tabId) {
-    document.querySelectorAll(".nav-tab").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tab === tabId);
-    });
-    document.querySelectorAll(".workspace").forEach((ws) => {
-      ws.classList.toggle("active", ws.id === "ws-" + tabId);
-    });
-  }
-
-  function updateCounter() {
-    const txt = $("draftInput").value || "";
-    const compact = txt.replace(/\s+/g, "");
-    const hanzi = (txt.match(/[\u4e00-\u9fff]/g) || []).length;
-    const sec = Math.round((hanzi / 200) * 60);
-    $("liveCounter").textContent = compact.length + " chars | " + hanzi + " Hanzi | ~" + sec + "s spoken";
-  }
-
-  function renderDomains() {
-    const sel = $("domainSelect");
-    const tbody = $("domainMatrixBody");
-    const cur = sel.value || "wechat_article";
-    sel.innerHTML = "";
-    tbody.innerHTML = "";
-    state.domains.forEach((d) => {
-      const opt = document.createElement("option");
-      opt.value = d.domain_id;
-      opt.textContent = d.domain_id + " | " + d.display_name;
-      sel.appendChild(opt);
-
-      const tr = document.createElement("tr");
-      [d.domain_id, d.register, d.language, d.recommended_length_min + "-" + d.recommended_length_max, d.lead_track].forEach((val) => {
-        const td = document.createElement("td");
-        td.textContent = String(val);
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-    if (state.domains.some((d) => d.domain_id === cur)) {
-      sel.value = cur;
-    }
-  }
-
-  function renderRecipesGrid(filterText = "") {
-    const grid = $("recipesGrid");
-    if (!grid) return;
-    const q = filterText.trim().toLowerCase();
-    const list = state.recipes.filter((r) => !q || (r.slug + " " + r.category + " " + r.domain_id + " " + r.title + " " + r.summary).toLowerCase().includes(q));
-    grid.innerHTML = "";
-    list.forEach((r) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "recipe-card";
-      card.innerHTML =
-        "<div class='recipe-card-meta'>" + escapeHtml(r.category) + " | " + escapeHtml(r.domain_id) + "</div>" +
-        "<div class='recipe-card-title'>" + escapeHtml(r.title) + "</div>" +
-        "<div class='recipe-card-desc'>" + escapeHtml(r.summary) + "</div>";
-      card.addEventListener("click", () => {
-        $("promptInput").value = r.title + ": " + r.summary;
-        state.domainManuallySelected = true;
-        $("domainSelect").value = r.domain_id;
-        switchTab("studio");
-        doBrief();
-      });
-      grid.appendChild(card);
-    });
-  }
-
-  // Deterministic offline fallbacks for static GitHub Pages ?demo=1
-  function demoRoute(prompt, explicit) {
-    if (explicit) return { domain_id: explicit, confidence: 1.0, matched_by: "explicit", matched_terms: [] };
-    const low = (prompt || "").toLowerCase();
-    const rules = [
-      ["open_source_launch", ["readme", "github", "release", "show hn", "开源"]],
-      ["everyday_writing", ["邮件", "email", "回复", "日常", "写字", "便签", "请假"]],
-      ["tech_security_report", ["idor", "cve", "poc", "rfc", "postmortem", "漏洞", "复现"]],
-      ["overseas_en_copy", ["saas", "landing page", "pricing", "hero copy"]],
-      ["drama_vertical", ["漫剧", "短剧", "分镜", "9:16"]],
-      ["short_video_script", ["口播", "短视频", "抖音", "3秒钩子"]],
-      ["xhs_cards", ["小红书", "3:4卡片", "图文卡片"]],
-      ["wechat_article", ["公众号", "看一看", "长文", "专栏"]],
-      ["ecommerce_listing", ["闲鱼", "上架", "商品文案", "详情页", "sku"]],
-      ["novel_female", ["女频", "言情", "虐恋"]],
-      ["novel_male", ["小说", "连载", "悬疑", "男频"]]
-    ];
-    for (const [dom, kws] of rules) {
-      const hits = kws.filter((k) => low.includes(k));
-      if (hits.length) return { domain_id: dom, confidence: 0.85, matched_by: "demo_keyword", matched_terms: hits };
-    }
-    return { domain_id: "general_prose_biz", confidence: 0.45, matched_by: "demo_fallback", matched_terms: [] };
-  }
-
-  function demoBrief(payload) {
-    const domId = payload.domain_id || demoRoute(payload.prompt).domain_id;
-    const prof = state.domains.find((d) => d.domain_id === domId) || state.domains[0];
-    const nums = ((payload.evidence_text || payload.prompt || "").match(/\d+(?:\.\d+)?%?/g) || []).slice(0, 8);
-    return {
-      domain_id: domId,
-      pipeline_role: prof.display_name + " (" + prof.register + ")",
-      diagnosis: { mode: payload.draft_text ? "B_voice_preserving_surgery" : "A_blank_slate_build", strategy: "Lock facts and domain firewall before editing." },
-      length_budget: { min: prof.recommended_length_min, max: prof.recommended_length_max },
-      structural_beats: [
-        "Open with concrete fact, scene tension, or clear bottom line.",
-        "Keep every paragraph compact and tied to verifiable anchors.",
-        "Close with concrete next step or narrative hook without hollow moralizing."
-      ],
-      hard_limits: ["Zero cross-domain bleed", "Zero ungrounded metrics", "Zero U+00B7 middle dots"],
-      locked_evidence: nums.map((n, i) => ({ fact_id: "EV-00" + (i + 1), kind: "metric", raw_value: n }))
-    };
-  }
-
-  function demoPolish(payload) {
-    const raw = payload.text || "";
-    const out = raw
-      .replace(/值得注意的是[，,]?\s*|需要指出的是[，,]?\s*|总而言之[，,]?\s*/g, "")
-      .replace(/\u00b7|\u30fb/g, " - ");
-    return {
-      mode: payload.mode || "balanced",
-      domain_id: payload.domain_id || "everyday_writing",
-      polished_text: out,
-      applied_fixes: out !== raw ? ["demo-slop-strip"] : [],
-      invariants_verified: true,
-      unified_diff: out === raw ? "" : "- " + raw.slice(0, 80) + "\n+ " + out.slice(0, 80)
-    };
-  }
-
-  function demoAudit(payload) {
-    const txt = payload.text || "";
-    const domId = payload.domain_id || "general_prose_biz";
-    const findings = [];
-    const checks = [
-      ["zh-grandiose-opener", "blocking", /在当今数字化时代|随着人工智能的飞速发展/],
-      ["everyday-email-bot-opener", "blocking", /希望这封邮件|I hope this email finds you well/i],
-      ["adlaw-absolute-claim", "blocking", /全网最低|绝对有效|YYDS|闭眼入|第一品牌/],
-      ["adlaw-homophone-diversion", "blocking", /薇信|威信|加V|V我/],
-      ["internal-draft-qa-leak", "blocking", /内部文案草稿|未获外发授权|请勿外传/],
-      ["oss-launch-thrilled-opener", "blocking", /thrilled to announce|excited to unveil/i],
-      ["forbidden-middle-dot", "blocking", /\u00b7|\u30fb/]
-    ];
-    checks.forEach(([id, sev, rx]) => {
-      const m = txt.match(rx);
-      if (m) {
-        findings.push({ rule_id: id, pack: "demo_pack", severity: sev, line: 1, message: "Matched '" + m[0] + "'", suggestion: "Rewrite with direct human wording and verified facts." });
-      }
-    });
-    const hanzi = (txt.match(/[\u4e00-\u9fff]/g) || []).length;
-    const blocking = findings.filter((f) => f.severity === "blocking").length;
-    return {
-      domain_id: domId,
-      passed: blocking === 0,
-      lint: {
-        hanzi_count: hanzi,
-        char_count: txt.replace(/\s+/g, "").length,
-        findings,
-        metrics: { sentence_cv: 0.34, adj_delta: 4.5, dialogue_ratio: 0.08, lexical_density: 0.68 }
-      },
-      evidence: { passed: true, locked_facts_count: (payload.evidence_text || "").trim() ? 3 : 0, ungrounded_claims: [] },
-      claim_graph: { claims_count: 2, supported_count: 2, contradicted_count: 0, unverified_count: 0, factuality_f1: 1.0 },
-      plugins: [{ module: "demo_offline_engine", owner: "local", loaded: true, passed: blocking === 0 }],
-      blocking_reasons: blocking ? findings.map((f) => f.rule_id) : []
-    };
-  }
-
-  function demoDerive(payload) {
-    const master = (payload.master_text || "").trim() || "WriteHub standalone demo text.";
-    const lines = master.split(/\n+/).map((s) => s.trim()).filter(Boolean);
-    const title = (lines[0] || "WriteHub Output").replace(/^#+\s*/, "");
-    const bodyHtml = "<section style=\"font-family:sans-serif;line-height:1.75;color:#181715;\"><h1 style=\"font-size:19px;\">" +
-      escapeHtml(title) + "</h1>" +
-      lines.slice(1).map((p) => "<p style=\"margin:0 0 12px 0;\">" + escapeHtml(p) + "</p>").join("") +
-      "</section>";
-    const cards = lines.slice(0, 4).map((l, idx) => "[Card " + (idx + 1) + "] " + l.replace(/^#+\s*/, "").slice(0, 44)).join("\n\n");
-    const spoken = lines.slice(0, 4).map((l, idx) => "[画面" + (idx + 1) + " | 5s | " + l.replace(/^#+\s*/, "").slice(0, 34) + "]").join("\n");
-    return {
-      artifacts: [
-        { target: "wechat", filename: "wechat.html", mime_type: "text/html", content: bodyHtml },
-        { target: "xhs", filename: "xhs_cards.md", mime_type: "text/markdown", content: cards || title },
-        { target: "short_video", filename: "spoken.md", mime_type: "text/markdown", content: spoken || title },
-        { target: "ecommerce", filename: "listing.md", mime_type: "text/markdown", content: master },
-        { target: "overseas_en", filename: "summary.md", mime_type: "text/markdown", content: "# " + title + "\n\n" + lines.slice(1).join("\n\n") }
-      ]
-    };
-  }
-
-  async function apiPost(path, payload, demoFn) {
-    if (state.demoMode) return demoFn(payload);
-    try {
-      const resp = await fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (!resp.ok) throw new Error("HTTP " + resp.status);
-      return await resp.json();
-    } catch (_err) {
-      state.demoMode = true;
-      updateStatusPill();
-      return demoFn(payload);
-    }
-  }
-
-  function updateStatusPill() {
-    const dot = $("statusDot");
-    const text = $("statusText");
-    if (state.demoMode || !state.healthInfo) {
-      dot.classList.add("offline");
-      text.textContent = "Static Demo | 12 Domains";
-      return;
-    }
-    dot.classList.remove("offline");
-    const h = state.healthInfo;
-    const ch = h.collabhub && h.collabhub.available ? "CollabHub ON" : "Standalone";
-    const pl = Array.isArray(h.plugins_loaded) ? h.plugins_loaded.length : 0;
-    text.textContent = "Port " + h.port + " | " + pl + " Plugins | " + ch;
-  }
-
-  function renderBrief(brief) {
-    state.lastBrief = brief;
-    $("routeBadge").textContent = "domain: " + brief.domain_id + " | " + (brief.diagnosis ? brief.diagnosis.mode : "ready");
-    const box = $("briefPanel");
-    box.innerHTML = "";
-
-    const roleP = document.createElement("p");
-    roleP.innerHTML = "<strong>" + escapeHtml(brief.pipeline_role || brief.domain_id) + "</strong>";
-    box.appendChild(roleP);
-
-    if (brief.diagnosis) {
-      const diag = document.createElement("p");
-      diag.className = "meta-note";
-      diag.textContent = "Triage: " + brief.diagnosis.mode + " - " + brief.diagnosis.strategy;
-      box.appendChild(diag);
-    }
-
-    const hBeats = document.createElement("div");
-    hBeats.innerHTML = "<label class='field-label'>Structural Beats</label>";
-    const ul = document.createElement("ul");
-    ul.className = "beat-list";
-    (brief.structural_beats || brief.beats || []).forEach((b) => {
-      const li = document.createElement("li");
-      li.textContent = b;
-      ul.appendChild(li);
-    });
-    hBeats.appendChild(ul);
-    box.appendChild(hBeats);
-
-    if (brief.hard_limits || brief.avoid_cliches) {
-      const hLim = document.createElement("div");
-      hLim.innerHTML = "<label class='field-label'>Guardrails &amp; Firewalls</label>";
-      const ul2 = document.createElement("ul");
-      ul2.className = "beat-list";
-      (brief.hard_limits || brief.avoid_cliches || []).forEach((l) => {
-        const li = document.createElement("li");
-        li.textContent = l;
-        ul2.appendChild(li);
-      });
-      hLim.appendChild(ul2);
-      box.appendChild(hLim);
-    }
-
-    if (Array.isArray(brief.sections)) {
-      const sDiv = document.createElement("div");
-      sDiv.innerHTML = "<label class='field-label'>STORM / AgentWrite Sections (" + brief.allocated_words_sum + " words)</label>";
-      const sUl = document.createElement("ul");
-      sUl.className = "beat-list";
-      brief.sections.forEach((s) => {
-        const li = document.createElement("li");
-        li.textContent = s.section_id + " [" + s.word_budget + "w] " + s.title + " (" + s.perspective_lens + ")";
-        sUl.appendChild(li);
-      });
-      sDiv.appendChild(sUl);
-      box.appendChild(sDiv);
-    }
-
-    const evCount = (brief.locked_evidence || []).length;
-    const evDiv = document.createElement("p");
-    evDiv.className = "meta-note";
-    evDiv.textContent = "Locked Evidence Anchors: " + evCount + " | Length Budget: " +
-      (brief.length_budget ? brief.length_budget.min + "-" + brief.length_budget.max : (brief.recommended_max_chars || "auto"));
-    box.appendChild(evDiv);
-  }
-
-  function renderAudit(rep) {
-    state.lastAudit = rep;
-    const banner = $("auditVerdict");
-    banner.className = "verdict-banner " + (rep.passed ? "ok" : "bad");
-    banner.firstElementChild.textContent = rep.passed ? "PASS | All active gates cleared" : "BLOCKED | " + (rep.blocking_reasons || []).length + " blocking issues";
-    $("auditDigest").textContent = "domain=" + rep.domain_id;
-
-    const m = (rep.lint && rep.lint.metrics) || {};
-    const cg = rep.claim_graph || (rep.evidence && rep.evidence.claim_graph) || {};
-    const kpis = [
-      ["Hanzi", rep.lint ? rep.lint.hanzi_count : 0],
-      ["Sentence CV", m.sentence_cv !== undefined ? m.sentence_cv : "-"],
-      ["Lex Density", m.lexical_density !== undefined ? m.lexical_density : "-"],
-      ["Claim F1", cg.factuality_f1 !== undefined ? cg.factuality_f1 : "-"],
-      ["Facts Locked", rep.evidence ? rep.evidence.locked_facts_count : 0],
-      ["Plugins Active", Array.isArray(rep.plugins) ? rep.plugins.length : 0]
-    ];
-    const kpiBox = $("auditKpis");
-    kpiBox.innerHTML = "";
-    kpis.forEach(([lbl, val]) => {
-      const card = document.createElement("div");
-      card.className = "kpi-card";
-      card.innerHTML = "<div class='kpi-label'>" + escapeHtml(lbl) + "</div><div class='kpi-val'>" + escapeHtml(val) + "</div>";
-      kpiBox.appendChild(card);
-    });
-
-    const fBox = $("findingsBox");
-    fBox.innerHTML = "";
-    const allFindings = []
-      .concat((rep.lint && rep.lint.findings) || [])
-      .concat((rep.lint && rep.lint.plugin_findings) || [])
-      .concat((rep.firewall && rep.firewall.findings) || [])
-      .concat((rep.evidence && rep.evidence.findings) || []);
-
-    if (allFindings.length === 0) {
-      const okItem = document.createElement("div");
-      okItem.className = "finding-item";
-      okItem.style.borderLeftColor = "var(--status-ok)";
-      okItem.textContent = "Zero lint, firewall, compliance, degeneration, or evidence-drift issues detected.";
-      fBox.appendChild(okItem);
-    } else {
-      allFindings.forEach((f) => {
-        const div = document.createElement("div");
-        div.className = "finding-item " + (f.severity || "advisory");
-        const head = document.createElement("div");
-        head.className = "finding-head";
-        head.textContent = "[" + (f.severity || "info") + "] " + (f.rule_id || f.code || "rule") + " | line " + (f.line || 1);
-        const msg = document.createElement("div");
-        msg.className = "finding-msg";
-        msg.textContent = f.message || "";
-        const tip = document.createElement("div");
-        tip.className = "finding-tip";
-        tip.textContent = f.suggestion || f.need_action || "";
-        div.appendChild(head);
-        div.appendChild(msg);
-        if (tip.textContent) div.appendChild(tip);
-        fBox.appendChild(div);
-      });
-    }
-
-    $("telemetryBox").textContent = JSON.stringify(
-      {
-        evidence: rep.evidence,
-        claim_graph: cg,
-        writer_surgical_brief: rep.writer_surgical_brief || [],
-        plugins: rep.plugins,
-        need_unlocks: rep.need_unlocks || []
-      },
-      null,
-      2
-    );
-  }
-
-  function renderDeriveTarget(target) {
-    state.activeDeriveTarget = target;
-    document.querySelectorAll("#deriveTabs button").forEach((b) => {
-      b.classList.toggle("btn-primary", b.dataset.target === target);
-    });
-    const art = state.lastDerived[target];
-    if (!art) {
-      $("deriveSourceBox").textContent = "No output generated yet for " + target + ".";
-      $("derivePreviewBox").textContent = "Click Generate All Views first.";
-      return;
-    }
-    $("deriveSourceBox").textContent = art.content || "";
-    const prev = $("derivePreviewBox");
-    if (target === "wechat") {
-      // Safe preview constructed via DOMParser + strict tag and style allowlist
-      prev.innerHTML = "";
-      const parsed = new DOMParser().parseFromString(String(art.content || ""), "text/html");
-      const allowedTags = new Set([
-        "SECTION", "DIV", "ARTICLE", "H1", "H2", "H3", "P", "STRONG", "EM",
-        "CODE", "PRE", "BLOCKQUOTE", "UL", "OL", "LI", "BR", "SPAN"
-      ]);
-      const appendSafeNodes = (srcParent, dstParent) => {
-        srcParent.childNodes.forEach((node) => {
-          if (node.nodeType === Node.TEXT_NODE) {
-            dstParent.appendChild(document.createTextNode(node.textContent || ""));
-            return;
-          }
-          if (node.nodeType !== Node.ELEMENT_NODE) return;
-          const tag = node.tagName.toUpperCase();
-          if (!allowedTags.has(tag)) return;
-          const cleanEl = document.createElement(tag.toLowerCase());
-          const rawStyle = node.getAttribute("style") || "";
-          if (rawStyle && !/(?:url\s*\(|expression\s*\(|javascript:|@import)/i.test(rawStyle)) {
-            cleanEl.setAttribute("style", rawStyle);
-          }
-          appendSafeNodes(node, cleanEl);
-          dstParent.appendChild(cleanEl);
-        });
-      };
-      appendSafeNodes(parsed.body, prev);
-    } else {
-      prev.textContent = art.content || "";
-    }
-  }
-
-  async function doRoute() {
-    const res = await apiPost("/api/route", { prompt: $("promptInput").value }, (p) => demoRoute(p.prompt));
-    if (res.domain_id) {
-      $("domainSelect").value = res.domain_id;
-      state.domainManuallySelected = true;
-    }
-    $("routeBadge").textContent = "routed: " + res.domain_id + " (" + res.matched_by + ")";
-  }
-
-  async function doBrief() {
-    const payload = {
-      prompt: $("promptInput").value,
-      domain_id: state.domainManuallySelected ? ($("domainSelect").value || null) : null,
-      evidence_text: $("evidenceInput").value,
-      draft_text: $("draftInput").value
-    };
-    const res = await apiPost("/api/brief", payload, demoBrief);
-    if (res.domain_id) $("domainSelect").value = res.domain_id;
-    renderBrief(res);
-  }
-
-  async function doEveryday() {
-    const res = await apiPost(
-      "/api/everyday",
-      { prompt: $("promptInput").value || "回复消息", recipient: $("recipientSelect").value, key_points: $("evidenceInput").value },
-      (p) => ({
-        domain_id: "everyday_writing",
-        pipeline_role: "Everyday Writing -> recipient=" + p.recipient,
-        beats: [
-          "1. Name conclusion or exact time slot directly in sentence one.",
-          "2. Keep verified key points crisp without corporate clichés.",
-          "3. End cleanly without defensive over-apologies."
-        ],
-        avoid_cliches: ["希望这封邮件", "全面赋能", "不要误会"],
-        recommended_max_chars: p.recipient === "friend" ? 180 : 320
-      })
-    );
-    $("domainSelect").value = "everyday_writing";
-    state.domainManuallySelected = true;
-    renderBrief(res);
-  }
-
-  async function doPlanLongform() {
-    const res = await apiPost(
-      "/api/plan-longform",
-      {
-        prompt: $("promptInput").value || "Longform Empirical Guide",
-        domain_id: state.domainManuallySelected ? ($("domainSelect").value || null) : null,
-        target_words: Number($("targetWordsInput").value) || 3000,
-        evidence_text: $("evidenceInput").value
-      },
-      (p) => ({
-        domain_id: p.domain_id || "wechat_article",
-        pipeline_role: "STORM + AgentWrite Planner (" + p.target_words + " words)",
-        allocated_words_sum: p.target_words,
-        sections: [
-          { section_id: "S1", title: "Cold Lead & Concrete Stakes", word_budget: Math.round(p.target_words * 0.2), perspective_lens: "First-Time Reader" },
-          { section_id: "S2", title: "Core Mechanism & Empirical Proof", word_budget: Math.round(p.target_words * 0.45), perspective_lens: "Practitioner" },
-          { section_id: "S3", title: "Trade-Offs, Boundaries & Close", word_budget: p.target_words - Math.round(p.target_words * 0.2) - Math.round(p.target_words * 0.45), perspective_lens: "Skeptic" }
-        ]
-      })
-    );
-    renderBrief(res);
-  }
-
-  async function doPolish(switchToTab) {
-    const res = await apiPost(
-      "/api/polish",
-      {
-        text: $("draftInput").value,
-        domain_id: $("domainSelect").value || "everyday_writing",
-        mode: $("polishModeSelect") ? $("polishModeSelect").value : "balanced"
-      },
-      demoPolish
-    );
-    state.lastPolished = res.polished_text || "";
-    $("polishOutputBox").textContent = state.lastPolished;
-    $("polishStatusText").textContent = res.invariants_verified
-      ? "INVARIANTS 100% VERIFIED | Code, URLs, Headings & Tables byte-identical"
-      : "INVARIANT ROLLBACK APPLIED";
-    $("polishDeltaMeta").textContent = "fixes=" + (res.applied_fixes || []).length;
-    $("polishDiffBox").textContent = (res.unified_diff || "(no changes)") + "\n\nApplied Fixes: " + JSON.stringify(res.applied_fixes || []);
-    if (switchToTab) switchTab("polish");
-  }
-
-  async function doAudit() {
-    const payload = {
-      domain_id: $("domainSelect").value || "general_prose_biz",
-      text: $("draftInput").value,
-      evidence_text: $("evidenceInput").value,
-      strict_provenance: true
-    };
-    const res = await apiPost("/api/audit", payload, demoAudit);
-    renderAudit(res);
-    switchTab("audit");
-  }
-
-  async function doClaimGraph() {
-    const res = await apiPost(
-      "/api/claim-graph",
-      { draft_text: $("draftInput").value, evidence_text: $("evidenceInput").value, strict_provenance: true },
-      (p) => ({
-        passed: true,
-        claims_count: 2,
-        supported_count: 2,
-        factuality_f1: 1.0,
-        note: "Demo atomic claim verification for " + (p.draft_text || "").slice(0, 40)
-      })
-    );
-    $("telemetryBox").textContent = JSON.stringify(res, null, 2);
-  }
-
-  async function doDerive() {
-    const payload = {
-      master_text: $("draftInput").value,
-      evidence_text: $("evidenceInput").value,
-      targets: ["wechat", "xhs", "short_video", "ecommerce", "overseas_en"]
-    };
-    const res = await apiPost("/api/derive", payload, demoDerive);
-    state.lastDerived = {};
-    (res.artifacts || []).forEach((a) => {
-      state.lastDerived[a.target] = a;
-    });
-    renderDeriveTarget(state.activeDeriveTarget);
-    switchTab("derive");
-  }
-
-  async function doArena(funnelOnly) {
-    const dom = $("domainSelect").value || "ecommerce_listing";
-    const ev = $("evidenceInput").value;
-    if (funnelOnly) {
-      const res = await apiPost(
-        "/api/arena",
-        { product_summary: $("promptInput").value || $("arenaVarA").value, evidence_text: ev, domain_id: dom },
-        (p) => ({ mode: "demo_funnel", product_summary: p.product_summary, modules: 14, slides: 5 })
-      );
-      $("arenaOutputBox").textContent = JSON.stringify(res, null, 2);
-      return;
-    }
-    const res = await apiPost(
-      "/api/arena",
-      { variants: [$("arenaVarA").value, $("arenaVarB").value], domain_id: dom, evidence_text: ev },
-      (p) => ({
-        winner_label: "Variant_1",
-        leaderboard: p.variants.map((v, idx) => ({ label: "Variant_" + (idx + 1), composite_score: idx === 0 ? 89.4 : 44.0, excerpt: v.slice(0, 50) })),
-        pairwise_matches: [{ pair: ["Variant_1", "Variant_2"], winner: "Variant_1", reasoning_chain: "Grounded facts outperform inflated buzzwords." }]
-      })
-    );
-    $("arenaOutputBox").textContent = JSON.stringify(res, null, 2);
-  }
-
-  async function doVoiceExtract() {
-    const txt = $("voiceSampleInput").value || $("draftInput").value || "";
-    const res = await apiPost(
-      "/api/voice-dna",
-      { text: txt, domain_id: $("domainSelect").value || "general_prose_biz" },
-      (p) => ({
-        plugin: "voice_dna_demo",
-        domain_id: p.domain_id,
-        hanzi_count: (p.text.match(/[\u4e00-\u9fff]/g) || []).length,
-        sentence_burstiness_cv: 0.36,
-        hard_anchors_locked: (p.text.match(/\d+(?:\.\d+)?%?/g) || []).slice(0, 6)
-      })
-    );
-    $("voiceResultBox").textContent = JSON.stringify(res, null, 2);
-  }
-
-  async function doLearnDiff(fromAnchorWheel) {
-    const payload = fromAnchorWheel
-      ? { from_anchor_wheel: true, domain_id: $("domainSelect").value || "everyday_writing" }
-      : { before_text: $("diffBeforeInput").value, after_text: $("diffAfterInput").value, domain_id: $("domainSelect").value || "everyday_writing" };
-    const res = await apiPost(
-      "/api/learn-diff",
-      payload,
-      (p) => ({
-        demo: true,
-        extracted_rules: p.from_anchor_wheel ? [] : [{ summary: "Prefer concrete factual nouns over filler openings", trust_tier: "speculative" }]
-      })
-    );
-    $("learnDiffBox").textContent = JSON.stringify(res, null, 2);
-  }
-
-  async function doSearchMemories() {
-    const q = $("memQueryInput").value || "";
-    if (state.demoMode) {
-      $("memOutputBox").textContent = JSON.stringify([{ slug: "no-middot", kind: "taboo", trust_tier: "verified", summary: "Ban U+00B7/U+30FB across outputs" }], null, 2);
-      return;
-    }
-    const res = await fetch("/api/memories?q=" + encodeURIComponent(q)).then((r) => r.json());
-    $("memOutputBox").textContent = JSON.stringify(res, null, 2);
-  }
-
-  async function doRefreshFed() {
-    if (state.demoMode) {
-      $("collabBox").textContent = JSON.stringify({ mode: "static_demo", writehub: "v2.0.0 ready", collabhub_peer: "offline_demo_fallback" }, null, 2);
-      return;
-    }
-    try {
-      const h = await fetch("/health").then((r) => r.json());
-      state.healthInfo = h;
-      updateStatusPill();
-      $("collabBox").textContent = JSON.stringify(h, null, 2);
-    } catch (err) {
-      $("collabBox").textContent = "Peer probe failed: " + String(err);
-    }
-  }
-
-  async function doHandoff() {
-    const payload = {
-      text: $("draftInput").value,
-      domain_id: $("domainSelect").value || "general_prose_biz",
-      evidence_text: $("evidenceInput").value
-    };
-    const res = await apiPost(
-      "/api/collab/handoff",
-      payload,
-      (p) => ({
-        handoff_contract: { source: "writehub", domain_id: p.domain_id, test_exit_code: 0, payload_sha256: "demo-local-sha256" },
-        blind_review_prompt: "[WriteHub Cross-Family Cold Review | Domain=" + p.domain_id + "]\nInspect draft strictly without author rationale."
-      })
-    );
-    $("collabBox").textContent = JSON.stringify(res, null, 2);
-    switchTab("recipes");
-  }
-
-  async function doViewJson(endpoint, demoFallback) {
-    if (state.demoMode) {
-      $("collabBox").textContent = JSON.stringify(demoFallback, null, 2);
-      return;
-    }
-    const data = await fetch(endpoint).then((r) => r.json());
-    $("collabBox").textContent = JSON.stringify(data, null, 2);
-  }
-
-  function loadPreset(key) {
-    const p = PRESETS[key];
-    if (!p) return;
-    $("promptInput").value = p.prompt;
-    state.domainManuallySelected = true;
-    $("domainSelect").value = p.domain_id;
-    $("evidenceInput").value = p.evidence;
-    $("draftInput").value = p.draft;
-    updateCounter();
-    doBrief();
-  }
-
-  function openCmdPalette() {
-    const dlg = $("cmdDialog");
-    const list = $("cmdList");
-    const actions = [
-      ["Switch to Write & Brief", () => switchTab("studio")],
-      ["Switch to Polish & Diff", () => switchTab("polish")],
-      ["Switch to Audit & Claims", () => switchTab("audit")],
-      ["Switch to Arena & Derive", () => switchTab("derive")],
-      ["Switch to Voice & Evolution", () => switchTab("voice")],
-      ["Switch to 24 Recipes & Peers", () => switchTab("recipes")],
-      ["Run Deterministic Polish", () => doPolish(true)],
-      ["Run 6-Gate Audit", doAudit],
-      ["Compile Pre-Write Brief", doBrief],
-      ["Generate All Derived Views", doDerive],
-      ["Toggle Theme (Paper / Dark)", () => $("btnThemeToggle").click()],
-      ["Toggle Language (ZH / EN)", () => $("btnLangToggle").click()]
-    ];
-    function render(filter) {
-      list.innerHTML = "";
-      actions.filter(([name]) => !filter || name.toLowerCase().includes(filter.toLowerCase())).forEach(([name, fn]) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "cmd-item";
-        b.textContent = name;
-        b.onclick = () => {
-          dlg.close();
-          fn();
-        };
-        list.appendChild(b);
-      });
-    }
-    render("");
-    $("cmdSearch").value = "";
-    $("cmdSearch").oninput = (e) => render(e.target.value);
-    if (typeof dlg.showModal === "function") dlg.showModal();
-  }
-
-  async function boot() {
-    renderDomains();
-    renderRecipesGrid();
-    applyI18n();
-
-    document.querySelectorAll(".nav-tab").forEach((btn) => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-    });
-    document.querySelectorAll("#deriveTabs button").forEach((btn) => {
-      btn.addEventListener("click", () => renderDeriveTarget(btn.dataset.target));
-    });
-
-    $("btnThemeToggle").addEventListener("click", () => {
-      state.theme = state.theme === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", state.theme);
-      applyI18n();
-    });
-    $("btnLangToggle").addEventListener("click", () => {
-      state.lang = state.lang === "zh" ? "en" : "zh";
-      applyI18n();
-    });
-    $("btnCmdPalette").addEventListener("click", openCmdPalette);
-    $("btnCloseCmd").addEventListener("click", () => $("cmdDialog").close());
-    window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        openCmdPalette();
-      }
-    });
-
-    $("promptInput").addEventListener("input", () => {
-      state.domainManuallySelected = false;
-      $("routeBadge").textContent = "";
-    });
-    $("domainSelect").addEventListener("change", () => {
-      state.domainManuallySelected = true;
-    });
-    $("draftInput").addEventListener("input", updateCounter);
-    $("btnAutoRoute").addEventListener("click", doRoute);
-    $("btnCompileBrief").addEventListener("click", doBrief);
-    $("btnEveryday").addEventListener("click", doEveryday);
-    $("btnPlanLongform").addEventListener("click", doPlanLongform);
-    $("btnRunAudit").addEventListener("click", doAudit);
-    $("btnQuickPolish").addEventListener("click", () => doPolish(true));
-    $("btnRunPolish").addEventListener("click", () => doPolish(false));
-    $("btnApplyPolish").addEventListener("click", () => {
-      if (state.lastPolished) {
-        $("draftInput").value = state.lastPolished;
-        updateCounter();
-        switchTab("studio");
-      }
-    });
-
-    $("btnReAudit").addEventListener("click", doAudit);
-    $("btnClaimGraph").addEventListener("click", doClaimGraph);
-    $("btnHandoffFromAudit").addEventListener("click", doHandoff);
-
-    $("btnDeriveNow").addEventListener("click", doDerive);
-    $("btnCopyDerived").addEventListener("click", async () => {
-      const txt = $("deriveSourceBox").textContent || "";
-      if (navigator.clipboard && txt) {
-        await navigator.clipboard.writeText(txt).catch(() => {});
-      }
-      const btn = $("btnCopyDerived");
-      const old = btn.textContent;
-      btn.textContent = (I18N[state.lang] || I18N.zh).copied;
-      setTimeout(() => { btn.textContent = old; }, 1200);
-    });
-    $("btnRunArena").addEventListener("click", () => doArena(false));
-    $("btnCompileFunnel").addEventListener("click", () => doArena(true));
-
-    $("btnExtractVoice").addEventListener("click", doVoiceExtract);
-    $("btnLearnDiff").addEventListener("click", () => doLearnDiff(false));
-    $("btnSyncAnchorWheel").addEventListener("click", () => doLearnDiff(true));
-    $("btnSearchMem").addEventListener("click", doSearchMemories);
-
-    $("recipeFilterInput").addEventListener("input", (e) => renderRecipesGrid(e.target.value));
-    $("btnRefreshFed").addEventListener("click", doRefreshFed);
-    $("btnBuildHandoff").addEventListener("click", doHandoff);
-    $("btnViewA2A").addEventListener("click", () => doViewJson("/.well-known/agent-card.json", { name: "WriteHub", protocol: "a2a/1.0", version: "2.0.0", url: "http://127.0.0.1:5292", capabilities: { domains: 12, plugins: 11, recipes: 24, a2a: true, mcp: true } }));
-    $("btnViewOtlp").addEventListener("click", () => doViewJson("/api/traces/otlp", { resourceSpans: [] }));
-
-    $("presetWechat").addEventListener("click", () => loadPreset("wechat"));
-    $("presetListing").addEventListener("click", () => loadPreset("listing"));
-    $("presetEveryday").addEventListener("click", () => loadPreset("everyday"));
-    $("presetNovel").addEventListener("click", () => loadPreset("novel"));
-
-    window.addEventListener("message", (ev) => {
-      if (ev.data && ev.data.method === "ui/initialize") {
-        window.parent.postMessage({ jsonrpc: "2.0", id: ev.data.id, result: { ready: true, version: "2.0.0" } }, "*");
-      }
-    });
-
-    if (!state.demoMode) {
-      try {
-        const [h, d, rec] = await Promise.all([
-          fetch("/health").then((r) => r.json()),
-          fetch("/api/domains").then((r) => r.json()),
-          fetch("/api/recipes").then((r) => r.json())
-        ]);
-        state.healthInfo = h;
-        if (Array.isArray(d.domains) && d.domains.length) {
-          state.domains = d.domains;
-          renderDomains();
-        }
-        if (Array.isArray(rec.recipes) && rec.recipes.length) {
-          state.recipes = rec.recipes;
-          renderRecipesGrid();
-        }
-        $("collabBox").textContent = JSON.stringify(h, null, 2);
-      } catch (_err) {
-        state.demoMode = true;
-      }
-    }
-    updateStatusPill();
-    loadPreset("wechat");
-  }
-
-  boot();
+(()=>{
+"use strict";
+const ZH="终端(CollabHub并列)|深色|写作|净稿|全审X光|11派生|声纹|40配方|意图与矩阵|公众号|LaTeX|专利|SKU|日常|小说|意图|32域|受众|媒介|对象|字数|事实/BibTeX|正文|路由|蓝图|日常|长文|全审|净稿|蓝图四轴|点蓝图锁定|净稿台(公式安全)|写回|公式表格锁定|结果|差分|六门全审与X光|X光|事实图|交接|点全审或X光|建议|遥测X光|11视图派生|生成11视图|复制|源码|预览|漏斗竞技|排序|漏斗|榜单|声纹记忆|提取|样章|记忆|检索|差分学习|学习|改前|改后|40全场景配方|百倍基准与A2A|百倍基准|节点|32域防火墙|调研标尺|深研档案|多文档".split("|");
+const EN={},FAMS=["academic_ip","tech_dev","biz_gov_legal","med_edu_l10n","media_commerce","av_spoken","narrative_everyday"],TRKS=["unified","track_02","track_08","track_09"],CATS=["everyday","tech_oss","academic_ip","biz_gov_med_l10n","copy_media","narrative"];
+const DOMS=("academic_paper|SCI LaTeX|1|academic_scholarly|1200-12000|0|0\nacademic_thesis_zh|硕博论文|0|academic_zh|1500-30000|0|0\npeer_review_rebuttal|Rebuttal|1|scholarly_rebuttal|400-6000|0|0\npatent_ip_spec|专利权属|0|patent_claims|500-15000|0|0\n"+
+"tech_security_report|安全RFC|1|en_clinical|100-8000|1|1\nopen_source_launch|README|1|oss_launch|120-6000|0|1\napi_developer_docs|API文档|1|dev_docs|150-8000|0|1\nprompt_agent_spec|Agent规范|1|instruction_deterministic|120-6000|0|1\n"+
+"general_prose_biz|商务方案|0|formal_prose|80-5000|0|2\nlegal_contract|法律合同|0|legal_normative|300-20000|0|2\ngov_official|政务公文|0|official_document|150-8000|0|2\nfinance_investment_memo|投研备忘|0|financial_analytical|400-10000|0|2\ncareer_resume|STAR简历|0|career_impact|120-3500|0|2\ncrisis_pr_support|危机公关|0|empathetic_accountable|100-3000|0|2\n"+
+"medical_clinical|临床指南|0|clinical_health|150-6000|0|3\nedu_courseware|课程教案|0|pedagogical_clear|200-8000|0|3\nnews_journalism|新闻5W1H|0|journalistic_factual|200-6000|0|3\nbilingual_localization|中英L10n|0|l10n_natural|20-6000|0|3\n"+
+"wechat_article|公众号|0|nonfiction_column|1000-4500|0|4\nxhs_cards|小红书|0|social_cards|120-1000|0|4\necommerce_listing|SKU文案|0|ecommerce_human|120-1400|0|4\noverseas_en_copy|SaaS出海|1|en_landing|80-3000|0|4\nsocial_microblog|微博/X|0|microblog_punchy|40-2000|0|4\nemail_newsletter_crm|EDM邮件|1|newsletter_direct|100-2500|0|4\n"+
+"short_video_script|短视频|0|spoken_video|180-1200|2|5\ndrama_vertical|竖屏短剧|0|script_av|350-1500|2|5\nlivestream_podcast|直播播客|0|live_conversational|200-4000|0|5\nkeynote_speech|演讲路演|0|oratory_cadence|250-5000|0|5\n"+
+"novel_male|男频小说|0|fiction_cold|2200-3600|1|6\nnovel_female|女频言情|0|fiction_angst|2000-3400|3|6\nscreenplay_stage|影视剧本|0|stage_screenplay|300-8000|2|6\neveryday_writing|日常写字|0|everyday_human|40-2500|0|6").split("\n").map(ln=>{
+const[d,n,l,r,rg,tk,fi]=ln.split("|"),[a,b]=rg.split("-");
+return{domain_id:d,display_name:n,language:+l?"en":"zh",register:r,recommended_length_min:+a,recommended_length_max:+b,lead_track:TRKS[+tk],family:FAMS[+fi]};
+});
+const RCPS=("everyday-quick-reply|0|31|Direct Reply|Conclusion\nsay-no-without-friction|0|31|Refuse|Boundary\nrough-notes-to-memo|0|31|Notes->Memo|Factual\nen-zh-de-translationese|0|31|De-Trans|Crisp\nincident-apology-update|0|31|Apology|ETA\nanchor-wheel-voice-clone|0|31|AnchorWheel|Rules\n"+
+"github-readme-launch|1|5|README|Bench\nrelease-notes-changelog|1|5|Release|SHA\nshow-hn-post|1|5|Show HN|Limits\nbug-bounty-clinical-report|1|4|Security|Repro\nrfc-adr-synthesis|1|4|ADR|Rollback\napi-runbook-contract|1|6|API SKILL|Schema\n"+
+"sci-latex-imrad-paper|2|0|SCI LaTeX|IMRaD\nzh-core-journal-thesis|2|1|硕博论文|7714\nnsfc-grant-proposal|2|1|基金标书|指标\nreviewer-rebuttal-letter|2|2|Rebuttal|Anchor\npatent-claims-antecedent|2|3|Patent|Basis\nworked-courseware-handout|2|15|Courseware|Rubric\n"+
+"gbt9704-official-notice|3|10|GB/T 9704|四级\ncommercial-contract-review|3|9|Contract|Cure\ninvestment-diligence-memo|3|11|Diligence|Risk\nstar-xyz-resume-review|3|12|Resume|STAR\ncrisis-accountable-statement|3|13|Crisis PR|Remedy\nclinical-patient-guide|3|14|Clinical|Dose\nnews-5w1h-dispatch|3|16|5W1H|Lead\nbilingual-l10n-qa|3|17|L10n QA|{var}\nsystem-prompt-audit|3|7|Agent Spec|IO\n"+
+"wechat-empirical-column|4|18|WeChat Col|HTML\nwechat-friend-chat-viral|4|18|WeChat Essay|Hook\nxhs-5card-visual-deck|4|19|XHS 3:4|<=12c\nxianyu-peer-seller-sku|4|20|SKU Copy|OS\ndouyin-3s-spoken-hook|4|24|Short Video|SRT\nsaas-landing-seven-sweeps|4|21|SaaS Copy|Swap\nab-headline-arena|4|20|Arena|BT\nx-thread-and-newsletter|4|22|Thread|Punch\n"+
+"tomato-serial-chapter|5|28|Serial|Sensory\nqidian-worldbuilding-chapter|5|28|World|Canon\nfemale-angst-restraint-scene|5|29|Restraint|FID\nvertical-drama-9x16-episode|5|25|9:16 Drama|3s\nstage-screenplay-and-live|5|30|Stage|Cue").split("\n").map(ln=>{
+const[s,c,d,t,m]=ln.split("|");return{slug:s,category:CATS[+c],domain_id:DOMS[+d].domain_id,title:t,summary:m};
+});
+const PRESETS={
+wechat:["写公众号复盘","wechat_article","peer_engineer","mobile_feed","89 项测试全通，0.02ms，端口 5292。","# 写稿门禁终端\n\n实测 89 项单测通过，监听 5292。"],
+academic:["Audit LaTeX","academic_paper","reviewer_scholar","latex_journal","ACL 2026, $$E=mc^2$$, Figure 1.","\\section{Intro}\nSee \\cite{s24}.\n$$E=mc^2$$ in Figure 1.\n\\begin{thebibliography}{9}\n\\bibitem{s24} S 2024.\n\\end{thebibliography}"],
+patent:["核查权利要求","patent_ip_spec","counsel_regulator","print_formal","权利要求1公开量子阱层。","1. 芯片含衬底与量子阱层。\n2. 如权利要求 1，所述量子阱层设于衬底上。"],
+listing:["闲鱼详情","ecommerce_listing","layperson","mobile_feed","6 脚本 Win11 19.9 元。","自用 6 脚本，Win11 跑通，19.9 元。"],
+everyday:["回复联调","everyday_writing","peer_engineer","chat_im","周五 14:30 联调 5292。","周明，周五 14:30 可联调 5292。"],
+novel:["雨夜取证","novel_male","general","mobile_feed","手电 20%。","卷帘门卡住。陈墨钻入，手电扫过空瓶。"]
+};
+const TGTS=[["wechat","WeChat"],["xhs","XHS"],["short_video","9:16"],["srt","SRT"],["slides","Slides"],["academic_abstract","Abstract"],["rebuttal_matrix","Rebuttal"],["ecommerce","Listing"],["overseas_en","EN"],["tech_security","Spec"],["general_prose","Formal"]];
+const OPTS={audienceSelect:"general,peer_engineer,reviewer_scholar,executive,counsel_regulator,layperson,patient_family",mediumSelect:"desktop_doc,mobile_feed,latex_journal,print_formal,card_3x4,spoken_cue,chat_im",recipientSelect:"peer,superior,client,seller_buyer,direct_report,friend,public_community",polishModeSelect:"balanced,subtle,full,voice-match,formal-safe",wechatThemeSelect:"classic,tech,warm,minimal"};
+const $=id=>document.getElementById(id),ce=t=>document.createElement(t),qa=s=>document.querySelectorAll(s),V=id=>$(id).value,D=()=>V("draftInput"),Dm=()=>V("domainSelect"),Ev=()=>V("evidenceInput"),Pr=()=>V("promptInput"),esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),jOut=(id,v)=>{$(id).textContent=JSON.stringify(v,null,2);};
+const P=x=>({domain_id:Dm()||"general_prose_biz",evidence_text:Ev(),...x});
+const S={lang:"zh",theme:"light",domains:DOMS,recipes:RCPS,manual:false,demo:new URLSearchParams(location.search).has("demo")||location.protocol==="file:"||location.hostname.endsWith("github.io"),lastAudit:null,lastPol:"",derived:{},tgt:"wechat",health:null};
+const applyI18n=()=>{qa("[data-i18n]").forEach(e=>{const k=e.dataset.i18n;e.textContent=S.lang==="zh"?(ZH[+k.slice(1)]||EN[k]):EN[k];});$("btnLangToggle").textContent=S.lang==="zh"?"EN":"中文";$("btnThemeToggle").textContent=S.theme==="light"?(S.lang==="zh"?"深色":"Dark"):(S.lang==="zh"?"浅纸":"Paper");if(S.lastAudit)renderAudit(S.lastAudit);};
+const switchTab=id=>{qa(".nav-tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));qa(".workspace").forEach(w=>w.classList.toggle("active",w.id==="ws-"+id));};
+const updateCnt=()=>{const t=V("draftInput")||"",h=(t.match(/[\u4e00-\u9fff]/g)||[]).length;$("liveCounter").textContent=t.replace(/\s+/g,"").length+"c | "+h+"z";};
+function renderDomains(){
+const sel=$("domainSelect"),tb=$("domainMatrixBody"),cur=sel.value||"wechat_article";sel.innerHTML="";tb.innerHTML="";
+S.domains.forEach(d=>{
+const o=ce("option");o.value=d.domain_id;o.textContent=d.domain_id+" | "+d.display_name;sel.appendChild(o);
+const tr=ce("tr");tr.innerHTML=[d.domain_id,d.family||"-",d.register,d.language,d.recommended_length_min+"-"+d.recommended_length_max,d.lead_track].map(v=>"<td>"+esc(v)+"</td>").join("");tb.appendChild(tr);
+});
+if(S.domains.some(d=>d.domain_id===cur))sel.value=cur;
+}
+function renderRecipes(q=""){
+const g=$("recipesGrid"),f=q.trim().toLowerCase();g.innerHTML="";
+S.recipes.filter(r=>!f||(r.slug+r.category+r.domain_id+r.title+r.summary).toLowerCase().includes(f)).forEach(r=>{
+const c=ce("button");c.type="button";c.className="recipe-card";
+c.innerHTML="<div class='rcm'>"+esc(r.category+" | "+r.domain_id)+"</div><div class='rct'>"+esc(r.title)+"</div><div class='rcd'>"+esc(r.summary)+"</div>";
+c.onclick=()=>{$("promptInput").value=r.title+": "+r.summary;S.manual=true;$("domainSelect").value=r.domain_id;switchTab("studio");doBrief();};
+g.appendChild(c);
+});
+}
+function demoApi(p,b={}){
+const pr=b.prompt||"",dom=b.domain_id||(/latex|\\cite/i.test(pr)?"academic_paper":(/专利|权利/.test(pr)?"patent_ip_spec":(/邮件|回复/.test(pr)?"everyday_writing":"wechat_article")));
+if(p==="/api/route")return{domain_id:dom,confidence:.9};
+if(p==="/api/context-matrix")return{max_para_chars:b.medium==="mobile_feed"?130:320,guardrails:["Aud="+(b.audience||"general"),"Med="+(b.medium||"desktop_doc")]};
+if(p==="/api/brief")return{domain_id:dom,pipeline_role:dom+" (demo)",structural_beats:["Open crisp","Anchor claims"],locked_evidence:[]};
+if(p==="/api/everyday")return{domain_id:"everyday_writing",pipeline_role:"Everyday -> "+b.recipient,beats:["Conclusion first","Crisp facts"]};
+if(p==="/api/plan-longform")return{domain_id:dom,pipeline_role:"Longform DAG",sections:[{section_id:"S1",title:"Lead",word_budget:750},{section_id:"S2",title:"Method",word_budget:1500}]};
+if(p==="/api/polish"){const t=b.text||"",o=t.replace(/\u00b7|\u30fb/g," - ").replace(/值得注意的是[，,]?\s*/g,"");return{polished_text:o,invariants_verified:true,applied_fixes:o!==t?["clean"]:[],unified_diff:o===t?"":"- before\n+ polished"};}
+if(p==="/api/audit"){
+const tx=b.text||"",hz=(tx.match(/[\u4e00-\u9fff]/g)||[]).length,fn=[];
+[["forbidden-middle-dot",/\u00b7|\u30fb/],["adlaw-claim",/全网最低|YYDS|闭眼入/]].forEach(([id,rx])=>{const m=tx.match(rx);if(m)fn.push({rule_id:id,severity:"blocking",line:1,message:m[0]});});
+return{domain_id:dom,passed:!fn.length,lint:{hanzi_count:hz,findings:fn,metrics:{sentence_cv:.35,lexical_density:.69}},evidence:{locked_facts_count:(b.evidence_text||"").trim()?2:0},claim_graph:{factuality_f1:1},plugins:Array.from({length:16},(_,i)=>({module:"p"+i,loaded:true,passed:true})),blocking_reasons:fn.map(x=>x.rule_id)};
+}
+if(p==="/api/derive"){const ls=(b.master_text||"WriteHub").trim().split(/\n+/).filter(Boolean),tt=(ls[0]||"WriteHub").replace(/^#+\s*/,"");return{artifacts:TGTS.map(([t])=>({target:t,content:t==="wechat"?"<section><h1>"+esc(tt)+"</h1>"+ls.slice(1).map(x=>"<p>"+esc(x)+"</p>").join("")+"</section>":"# "+tt+" ("+t+")\n\n"+ls.slice(1).join("\n\n")}))};}
+if(p.startsWith("/api/bench"))return{ok:true,warm_memoized:{audit_speedup_x:560,lint_speedup_x:300,polish_speedup_x:1600},batch_stream_unseen:{speedup_vs_v2_cli_x:111},speed_100x_passed:true,size_half_passed:true};
+if(p==="/api/xray")return{plugin:"xray_demo",domain_id:dom,readability_index:9.2,rhythm_sparkline:"▃▅▂▆▄",findings:[]};
+const M={
+"/api/calibrate":{spec_id:"rub_demo",calibration_score:91,band_alignment:"aligned",passed:true},
+"/api/recon":{domain_id:dom,retrieved_count:2,calibration_spec:{spec_id:"rub_demo"}},
+"/api/research":{dossier_id:"dos_demo",sources_count:2,coverage_ratio:.8,bibtex:"@misc{demo2026}"},
+"/api/manuscript":{files_count:1,passed:true,reference_graph:{dangling_refs:0},rtm:{coverage_ratio:1}},
+"/api/claim-graph":{supported_count:2,unverified_count:0,factuality_f1:1,passed:true},
+"/api/voice-dna":{profile_name:"demo_voice",sentence_cv:.42,dialogue_ratio:.18},
+"/api/learn-diff":{extracted_rules:[{rule_key:"cut-filler"}],rhythm_deltas:{char_delta:-8}},
+"/health":{ok:true,version:"3.0.0",domains_count:32,plugins_loaded:Array(16).fill("ok"),mode:"demo"},
+"/.well-known/agent-card.json":{name:"WriteHub",version:"3.0.0",protocol:"a2a/1.0",capabilities:{domains:32,plugins:16,mcp_tools:29,recipes:40}}
+};
+if(M[p])return M[p];
+if(p==="/api/arena")return b.product_summary?{funnel_modules:Array(14).fill("ok"),visual_5slide_deck:Array(5).fill("slide")}:{winner_index:0,leaderboard:[{index:0,score:.89},{index:1,score:.11}]};
+if(p.startsWith("/api/memories"))return{count:1,memories:[{slug:"demo-rule",trust_tier:"verified",title:"Zero middle dots"}]};
+return{ok:true,demo:true};
+}
+async function api(p,body){
+if(S.demo)return demoApi(p,body||{});
+let r;
+try{r=await fetch(p,body===null?undefined:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
+catch(err){S.health=null;setPill();throw new Error("Offline: "+(err.message||err));}
+if(!r.ok){let m="HTTP "+r.status;try{const j=await r.json();if(j&&j.error)m+=": "+j.error;}catch(e){console.debug(e);}throw new Error(m);}
+return await r.json();
+}
+const setPill=()=>{const d=$("statusDot"),t=$("statusText");if(S.demo||!S.health){d.classList.add("offline");t.textContent=S.demo?"Demo | 32D/40R":"Offline | Retry";return;}d.classList.remove("offline");t.textContent=":"+S.health.port+" | "+(S.health.domains_count||32)+"D/"+(Array.isArray(S.health.plugins_loaded)?S.health.plugins_loaded.length:16)+"P";};
+const renderBrief=b=>{
+$("routeBadge").textContent=b.domain_id+" | "+V("audienceSelect")+" | "+V("mediumSelect");
+const its=b.structural_beats||b.beats||b.guardrails||[],ls=x=>x.length?"<ul class='beat-list'>"+x.join("")+"</ul>":"";
+$("briefPanel").innerHTML="<p><strong>"+esc(b.pipeline_role||b.domain_id)+"</strong></p>"+ls(its.map(x=>"<li>"+esc(x)+"</li>"))+ls((b.sections||[]).map(s=>"<li>"+esc(s.section_id+" ["+s.word_budget+"w] "+s.title)+"</li>"))+"<p class='mn'>Anchors:"+(b.locked_evidence||[]).length+" | Cap:"+(b.matrix_max_para_chars||"auto")+"</p>";
+};
+const renderAudit=rep=>{
+S.lastAudit=rep;const bn=$("auditVerdict");bn.className="verdict-banner "+(rep.passed?"ok":"bad");
+bn.firstElementChild.textContent=rep.passed?"PASS | Gates cleared":"BLOCKED | "+(rep.blocking_reasons||[]).length+" issues";
+$("auditDigest").textContent="domain="+rep.domain_id;
+const m=(rep.lint&&rep.lint.metrics)||{},cg=rep.claim_graph||(rep.evidence&&rep.evidence.claim_graph)||{};
+$("auditKpis").innerHTML=[["Hanzi",rep.lint?rep.lint.hanzi_count:0],["CV",m.sentence_cv??"-"],["Lex",m.lexical_density??"-"],["F1",cg.factuality_f1??"-"],["Facts",rep.evidence?rep.evidence.locked_facts_count:0],["Plugins",Array.isArray(rep.plugins)?rep.plugins.length:16]].map(([k,v])=>"<div class='kpi-card'><div class='kpi-label'>"+esc(k)+"</div><div class='kpi-val'>"+esc(v)+"</div></div>").join("");
+const all=[].concat((rep.lint&&rep.lint.findings)||[],(rep.lint&&rep.lint.plugin_findings)||[],(rep.firewall&&rep.firewall.findings)||[],(rep.evidence&&rep.evidence.findings)||[]);
+$("findingsBox").innerHTML=all.length?all.map(f=>"<div class='finding-item "+esc(f.severity||"advisory")+"'><div class='finding-head'>["+esc(f.severity||"info")+"] "+esc(f.rule_id||f.code||"rule")+" L"+esc(f.line||1)+"</div><div class='finding-msg'>"+esc(f.message||"")+"</div>"+(f.suggestion||f.need_action?"<div class='finding-tip'>"+esc(f.suggestion||f.need_action)+"</div>":"")+"</div>").join(""):"<div class='finding-item ok'>Zero issues.</div>";
+jOut("telemetryBox",{evidence:rep.evidence,claim_graph:cg,surgical_brief:rep.writer_surgical_brief||[],plugins:rep.plugins});
+};
+const renderDerive=t=>{
+S.tgt=t;qa("#deriveTabs button").forEach(b=>b.classList.toggle("bp",b.dataset.target===t));
+const a=S.derived[t],pv=$("derivePreviewBox");if(!a){$("deriveSourceBox").textContent="-";pv.textContent="-";return;}
+$("deriveSourceBox").textContent=a.content||"";
+if(t!=="wechat"){pv.textContent=a.content||"";return;}
+pv.innerHTML="";const doc=new DOMParser().parseFromString(String(a.content||""),"text/html"),ok=new Set("SECTION,DIV,H1,H2,H3,P,STRONG,EM,CODE,PRE,BLOCKQUOTE,UL,OL,LI,BR,SPAN".split(",")),okS=/^(?:color|background(?:-color)?|font-(?:size|weight|family)|line-height|margin(?:-(?:top|bottom))?|padding|border(?:-(?:left|bottom|radius))?|text-align|max-width)$/i;
+const w=(s,d)=>s.childNodes.forEach(n=>{if(n.nodeType===3){d.append(n.textContent||"");return;}if(n.nodeType!==1||!ok.has(n.tagName.toUpperCase()))return;const el=ce(n.tagName.toLowerCase()),st=(n.getAttribute("style")||"").split(";").map(x=>x.trim()).filter(x=>{const[k,v]=x.split(":");return v&&okS.test(k.trim())&&!/url\s*\(|expression|javascript:/i.test(v);}).join(";");if(st)el.setAttribute("style",st);w(n,el);d.append(el);});w(doc.body,pv);
+};
+const srcSeed=()=>Ev().trim()?[{title:"Seed",text:Ev()}]:[];
+const runTo=(box,ep,fn,tab)=>async()=>{try{jOut(box,await api(ep(),fn?fn():null));}catch(e){jOut(box,{error:String(e)});}if(tab)switchTab(tab);};
+const doBrief=async()=>{try{const b=await api("/api/brief",P({prompt:Pr(),domain_id:S.manual?(Dm()||null):null,audience:V("audienceSelect"),draft_text:D()}));if(b.domain_id)$("domainSelect").value=b.domain_id;const mx=await api("/api/context-matrix",{domain_id:b.domain_id||Dm(),audience:V("audienceSelect"),medium:V("mediumSelect")});renderBrief({...b,matrix_max_para_chars:mx.max_para_chars,guardrails:mx.guardrails});}catch(e){$("briefPanel").textContent=String(e);}};
+const doPol=async go=>{const r=await api("/api/polish",{text:D(),domain_id:Dm()||"everyday_writing",mode:V("polishModeSelect")});S.lastPol=r.polished_text||"";$("polishOutputBox").textContent=S.lastPol;$("polishStatusText").textContent=r.invariants_verified?"INVARIANTS VERIFIED":"ROLLBACK";$("polishDeltaMeta").textContent="fixes="+(r.applied_fixes||[]).length;$("polishDiffBox").textContent=(r.unified_diff||"(no diff)")+"\nFixes: "+JSON.stringify(r.applied_fixes||[]);if(go)switchTab("polish");};
+const doAud=async()=>{try{renderAudit(await api("/api/audit",P({text:D(),strict_provenance:true})));}catch(e){S.lastAudit=null;const b=$("auditVerdict");b.className="verdict-banner bad";b.firstElementChild.textContent=S.health?"ERROR | Request failed":"OFFLINE | Retry";$("findingsBox").textContent=String(e);jOut("telemetryBox",{error:String(e)});}switchTab("audit");};
+const doXray=runTo("telemetryBox",()=>"/api/xray",()=>({text:D(),domain_id:Dm()||"academic_paper",source_text:Ev()}),"audit");
+const doReconCal=runTo("telemetryBox",()=>"/api/recon",()=>({topic:Pr()||"WriteHub",domain_id:Dm()||"general_prose_biz",draft_text:D(),sources:srcSeed()}),"audit");
+const doResearch=runTo("telemetryBox",()=>"/api/research",()=>({topic:Pr()||"WriteHub",domain_id:Dm()||"academic_paper",draft_text:D(),sources:srcSeed()}),"audit");
+const doManuscript=runTo("telemetryBox",()=>"/api/manuscript",()=>({domain_id:Dm()||"academic_paper",files:{"chapter1.md":D()||"# Draft","notes.md":Ev()||""}}),"audit");
+const doDer=async()=>{const r=await api("/api/derive",{master_text:D(),evidence_text:Ev(),targets:TGTS.map(x=>x[0]),wechat_theme:V("wechatThemeSelect")});S.derived={};(r.artifacts||[]).forEach(a=>{S.derived[a.target]=a;});renderDerive(S.tgt);switchTab("derive");};
+const preset=k=>{const p=PRESETS[k];if(!p)return;[$("promptInput").value,$("domainSelect").value,$("audienceSelect").value,$("mediumSelect").value,$("evidenceInput").value,$("draftInput").value]=p;S.manual=true;updateCnt();doBrief();};
+function openCmd(){
+const dlg=$("cmdDialog"),lst=$("cmdList"),acts=[["Write",()=>switchTab("studio")],["Polish",()=>switchTab("polish")],["Audit",doAud],["X-Ray",doXray],["Recon Rubric",doReconCal],["Deep Research",doResearch],["Manuscript",doManuscript],["11 Derive",doDer],["40 Recipes",()=>switchTab("recipes")],["Bench 100x",()=>$("btnRunBench").click()],["Theme",()=>$("btnThemeToggle").click()],["Language",()=>$("btnLangToggle").click()]];
+const r=f=>{lst.innerHTML="";acts.filter(([n])=>!f||n.toLowerCase().includes(f.toLowerCase())).forEach(([n,fn])=>{const b=ce("button");b.type="button";b.className="cmd-item";b.textContent=n;b.onclick=()=>{dlg.close();fn();};lst.appendChild(b);});};
+r("");$("cmdSearch").value="";$("cmdSearch").oninput=e=>r(e.target.value);if(typeof dlg.showModal==="function")dlg.showModal();
+}
+async function boot(){
+qa("[data-i18n]").forEach(e=>{EN[e.dataset.i18n]=e.textContent;});
+Object.entries(OPTS).forEach(([id,csv])=>{$(id).innerHTML=csv.split(",").map(v=>"<option>"+v+"</option>").join("");});
+$("deriveTabs").innerHTML=TGTS.map(([k,l],i)=>"<button class='b bs"+(i?"":" bp")+"' data-target='"+k+"' type='button'>"+l+"</button>").join("");
+renderDomains();renderRecipes();applyI18n();
+qa(".nav-tab").forEach(b=>{b.onclick=()=>switchTab(b.dataset.tab);});
+qa("#deriveTabs button").forEach(b=>{b.onclick=()=>renderDerive(b.dataset.target);});
+$("btnThemeToggle").onclick=()=>{S.theme=S.theme==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",S.theme);applyI18n();};
+$("btnLangToggle").onclick=()=>{S.lang=S.lang==="zh"?"en":"zh";applyI18n();};
+$("btnCmdPalette").onclick=openCmd;$("btnCloseCmd").onclick=()=>$("cmdDialog").close();
+window.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openCmd();}});
+$("promptInput").oninput=()=>{S.manual=false;$("routeBadge").textContent="";};$("domainSelect").onchange=()=>{S.manual=true;};$("draftInput").oninput=updateCnt;$("recipeFilterInput").oninput=e=>renderRecipes(e.target.value);
+[["btnClaimGraph","/api/claim-graph",()=>P({draft_text:D(),strict_provenance:true}),"telemetryBox"],["btnRunArena","/api/arena",()=>P({variants:[V("arenaVarA"),V("arenaVarB")]}),"arenaOutputBox"],["btnCompileFunnel","/api/arena",()=>P({product_summary:Pr()||V("arenaVarA")}),"arenaOutputBox"],["btnExtractVoice","/api/voice-dna",()=>({text:V("voiceSampleInput")||D(),domain_id:Dm()}),"voiceResultBox"],["btnLearnDiff","/api/learn-diff",()=>({before_text:V("diffBeforeInput"),after_text:V("diffAfterInput"),domain_id:Dm()}),"learnDiffBox"],["btnSyncAnchorWheel","/api/learn-diff",()=>({from_anchor_wheel:true,domain_id:Dm()}),"learnDiffBox"],["btnSearchMem",null,null,"memOutputBox"],["btnRunBench","/api/bench?iterations=40",null,"collabBox"],["btnBuildHandoff","/api/collab/handoff",()=>P({text:D()}),"collabBox"],["btnViewA2A","/.well-known/agent-card.json",null,"collabBox"],["btnViewOtlp","/api/traces/otlp",null,"collabBox"]].forEach(([id,u,fn,o])=>{$(id).onclick=runTo(o,()=>u||"/api/memories?q="+encodeURIComponent(V("memQueryInput")||""),fn);});
+[["btnAutoRoute",async()=>{const r=await api("/api/route",{prompt:Pr()});if(r.domain_id){$("domainSelect").value=r.domain_id;S.manual=true;}$("routeBadge").textContent=r.domain_id;}],["btnCompileBrief",doBrief],["btnRunAudit",doAud],["btnQuickPolish",()=>doPol(true)],["btnRunPolish",()=>doPol(false)],["btnApplyPolish",()=>{if(S.lastPol){$("draftInput").value=S.lastPol;updateCnt();switchTab("studio");}}],["btnReAudit",doAud],["btnRunXray",doXray],["btnReconCal",doReconCal],["btnDeepRes",doResearch],["btnManuscript",doManuscript],["btnDeriveNow",doDer],["btnEveryday",async()=>{const r=await api("/api/everyday",{prompt:Pr()||"回复",recipient:V("recipientSelect"),key_points:Ev()});$("domainSelect").value="everyday_writing";S.manual=true;renderBrief(r);}],["btnPlanLongform",async()=>renderBrief(await api("/api/plan-longform",P({prompt:Pr()||"Longform",domain_id:S.manual?Dm():null,target_words:+V("targetWordsInput")||3000})))],["btnHandoffFromAudit",async()=>{jOut("collabBox",await api("/api/collab/handoff",P({text:D()})));switchTab("recipes");}],["btnCopyDerived",async()=>{const t=$("deriveSourceBox").textContent||"",b=$("btnCopyDerived"),o=b.textContent;if(navigator.clipboard&&t)await navigator.clipboard.writeText(t).catch(e=>{console.warn(e);});b.textContent="OK";setTimeout(()=>{b.textContent=o;},1000);}],["btnRefreshFed",async()=>{const h=await api("/health",null);S.health=h.ok?h:null;setPill();jOut("collabBox",h);}]].forEach(([id,fn])=>{$(id).onclick=fn;});
+"Wechat,Academic,Patent,Listing,Everyday,Novel".split(",").forEach(k=>{$("preset"+k).onclick=()=>preset(k.toLowerCase());});
+window.addEventListener("message",ev=>{if(ev.data&&ev.data.method==="ui/initialize")window.parent.postMessage({jsonrpc:"2.0",id:ev.data.id,result:{ready:true,version:"3.0.0"}},"*");});
+if(!S.demo){try{const[h,d,r]=await Promise.all([fetch("/health").then(x=>x.json()),fetch("/api/domains").then(x=>x.json()),fetch("/api/recipes").then(x=>x.json())]);S.health=h;if(Array.isArray(d.domains)&&d.domains.length){S.domains=d.domains;renderDomains();}if(Array.isArray(r.recipes)&&r.recipes.length){S.recipes=r.recipes;renderRecipes();}jOut("collabBox",h);}catch(err){console.warn("offline:",err);S.health=null;}}
+setPill();preset("wechat");
+}
+boot();
 })();

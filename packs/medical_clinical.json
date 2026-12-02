@@ -1,0 +1,4 @@
+{"pack_id":"medical_clinical","ex":["fc","fa"],"rules":[
+["med-absolute-cure-claim","b",["(?:包治百病|彻底根治|无任何副作用|永不复发|一吃就好)","\\b(?:miracle cure|100% effective cure|zero side effects guaranteed)\\b"],"Banned cure '{match}'; cite bounds"],
+{"i":"med-missing-disclaimer-patient","k":"conditional","sv":"r","tr":"(?:用药剂量|临床诊断|处方建议|\\bdosage\\b|\\bprescription\\b)","rq":"(?:遵医嘱|临床医生|医师评估|consult a (?:physician|clinician)|medical supervision)","m":"Dosing needs clinician supervision note"}
+]}

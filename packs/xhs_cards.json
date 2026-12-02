@@ -1,26 +1,4 @@
-{
-  "pack_id": "xhs_cards",
-  "language": "zh",
-  "description": "Xiaohongshu 3:4 card deck & note compliance and scannability rules.",
-  "rules": [
-    {
-      "id": "xhs-offplatform-throttle-bait",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:加我微信号|私聊发暗号领|免费领全套直接加V|全网爆火必看闭眼入)"
-      ],
-      "message": "High-risk throttle or off-platform bait phrasing '{match}' detected.",
-      "suggestion": "Describe concrete file contents and standard in-app guidance naturally."
-    },
-    {
-      "id": "xhs-dense-wall-of-text",
-      "kind": "metric",
-      "metric": "max_para_chars",
-      "max_value": 160,
-      "severity": "review_required",
-      "message": "Paragraph too dense for Xiaohongshu 3:4 card / note layout.",
-      "suggestion": "Keep card slides under 45 chars and note paragraphs crisp."
-    }
-  ]
-}
+{"pack_id":"xhs_cards","rules":[
+["xhs-offplatform-throttle-bait","b","(?:加我微信号|私聊发暗号领|免费领全套直接加V|全网爆火必看闭眼入)","Throttle bait '{match}'; neutral CTA"],
+{"i":"xhs-dense-wall-of-text","k":"metric","mt":"max_para_chars","mx":160,"sv":"r","m":"Card wall of text; keep <=180 chars"}
+]}

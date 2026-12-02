@@ -1,0 +1,4 @@
+{"pack_id":"crisis_career_comms","rules":[
+["crisis-non-apology-evasion","b",["(?:为您带来的困扰我们深表遗憾并无责|由于不可抗力导致体验不佳)","\\bApologies if anyone was offended\\b"],"Evasive apology '{match}'; own fix/ETA"],
+["career-empty-resume-cliche","a",["(?:精通所有主流|全面赋能业务闭环|具备极强抗压能力与领导力)","\\bresults-driven self-starter synergy\\b"],"Empty cliché '{match}'; quantify impact"]
+]}

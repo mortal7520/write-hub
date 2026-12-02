@@ -1,37 +1,5 @@
-{
-  "pack_id": "drama_vertical",
-  "language": "zh",
-  "description": "9:16 vertical micro-drama script rules enforcing shootable action, 3s conflict hooks, clean metadata separation, and zero unfilmable novel prose.",
-  "exempt_registers": ["fiction_cold", "fiction_angst", "en_clinical", "formal_prose"],
-  "rules": [
-    {
-      "id": "drama-unfilmable-inner-prose",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:他心里不禁想到|她内心涌起一阵难以言说的|仿佛一道分水岭|命运的齿轮开始转动|本章完待续|他心想|她心想)"
-      ],
-      "message": "Unfilmable static novel interiority '{match}' cannot be captured directly by a vertical camera.",
-      "suggestion": "Convert to externalized micro-acting (action beat, gaze shift, prop action, or crisp line)."
-    },
-    {
-      "id": "drama-leaked-internal-tag",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "(?:听觉三拍控场|下集更精彩|未获剧本定稿授权|编剧内参备注)"
-      ],
-      "message": "Internal directing note or trailer filler '{match}' leaked into broadcast script dialogue/action.",
-      "suggestion": "Strip meta-tags and end on an irreversible visual cliffhanger."
-    },
-    {
-      "id": "drama-missing-action-cue",
-      "kind": "conditional",
-      "severity": "review_required",
-      "trigger_pattern": "(?:【第|EP\\d{2,3}|场景|分镜|镜头)",
-      "requires_pattern": "(?:△|\\[|\\(|动作|特写|近景|中景)",
-      "message": "Vertical drama scene markers appear without shootable camera or action cues.",
-      "suggestion": "Pair dialogue turns with shootable action cues (e.g., triangle or [Visual | Sec | Line])."
-    }
-  ]
-}
+{"pack_id":"drama_vertical","ex":["fc","fa","ec","fp"],"rules":[
+["drama-unfilmable-inner-prose","b","(?:他心里不禁想到|她内心涌起一阵难以言说的|仿佛一道分水岭|命运的齿轮开始转动|本章完待续|他心想|她心想)","Unfilmable '{match}'; add shot cues"],
+["drama-leaked-internal-tag","b","(?:听觉三拍控场|下集更精彩|未获剧本定稿授权|编剧内参备注)","Pipeline tag '{match}'; strip tag"],
+{"i":"drama-missing-action-cue","k":"conditional","sv":"r","tr":"(?:【第|EP\\d{2,3}|场景|分镜|镜头)","rq":"(?:△|\\[|\\(|动作|特写|近景|中景)","m":"Long scene needs action/shot cue"}
+]}

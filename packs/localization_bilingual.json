@@ -1,0 +1,4 @@
+{"pack_id":"localization_bilingual","rules":[
+["l10n-untranslated-marker","b","\\[TODO_L10N\\]|\\[UNTRANSLATED\\]|\\?\\?\\?TRANSLATE","Untranslated tag '{match}'"],
+["l10n-calque-translationese","a",["(?:做出了一个[^，。]{1,8}的决定|在一天结束的时候|没有理由不去)","\\bat the end of the day\\b|\\bit is imperative to\\b"],"Source calque '{match}'; use idiom"]
+]}

@@ -3,7 +3,11 @@ name: WriteHub CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
   test-and-sanitize:
@@ -13,13 +17,15 @@ jobs:
         python-version: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Verify PEP 273 plugins.pyz archive
+        run: python scripts/pack_pyz.py --verify
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
-      - name: Run sanitization audit gate
-        run: python -m writehub.cli sanitize . --json
-      - name: Run CLI demo sanity check
-        run: python -m writehub.cli tui --demo
+      - name: Run strict sanitization gate
+        run: python -m writehub.cli sanitize . --strict --json
+      - name: Run speed and footprint benchmark
+        run: python -m writehub.cli bench --iterations 60 --json

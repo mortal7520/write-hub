@@ -1,25 +1,4 @@
-{
-  "pack_id": "tech_security",
-  "language": "en",
-  "description": "Technical specs, engineering postmortems, and Bug Bounty vulnerability reports (clinical register protected).",
-  "rules": [
-    {
-      "id": "sec-marketing-fluff",
-      "kind": "existence",
-      "severity": "blocking",
-      "patterns": [
-        "\\b(?:catastrophic paradigm|unlocks the potential|game-changing exploit|seamless exploit|devastating impact beyond imagination)\\b"
-      ],
-      "message": "Unclinical marketing fluff '{match}' undermines triage credibility.",
-      "suggestion": "State exact affected endpoint, precondition, privilege boundary, and observed output."
-    },
-    {
-      "id": "sec-missing-repro-marker",
-      "kind": "conditional",
-      "severity": "advisory",
-      "trigger_pattern": "\\b(?:IDOR|BOLA|XSS|SSRF|RCE|SQLi|vulnerability|exploit)\\b",
-      "requires_pattern": "(?:Steps to Reproduce|Reproduction|HTTP/|curl |POST |GET |Request|Impact|复现)",
-      "message": "Vulnerability summary lacks explicit reproduction steps or request proof markers."
-    }
-  ]
-}
+{"pack_id":"tech_security","rules":[
+["sec-marketing-fluff","b","\\b(?:catastrophic paradigm|unlocks the potential|game-changing exploit|seamless exploit|devastating impact beyond imagination)\\b","Hype '{match}' in spec; keep clinical"],
+{"i":"sec-missing-repro-marker","k":"conditional","tr":"\\b(?:IDOR|BOLA|XSS|SSRF|RCE|SQLi|vulnerability|exploit)\\b","rq":"(?:Steps to Reproduce|Reproduction|HTTP/|curl |POST |GET |Request|Impact|复现)","m":"Claim lacks proof/repro steps"}
+]}

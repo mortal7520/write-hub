@@ -1,20 +1,14 @@
-# Research & Engineering Absorption Matrix
+# Research Absorption Matrix (v3.0)
+Half-footprint, `>=100x` stdlib writing terminal across 32 domains.
 
-WriteHub synthesizes peer-reviewed 2024-2026 NLP/HCI research and verified permissive open-source patterns into a clean-room MIT Python stdlib core with zero external runtime dependencies.
-
-| Pattern | Verified Research / OSS Source | License Boundary | WriteHub v2.0 Implementation |
+| Pattern | Reference | License | Module |
 | --- | --- | --- | --- |
-| Declarative lint packs & markup masking | `vale-cli/vale`, `amperser/proselint` | MIT / BSD-3-Clause | `writehub/rule_engine.py` + `packs/*.json` (17 packs) |
-| Structure-preserving PUA span polisher | Clean-room PUA bracketing (`\uE000WH...`) + `huacnlee/autocorrect` | MIT | `writehub/polisher.py` (byte-identical frontmatter, nested fences, inline code, URLs, tables, headings + auto-rollback) |
-| Chinese translationese & formal exemptions | `op7418/Humanizer-zh` (`f4518a8eab97`), formal-register linguistics | MIT | `writehub/translationese_guard.py` (`的`-chains w/ tech compound allowlist, reducible nominalizations, `被...所`, pronoun bloat) |
-| Over-defensive hedging filter | `arXiv:2610.36717v1` (2026-10) | Academic | `writehub/translationese_guard.py` & `writehub/auditor.py` filtering empty editorial hedging while retaining evidence blockers |
-| Degeneration & trace residue scanner | `zenstory-ai/oh-story-claudecode` (`7f2eb1c11d61`), `blader/humanizer`, `hardikpandya/stop-slop` | MIT | `writehub/degeneration_guard.py` (zero-width chars, trace/citation tags, loops, pinyin censorship w/ acronym immunity) |
-| Stylometry & edit-mode delta calibration | `arXiv:2608.27855v2` (2026-08), `arXiv:2504.07532v3` (`WQRM`), `arXiv:2510.14616v2`, `arXiv:2509.19163v3` | Academic | `writehub/stylometry_v2.py` (`lexical_density`, `char_entropy`, `edit_mode` deltas vs unedited baseline) |
-| Continuous user preference learning | `arXiv:2404.15269v3` (`PRELUDE`/`CIPHER`), `arXiv:2505.23815v1` (`PROSE`), `weijt606/anti-vibe-writing` (`c92b36064fad`) | Academic / MIT | `writehub/preference_learner.py` (diff rule extraction, `speculative -> observed -> verified`, `AnchorWheel` log ingestion) |
-| Governed memory & epistemic lineage | `caura-ai/caura` (Apache-2.0) | Apache-2.0 | `writehub/store.py` (SQLite WAL + FTS5/CJK-BM25 fallback + `supersedes_slug` lineage) |
-| Atomic claim verification (`SAFE`) | `google-deepmind/long-form-factuality` (`arXiv:2403.18802v4`) | Apache-2.0 / Academic | `writehub/claim_graph.py` (atomic claims, bipartite evidence edges, `factuality_f1`, `[NEED: ...]` unlocks) |
-| Long-form multi-perspective planning | `stanford-oval/storm`, `THUDM/LongWriter` (`AgentWrite`) | MIT / Apache-2.0 | `writehub/longform_planner.py` (STORM perspective outline + exact-sum AgentWrite DAG + 22 subgenres) |
-| Schwartz funnel & Bradley-Terry arena | `kangarooking/viral-copywriting-skill` (`4828df5a62e6`), `feichanggege/ecommerce-visual-copywriting-skill` (`7fd4abaa5a28`), `Jakeschincariol/instagram-agent-skill`, `jnMetaCode/agency-agents-zh` | MIT | `writehub/copy_arena.py` (5 awareness stages, 14 funnel modules, 5-slide deck, Bradley-Terry tournament) |
-| Composable editorial recipes | `danielmiessler/Fabric` (MIT, 44,816 stars) | MIT | `writehub/recipes.py` (24 recipes across 4 categories) |
-| Everyday correspondence triage | Clean-room social/workplace register rules | MIT | `writehub/polisher.py` (`compose_everyday_blueprint`, 7 recipients x 7+ intents) |
-| MCP Apps, A2A, TOON & OTLP traces | `modelcontextprotocol/ext-apps`, `toon-format/toon`, `a2aproject/A2A`, `open-telemetry/semantic-conventions-genai` | MIT / Apache-2.0 | `writehub/mcp_server.py` (20 tools, 3 profiles), `writehub/http_server.py`, `writehub/store.py` (`otlp_spans`) |
+| Trie Automaton, `DocumentIR` & `.pyz` | `flashtext`, `harper`, `vale`, PEP 273 | MIT/Apache-2.0 | `fast_core.py`, `scripts/pack_pyz.py` |
+| 32 Domains & 4-Axis Matrix | `paper-audit-skill`, `write-good`, `ACL/EMNLP 2026` | MIT/Academic | `registry.py`, 23 JSON packs |
+| Academic/Patent/Gov/Clinical X-Ray | `local-citation-verifier`, `arXiv:2511.05080`, `IJMI 2026`, GB/T 7714/9704 | MIT/Spec | `xray_engine.py` |
+| LaTeX/Code/Placeholder Masking | Clean-room PUA + `autocorrect` | MIT | `polisher.py` |
+| 11-View Derive + 4 Themes | `chinese-copywriting-guidelines` | MIT | `deriver.py` |
+| Stylometry, Voice & Evolution | `Humanizer-zh`, `arXiv:2608.27855`, `arXiv:2404.15269` | MIT/Academic | `translationese_guard.py`, `stylometry_v2.py`, `voice_dna.py`, `preference_learner.py` |
+| SAFE, STORM, Arena & MCP | `long-form-factuality`, `storm`, `Fabric`, `ext-apps`, `A2A` | MIT/Apache-2.0 | `claim_graph.py`, `longform_planner.py`, `copy_arena.py`, `recipes.py`, `mcp_server.py` |
+| Dynamic Rubric & Deep Recon | `GenRubric` (`2608.29856`), `MechRubric` (`2610.13375`), `OpenScholar`, `RAPID`, `DataSTORM` | Academic | `dynamic_rubric.py`, `research_engine.py` |
+| Heavy Manuscript Systems | Cross-file `\ref`/`\cite`/MD graph, symbol table, RTM, build manifest | Spec/Clean-room | `manuscript_engine.py` |

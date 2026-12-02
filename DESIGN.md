@@ -1,65 +1,14 @@
-# WriteHub Design Specification (Editorial Broadsheet)
+# WriteHub Design Specification (Editorial Broadsheet v3.0)
+> Preset: `editorial-broadsheet` (Warm Paper & Vermilion Ink) | Peer to CollabHub (`127.0.0.1:5290`)
 
-> Preset: `editorial-broadsheet` (Warm Paper & Vermilion Ink) | Companion to CollabHub Warm Ivory
+## 1. Visual Direction
+Archival broadsheet paper paired with editorial proofreader ink reduces glare across sustained drafting, LaTeX, legal, and technical reviews.
 
-## 1. Visual Direction & Rationale
+## 2. Color Tokens
+- **Light (`data-theme="light"`)**: `--c0` `#FAF9F5`, `--c1` `#FFFFFF`, `--c2` `#F3EFE6`, `--c3` `#F6F3EC`, `--c4` `#181715`, `--c5` `#57534C`, `--c6` `#6F6A61`, `--c7` `#E5DFD3`, `--c8` `#CFC6B4`, `--c9` `#B85A3A`, `--ca` `#9D472B`, `--ok` `#2E6B4E`, `--wn` `#9A6315`, `--bd` `#B63E2E`.
+- **Dark (`data-theme="dark"`)**: `--c0` `#151412`, `--c1` `#1E1C19`, `--c2` `#26231F`, `--c3` `#1A1815`, `--c4` `#ECE8DF`, `--c5` `#B6B0A4`, `--c6` `#969084`, `--c7` `#312D27`, `--c8` `#474139`, `--c9` `#D97757`, `--ca` `#E78A6B`, `--ok` `#4FA87D`, `--wn` `#E0A646`, `--bd` `#E26D5C`.
 
-WriteHub is a craft-first writing and editorial studio. Its surface resembles fine archival broadsheet paper paired with editorial proofreader ink rather than generic SaaS neon cards. Users spend hours drafting, diagnosing AI prose tells, and reviewing derived channel layouts; low-glare warm surfaces and restrained vermilion/moss ink markers preserve reading stamina and legibility.
-
-## 2. Color Tokens (CSS Custom Properties)
-
-### Light Theme (`data-theme="light"`, Default)
-- `--bg-canvas`: `#FAF9F5` (Warm Archival Paper)
-- `--bg-surface`: `#FFFFFF` (Crisp Manuscript Sheet)
-- `--bg-muted`: `#F3EFE6` (Stone Margin Band)
-- `--bg-code`: `#F6F3EC` (Warm Monospace Inset)
-- `--ink-primary`: `#181715` (Deep Carbon Ink)
-- `--ink-secondary`: `#57534C` (Graphite Note Ink)
-- `--ink-muted`: `#6F6A61` (Margin Annotation Ink, >= 4.5:1 on white)
-- `--border-subtle`: `#E5DFD3` (Paper Rule Line)
-- `--border-strong`: `#CFC6B4` (Active Hairline Rule)
-- `--accent-primary`: `#B85A3A` (Editorial Vermilion)
-- `--accent-hover`: `#9D472B` (Pressed Vermilion)
-- `--accent-soft`: `rgba(184, 90, 58, 0.10)`
-- `--status-ok`: `#2E6B4E` (Proof Verified Moss)
-- `--status-warn`: `#9A6315` (Review Amber)
-- `--status-bad`: `#B63E2E` (Blocking Crimson)
-
-### Dark Theme (`data-theme="dark"`)
-- `--bg-canvas`: `#151412` (Warm Espresso Ink Ground)
-- `--bg-surface`: `#1E1C19` (Dark Folio Sheet)
-- `--bg-muted`: `#26231F` (Warm Slate Band)
-- `--bg-code`: `#1A1815` (Dark Terminal Inset)
-- `--ink-primary`: `#ECE8DF` (Archival Parchment Ink)
-- `--ink-secondary`: `#B6B0A4` (Soft Stone Text)
-- `--ink-muted`: `#969084` (Muted Marginalia)
-- `--border-subtle`: `#312D27`
-- `--border-strong`: `#474139`
-- `--accent-primary`: `#D97757` (Warm Terracotta)
-- `--accent-hover`: `#E78A6B`
-- `--accent-soft`: `rgba(217, 119, 87, 0.14)`
-- `--status-ok`: `#4FA87D`
-- `--status-warn`: `#E0A646`
-- `--status-bad`: `#E26D5C`
-
-## 3. Typography & Rhythm
-
-- **Display / Editorial Serif**: `Georgia, "Noto Serif SC", "Songti SC", "SimSun", serif` for masthead title, pull-quotes, and WeChat preview headings.
-- **UI Sans-Serif**: `system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif` (zero external Google Fonts or CDN links).
-- **Monospace Telemetry**: `ui-monospace, "Cascadia Code", "Consolas", monospace` for metrics, rule IDs, SHA-256 receipts, and HTML source output.
-- **Separator Rule**: Never use Unicode middle dots (`U+00B7` or `U+30FB`) in badges, telemetry, headings, or copy. Use `|` slashes, vertical dividers, or CSS pill spacing.
-
-## 4. Six-Workspace Layout & Hard Craft Rules
-
-1. **Write & Brief (`studio`)**: Task intent router + Situation A/B/C Pre-Write Brief compiler + Long-Form STORM/AgentWrite planner + Everyday correspondence helper + Draft/Evidence split workspace.
-2. **Polish & Learn (`polish`)**: 5-mode deterministic structural polisher (`subtle`, `balanced`, `full`, `voice-match`, `formal-safe`) with protected-span verification badges, side-by-side edit comparison, and interactive `PRELUDE`/`CIPHER` diff rule extraction into SQLite memory.
-3. **Audit & Claims (`audit`)**: Stylometry (`edit_mode` deltas) and conversion metric grid + 11-plugin filterable findings list + `SAFE`/`FActScore` atomic Claim-Evidence Graph + `[NEED: ...]` unlock blockers + Edit Span Conflict checker.
-4. **Derive & Arena (`derive`)**: Single-master output switcher (`WeChat 2026 HTML`, `XHS 3:4 Cards`, `9:16 Spoken Script`, `Marketplace Listing`, `Overseas EN`) with live HTML preview plus Schwartz 5-stage visual funnel & Bradley-Terry pairwise Copy Arena comparator.
-5. **Voice, Memory & Bridge (`voice`)**: Live Voice-DNA extractor + governed memory lineage browser (FTS5/BM25 search) + 12-domain firewall matrix + `CollabHub` peer health, A2A card, OTLP traces, and SHA-256 cold-read handoff builder.
-6. **Recipes & Pack Library (`recipes`)**: Searchable library of 24 composable editorial workflows across Everyday, Tech/OSS, Copy/Media, and Narrative categories with one-click Studio prefill.
-
-### Anti-Slop Guarantees
-- Zero purple/indigo-to-pink linear gradients.
-- Zero stacked generic eyebrow pills above every section heading.
-- Zero dead CTA buttons (`href="#"` or no-op click handlers); every button executes real backend API calls or deterministic offline demo JS when hosted statically (`?demo=1`).
-- Accessible `:focus-visible` outlines, semantic landmarks (`header`, `nav`, `main`), `<meta name="viewport">`, and tested desktop (`1440x900`) + mobile (`390x844`) responsive stacking without horizontal overflow.
+## 3. Typography & Workspaces
+- Fonts: `--f0` `Georgia,"Noto Serif SC",serif`, `--f1` system sans, `--f2` `ui-monospace,Consolas,monospace`. Zero Unicode middle dots (`U+00B7`/`U+30FB`).
+- Six Workspaces: `studio` (32 domains + 4-axis matrix + presets + Brief/Everyday/Longform), `polish` (5 math/table-safe modes + diff), `audit` (6-gate KPI + X-Ray + SAFE Claim Graph + Recon Calibrate + Deep Research + Manuscript Check), `derive` (11 targets + 4 WeChat themes + Bradley-Terry Arena), `voice` (Voice-DNA + FTS5/BM25 + PRELUDE/AnchorWheel), `recipes` (40 recipes + live `>=100x`/`<=50%` bench + CollabHub/A2A/OTLP).
+- Guarantees: zero purple gradients, zero inline `style=` in `index.html`, semantic landmarks, `:focus-visible`, zero horizontal overflow on desktop (`1440x900`) and mobile (`390x844`).

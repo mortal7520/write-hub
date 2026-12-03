@@ -11,6 +11,7 @@ import tempfile
 from typing import Any, Dict, Sequence
 
 from ..kernel.contracts import DerivedArtifact
+from ..kernel.module_bus import get_slot_provider
 from ..kernel.transcreate_ir import clean_xml_text
 
 MODULE_MANIFEST = {
@@ -23,10 +24,21 @@ MODULE_MANIFEST = {
 }
 
 _TYP_ESC_RE = re.compile(r"([#$*_`<>@\\])")
+_INLINE_MATH_RE = re.compile(
+    r"\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)"
+)
 
 
 def _esc_typst(raw: str) -> str:
-    return _TYP_ESC_RE.sub(r"\\\1", clean_xml_text(raw))
+    cleaned = clean_xml_text(raw)
+    out: list[str] = []
+    pos = 0
+    for m in _INLINE_MATH_RE.finditer(cleaned):
+        out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos : m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos:]))
+    return "".join(out)
 
 
 def build_typst_source(title: str, sections: Sequence[Dict[str, Any]], paragraphs: Sequence[str]) -> str:
@@ -62,7 +74,8 @@ def render_typst_artifact(
     compile_pdf: bool = True,
 ) -> DerivedArtifact:
     typ_src = build_typst_source(title, sections, paragraphs)
-    typst_bin = shutil.which("typst") if compile_pdf else None
+    eff_compile = compile_pdf and get_slot_provider("pdf_typesetter") != "source-only"
+    typst_bin = shutil.which("typst") if eff_compile else None
     if typst_bin:
         try:
             with tempfile.TemporaryDirectory() as tmp:

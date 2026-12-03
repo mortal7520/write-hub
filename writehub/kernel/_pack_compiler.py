@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-import pickle
 import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v4"
+SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v5"
 
 _META = frozenset(".^$*+?{}[]\\|()")
 _SEV = {"b": "blocking", "r": "review_required", "a": "advisory"}
@@ -84,64 +83,98 @@ def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(x.lower() for x in out if x)) if all(c.isascii() or ord(c) >= 0x3000 for x in out for c in x) else ()
 
 
+def _normalize_raw_rule(item: Any) -> Optional[Dict[str, Any]]:
+    if isinstance(item, (list, tuple)):
+        return {
+            "id": str(item[0]), "kind": "existence",
+            "severity": _SEV.get(str(item[1]).lower(), str(item[1]).lower()),
+            "patterns": [str(item[2])] if isinstance(item[2], str) else [str(x) for x in item[2]],
+            "message": str(item[3]) if len(item) > 3 else str(item[0]),
+            "suggestion": str(item[4]) if len(item) > 4 else "",
+        }
+    if isinstance(item, Mapping):
+        return {
+            _KEXP.get(k, k): (
+                [v] if (_KEXP.get(k, k) in ("patterns", "literals") and isinstance(v, str))
+                else (_SEV.get(str(v).lower(), str(v).lower()) if _KEXP.get(k, k) == "severity" else v)
+            )
+            for k, v in item.items()
+        }
+    return None
+
+
+def _compile_single_rule(r: Dict[str, Any]) -> Tuple[List[str], bool]:
+    fl = 0 if bool(r.get("case_sensitive", False)) else re.I
+    r.setdefault("kind", "existence")
+    r.setdefault("severity", "advisory")
+    r["_k"], sv0 = str(r["kind"]).lower(), str(r["severity"]).lower()
+    r["_sv"] = sv0 if sv0 in ("blocking", "review_required", "advisory") else "advisory"
+    r["_mk"] = bool(r.get("mask_code", True))
+    r["_md"] = bool(r.get("mask_dialogue", False))
+    r["_flags"] = fl
+    r["_exempt"] = frozenset(_REG.get(str(x), str(x)) for x in r.get("exempt_registers", ()))
+    lits = [str(x) for x in (r.get("literals") or ()) if str(x)]
+    rxs: List[re.Pattern[str]] = []
+    has_rx = False
+    ps = [str(x) for x in r.get("patterns", ())] + ([str(r["pattern"])] if r.get("pattern") else [])
+    for p in ps:
+        lp = extract_literal_terms(p)
+        if lp:
+            lits.extend(lp)
+        else:
+            has_rx = True
+            rxs.append(re.compile(p, flags=fl))
+    pure_lits = bool(r.get("literals")) and not ps and not has_rx
+    if not pure_lits and lits and (tp := compile_trie_regex(lits, flags=fl)) is not None:
+        rxs.insert(0, tp)
+    r["_compiled"] = tuple(rxs)
+    r["_pure_lits"] = tuple((x, x.lower()) for x in lits) if pure_lits else ()
+    l1 = lits[0] if (len(lits) == 1 and len(rxs) == 1) else ""
+    r["_lit1"], r["_lit1_low"] = l1, (l1.lower() if l1 else "")
+    hs = tuple(str(x).lower() for x in (r.get("hints") or ()))
+    if hs:
+        r["_hints"] = hs
+    elif r["_k"] == "conditional" and r.get("trigger_pattern"):
+        r["_hints"] = _auto_hints((str(r["trigger_pattern"]),))
+    elif lits and not l1 and not has_rx:
+        r["_hints"] = tuple(dict.fromkeys(x.lower() for x in lits))
+    else:
+        r["_hints"] = _auto_hints(ps) if (ps and not l1) else ()
+    r["_trig_lit"] = tuple(extract_literal_terms(str(r.get("trigger_pattern", ""))) or ())
+    if r.get("trigger_pattern"):
+        r["_trig_re"] = re.compile(str(r["trigger_pattern"]), flags=fl)
+    if r.get("requires_pattern"):
+        r["_req_re"] = re.compile(str(r["requires_pattern"]), flags=fl)
+    return lits, has_rx
+
+
+def _build_expanded_lit_map(lit_map: Mapping[str, List[Any]]) -> Dict[str, Tuple[Any, ...]]:
+    keys_low = list(lit_map.keys())
+    expanded: Dict[str, Tuple[Any, ...]] = {}
+    for k1 in keys_low:
+        acc = list(lit_map[k1])
+        seen_ids = {id(x) for x in acc}
+        for k2 in keys_low:
+            if k2 != k1 and k2 in k1:
+                for rx_sub in lit_map[k2]:
+                    if id(rx_sub) not in seen_ids:
+                        seen_ids.add(id(rx_sub))
+                        acc.append(rx_sub)
+        expanded[k1] = tuple(acc)
+    return expanded
+
+
 def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
     raw = json.loads(raw_b.decode("utf-8-sig"))
-    rules, non_lit_rules, pf_lits, lit_map = [], [], [], {}
+    rules: List[Dict[str, Any]] = []
+    non_lit_rules: List[Dict[str, Any]] = []
+    pf_lits: List[str] = []
+    lit_map: Dict[str, List[Any]] = {}
     for item in raw.get("rules", ()):
-        if isinstance(item, (list, tuple)):
-            r: Dict[str, Any] = {
-                "id": str(item[0]), "kind": "existence",
-                "severity": _SEV.get(str(item[1]).lower(), str(item[1]).lower()),
-                "patterns": [str(item[2])] if isinstance(item[2], str) else [str(x) for x in item[2]],
-                "message": str(item[3]) if len(item) > 3 else str(item[0]),
-                "suggestion": str(item[4]) if len(item) > 4 else "",
-            }
-        elif isinstance(item, Mapping):
-            r = {
-                _KEXP.get(k, k): (
-                    [v] if (_KEXP.get(k, k) in ("patterns", "literals") and isinstance(v, str))
-                    else (_SEV.get(str(v).lower(), str(v).lower()) if _KEXP.get(k, k) == "severity" else v)
-                )
-                for k, v in item.items()
-            }
-        else:
+        r = _normalize_raw_rule(item)
+        if r is None:
             continue
-        fl = 0 if bool(r.get("case_sensitive", False)) else re.I
-        r.setdefault("kind", "existence")
-        r.setdefault("severity", "advisory")
-        r["_k"], sv0 = str(r["kind"]).lower(), str(r["severity"]).lower()
-        r["_sv"] = sv0 if sv0 in ("blocking", "review_required", "advisory") else "advisory"
-        r["_mk"] = bool(r.get("mask_code", True))
-        r["_md"] = bool(r.get("mask_dialogue", False))
-        r["_flags"] = fl
-        r["_exempt"] = frozenset(_REG.get(str(x), str(x)) for x in r.get("exempt_registers", ()))
-        lits, rxs, has_rx = [str(x) for x in (r.get("literals") or ()) if str(x)], [], False
-        ps = [str(x) for x in r.get("patterns", ())] + ([str(r["pattern"])] if r.get("pattern") else [])
-        for p in ps:
-            lp = extract_literal_terms(p)
-            if lp:
-                lits.extend(lp)
-            else:
-                has_rx = True
-                rxs.append(re.compile(p, flags=fl))
-        pure_lits = bool(r.get("literals")) and not ps and not has_rx
-        if not pure_lits and lits and (tp := compile_trie_regex(lits, flags=fl)) is not None:
-            rxs.insert(0, tp)
-        r["_compiled"] = tuple(rxs)
-        r["_pure_lits"] = tuple((x, x.lower()) for x in lits) if pure_lits else ()
-        l1 = lits[0] if (len(lits) == 1 and len(rxs) == 1) else ""
-        r["_lit1"], r["_lit1_low"] = l1, (l1.lower() if l1 else "")
-        hs = tuple(str(x).lower() for x in (r.get("hints") or ()))
-        r["_hints"] = hs or (
-            _auto_hints((str(r["trigger_pattern"]),))
-            if (r["_k"] == "conditional" and r.get("trigger_pattern"))
-            else (tuple(dict.fromkeys(x.lower() for x in lits)) if (lits and not l1 and not has_rx) else (_auto_hints(ps) if (ps and not l1) else ()))
-        )
-        r["_trig_lit"] = tuple(extract_literal_terms(str(r.get("trigger_pattern", ""))) or ())
-        if r.get("trigger_pattern"):
-            r["_trig_re"] = re.compile(str(r["trigger_pattern"]), flags=fl)
-        if r.get("requires_pattern"):
-            r["_req_re"] = re.compile(str(r["requires_pattern"]), flags=fl)
+        lits, has_rx = _compile_single_rule(r)
         rules.append(r)
         if r["kind"] in ("repetition", "metric") or not r["_mk"] or has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
             non_lit_rules.append(r)
@@ -156,19 +189,8 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         else:
             non_lit_rules.append(r)
     lit_tuple = tuple(dict.fromkeys(x.lower() for x in pf_lits if x)) if len(pf_lits) >= 4 else ()
-    keys_low = list(lit_map.keys())
-    expanded_map: Dict[str, Tuple[Any, ...]] = {}
-    for k1 in keys_low:
-        acc = list(lit_map[k1])
-        seen_ids = {id(x) for x in acc}
-        for k2 in keys_low:
-            if k2 != k1 and k2 in k1:
-                for rx_sub in lit_map[k2]:
-                    if id(rx_sub) not in seen_ids:
-                        seen_ids.add(id(rx_sub))
-                        acc.append(rx_sub)
-        expanded_map[k1] = tuple(acc)
-    pf_trie = compile_trie_regex(keys_low, flags=0) if len(keys_low) >= 4 else None
+    expanded_map = _build_expanded_lit_map(lit_map)
+    pf_trie = compile_trie_regex(list(lit_map.keys()), flags=0) if len(lit_map) >= 4 else None
     return {
         "pack_id": str(raw.get("pack_id", path.stem)),
         "exempt_registers": frozenset(_REG.get(str(x), str(x)) for x in (raw.get("exempt_registers") or raw.get("ex") or ())),
@@ -219,24 +241,32 @@ def _snapshot_path() -> Path:
 def load_packs_snapshot(packs_dir: Path) -> Dict[str, Dict[str, Any]]:
     pdir = Path(packs_dir)
     files = sorted(pdir.glob("*.json"))
-    sig = tuple((p.name, int(st.st_mtime_ns), int(st.st_size)) for p in files for st in (p.stat(),))
+    sig = [[p.name, int(st.st_mtime_ns), int(st.st_size)] for p in files for st in (p.stat(),)]
     no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
     spath = _snapshot_path()
+    raw_texts: Optional[Dict[str, str]] = None
     if not no_c and spath.is_file():
         try:
-            cached = pickle.loads(spath.read_bytes())
+            cached = json.loads(spath.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and cached.get("schema") == SNAPSHOT_SCHEMA and cached.get("sig") == sig:
-                return dict(cached["packs"])
+                raw_texts = dict(cached.get("raw_packs") or {})
         except Exception as exc:
             _ = exc
     compiled: Dict[str, Dict[str, Any]] = {}
+    if raw_texts and len(raw_texts) == len(files):
+        for fp in files:
+            compiled[fp.stem] = compile_pack_bytes(fp, raw_texts[fp.stem].encode("utf-8"))
+        return compiled
+    saved_raw: Dict[str, str] = {}
     for fp in files:
-        compiled[fp.stem] = compile_pack_bytes(fp, fp.read_bytes())
+        rb = fp.read_bytes()
+        saved_raw[fp.stem] = rb.decode("utf-8-sig")
+        compiled[fp.stem] = compile_pack_bytes(fp, rb)
     if not no_c:
         try:
             spath.parent.mkdir(parents=True, exist_ok=True)
-            tmp_p = spath.with_suffix(".pkl.tmp")
-            tmp_p.write_bytes(pickle.dumps({"schema": SNAPSHOT_SCHEMA, "sig": sig, "packs": compiled}, protocol=pickle.HIGHEST_PROTOCOL))
+            tmp_p = spath.with_name(f"{spath.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp_p.write_text(json.dumps({"schema": SNAPSHOT_SCHEMA, "sig": sig, "raw_packs": saved_raw}, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp_p, spath)
         except OSError as exc:
             _ = exc

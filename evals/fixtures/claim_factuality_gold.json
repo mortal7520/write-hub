@@ -5,6 +5,10 @@
     {"id": "cg_polarity", "draft": "测试通过率高达 42%，保障 3 个节点零宕机。", "evidence": "测试失败率升至 42%，导致 3 个节点宕机。", "expect_passed": false},
     {"id": "cg_swap", "draft": "CPU 占用率高达 98%，缓存命中率仅 15%。", "evidence": "CPU 占用率仅 15%，缓存命中率高达 98%。", "expect_passed": false},
     {"id": "cg_ratio_ok", "draft": "Latency dropped from 120ms to 15ms, an 8x speedup.", "evidence": "Baseline latency 120ms; v4 latency 15ms.", "expect_passed": true},
-    {"id": "cg_ratio_bad", "draft": "Latency dropped from 120ms to 15ms, a 50x speedup.", "evidence": "Baseline latency 120ms; v4 latency 15ms.", "expect_passed": false}
+    {"id": "cg_ratio_bad", "draft": "Latency dropped from 120ms to 15ms, a 50x speedup.", "evidence": "Baseline latency 120ms; v4 latency 15ms.", "expect_passed": false},
+    {"id": "cg_neg_sign_flip", "draft": "Q3 营收变化为 +20%。", "evidence": "Q3 营收变化为 -20%。", "expect_passed": false},
+    {"id": "cg_http_vs_users", "draft": "We reached 500 users.", "evidence": "Endpoint returned HTTP 500.", "expect_passed": false},
+    {"id": "cg_eur_symbol", "draft": "Annual license fee is 100 EUR.", "evidence": "Annual license fee is €100.", "expect_passed": true},
+    {"id": "cg_long_ctx_swap", "draft": "Read path across sixty-four distributed NVMe storage shards achieved latency 98ms; Write path across sixty-four distributed NVMe storage shards achieved latency 15ms.", "evidence": "Read path across sixty-four distributed NVMe storage shards achieved latency 15ms; Write path across sixty-four distributed NVMe storage shards achieved latency 98ms.", "expect_passed": false}
   ]
 }

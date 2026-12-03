@@ -48,8 +48,15 @@ def _classify_against_record(
     title_ov = len(etoks & rtoks) / max(1, len(etoks | rtoks)) if (etoks and rtoks) else 1.0
     edoi = normalize_doi(str(entry.get("doi") or ""))
     rdoi = normalize_doi(str(rec.get("doi") or ""))
-    if edoi and rdoi and edoi == rdoi and title_ov < 0.35:
-        return "identifier_hijacked", [f"DOI {edoi} resolves to '{rec.get('title')}', not '{entry.get('title')}'."]
+    eax = str(entry.get("arxiv_id") or "").strip().lower()
+    rax = str(rec.get("arxiv_id") or "").strip().lower()
+    if edoi and rdoi and edoi != rdoi:
+        return "identifier_hijacked", [f"Cited DOI {edoi} conflicts with canonical DOI {rdoi} for '{rec.get('title')}'."]
+    if edoi and not rdoi and rec.get("matched_by") == "title":
+        return "identifier_hijacked", [f"Unverified/fabricated DOI {edoi} attached to '{rec.get('title')}'."]
+    if ((edoi and rdoi and edoi == rdoi) or (eax and rax and eax == rax) or rec.get("matched_by") in ("doi", "arxiv")) and title_ov < 0.35:
+        ident = edoi or eax or "identifier"
+        return "identifier_hijacked", [f"Identifier {ident} resolves to '{rec.get('title')}', not '{entry.get('title')}'."]
     ey, ry = int(entry.get("year") or 0), int(rec.get("year") or 0)
     if ey and ry and abs(ey - ry) >= 2:
         reasons.append(f"Year mismatch: cited {ey} vs canonical {ry}.")

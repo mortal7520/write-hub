@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Mapping, Set
+from typing import Any, Dict, List, Mapping, Set, Tuple
 
-_BIB_ENTRY_RE = re.compile(r"@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,([\s\S]*?)\n?\}(?=\s*(?:@|\Z))")
-_FIELD_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|\"([^\"]*)\"|(\d{4}))")
+_BIB_START_RE = re.compile(r"@([A-Za-z]+)\s*\{\s*([^,\s{}]+)\s*,")
 _BIBITEM_RE = re.compile(r"\\bibitem(?:\[[^\]]*\])?\{([^}\s]+)\}\s*([^\n\\]+)")
 _NUM_REF_RE = re.compile(r"(?m)^\s*\[(\d+)\]\s*(.+)$")
-_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
-_ARXIV_RE = re.compile(r"\b(?:arXiv:)?(\d{4}\.\d{4,5}(?:v\d+)?)\b", re.I)
+_DOI_RE = re.compile(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)")
+_ARXIV_RE = re.compile(r"\b(?:arXiv:)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)\b", re.I)
+_COMMENT_LINE_RE = re.compile(r"(?m)^[ \t]*%[^\n]*\n?")
+_SUFFIX_SET = frozenset({"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"})
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 _TOKEN_RE = re.compile(r"[A-Za-z]{3,}|[\u4e00-\u9fff]{2,}")
 _STOP_WORDS = frozenset({
@@ -54,14 +55,54 @@ def content_tokens(text: str) -> Set[str]:
 
 def normalize_doi(raw: str) -> str:
     s = (raw or "").strip()
+    s = re.sub(r"^[\s(<\[{\"']+", "", s)
     s = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", s, flags=re.I)
     m = _DOI_RE.search(s)
-    return (m.group(1) if m else s).rstrip(".,;)").lower()
+    d = (m.group(1) if m else s).rstrip(".,;\"'>]}")
+    while d.endswith(")") and d.count(")") > d.count("("):
+        d = d[:-1].rstrip(".,;")
+    return d.lower()
 
 
 def _parse_authors(raw: str) -> List[str]:
+    txt = (raw or "").strip()
+    if not txt:
+        return []
+    if txt.startswith("{") and txt.endswith("}") and " and " not in txt[1:-1]:
+        corp = re.sub(r"\s+", " ", txt[1:-1]).strip()
+        return [corp] if corp else []
     out: List[str] = []
-    for part in re.split(r"\s+and\s+|;\s*", (raw or "").strip()):
+    parts: List[str] = []
+    cur, depth = [], 0
+    i = 0
+    while i < len(txt):
+        if txt[i] == "{":
+            depth += 1
+            cur.append(txt[i])
+        elif txt[i] == "}":
+            depth = max(0, depth - 1)
+            cur.append(txt[i])
+        elif depth == 0 and txt[i : i + 5].lower() == " and ":
+            parts.append("".join(cur).strip())
+            cur = []
+            i += 5
+            continue
+        elif depth == 0 and txt[i] == ";":
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(txt[i])
+        i += 1
+    if cur:
+        parts.append("".join(cur).strip())
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("{") and part.endswith("}"):
+            corp = re.sub(r"[{}]", "", part).strip()
+            if corp:
+                out.append(corp)
+            continue
         p = re.sub(r"[{}]", "", part).strip()
         if not p:
             continue
@@ -70,20 +111,67 @@ def _parse_authors(raw: str) -> List[str]:
             out.append(surname or p)
         else:
             toks = p.split()
+            while len(toks) >= 2 and toks[-1].lower() in _SUFFIX_SET:
+                toks.pop()
             out.append(toks[-1] if toks else p)
+    return out
+
+
+def _iter_bibtex_entries(raw_bib: str) -> List[Tuple[str, str, Dict[str, str]]]:
+    cleaned = _COMMENT_LINE_RE.sub("\n", raw_bib or "")
+    out: List[Tuple[str, str, Dict[str, str]]] = []
+    pos = 0
+    while (m := _BIB_START_RE.search(cleaned, pos)) is not None:
+        btype, ck = m.group(1).strip().lower(), m.group(2).strip()
+        i, n, depth = m.end(), len(cleaned), 1
+        while i < n and depth > 0:
+            if cleaned[i] == "{" and (i == 0 or cleaned[i - 1] != "\\"):
+                depth += 1
+            elif cleaned[i] == "}" and (i == 0 or cleaned[i - 1] != "\\"):
+                depth -= 1
+            i += 1
+        body = cleaned[m.end() : max(m.end(), i - 1)]
+        pos = i
+        fields: Dict[str, str] = {}
+        fp, fn_len = 0, len(body)
+        while fp < fn_len:
+            fm = re.search(r"([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*", body[fp:])
+            if not fm:
+                break
+            key = fm.group(1).lower()
+            vp = fp + fm.end()
+            if vp >= fn_len:
+                break
+            if body[vp] == "{":
+                vd, vi = 1, vp + 1
+                while vi < fn_len and vd > 0:
+                    if body[vi] == "{" and body[vi - 1] != "\\":
+                        vd += 1
+                    elif body[vi] == "}" and body[vi - 1] != "\\":
+                        vd -= 1
+                    vi += 1
+                raw_v = body[vp + 1 : max(vp + 1, vi - 1)]
+                fp = vi
+            elif body[vp] == '"':
+                vi = vp + 1
+                while vi < fn_len and not (body[vi] == '"' and body[vi - 1] != "\\"):
+                    vi += 1
+                raw_v = body[vp + 1 : vi]
+                fp = vi + 1
+            else:
+                vm = re.match(r"([^,\n}]+)", body[vp:])
+                raw_v = vm.group(1) if vm else ""
+                fp = vp + (vm.end() if vm else 1)
+            if key == "author":
+                fields["_author_raw_braced"] = re.sub(r"\s+", " ", raw_v).strip()
+            fields[key] = re.sub(r"\s+", " ", raw_v.replace("{", "").replace("}", "")).strip()
+        out.append((btype, ck, fields))
     return out
 
 
 def parse_bibliography(bib_or_tex: str) -> List[Dict[str, Any]]:
     entries: List[Dict[str, Any]] = []
-    for m in _BIB_ENTRY_RE.finditer(bib_or_tex or ""):
-        btype = m.group(1).strip().lower()
-        ck = m.group(2).strip()
-        body = m.group(3)
-        fields: Dict[str, str] = {}
-        for fm in _FIELD_RE.finditer(body):
-            val = fm.group(2) if fm.group(2) is not None else (fm.group(3) if fm.group(3) is not None else fm.group(4) or "")
-            fields[fm.group(1).lower()] = re.sub(r"\s+", " ", val.replace("{", "").replace("}", "")).strip()
+    for btype, ck, fields in _iter_bibtex_entries(bib_or_tex or ""):
         yr_str = fields.get("year", "")
         ym = _YEAR_RE.search(yr_str)
         etype = _BIB_TYPE_TO_ENTRY.get(btype, "journal")
@@ -99,7 +187,7 @@ def parse_bibliography(bib_or_tex: str) -> List[Dict[str, Any]]:
             "bib_type": btype,
             "entry_type": etype,
             "title": fields.get("title", ""),
-            "authors": _parse_authors(fields.get("author", "")),
+            "authors": _parse_authors(fields.get("_author_raw_braced") or fields.get("author", "")),
             "author_raw": fields.get("author", ""),
             "year": int(ym.group(1)) if ym else 0,
             "venue": venue,

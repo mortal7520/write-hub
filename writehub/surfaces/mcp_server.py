@@ -46,9 +46,13 @@ MODULE_MANIFEST = {
 
 def _check_roots(raw_dir: str, ov: Mapping[str, Any], err_msg: str) -> str:
     tgt = Path(raw_dir).resolve()
-    roots = [repo_root().resolve(), Path.cwd().resolve()] + [
+    cwd, home = Path.cwd().resolve(), Path.home().resolve()
+    roots = [repo_root().resolve()]
+    if cwd != home and cwd.parent != cwd:
+        roots.append(cwd)
+    roots.extend(
         Path(str(w["path"])).resolve() for w in ov.get("workspaces", ()) if isinstance(w, Mapping) and w.get("path")
-    ]
+    )
     if not any(tgt == rt or tgt.is_relative_to(rt) for rt in roots):
         raise ValueError(err_msg)
     return str(tgt)

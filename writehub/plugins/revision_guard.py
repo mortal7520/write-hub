@@ -139,18 +139,36 @@ def parse_glossary_entries(memories: Sequence[Any]) -> List[Dict[str, str]]:
     return rules
 
 
-_SAFETY_NEG_RE = re.compile(r"(?:❌|✗|⚠️|严禁|切勿|禁忌|千万别|及时就医|立即就医|遵医嘱)")
+_SAFETY_NEG_RE = re.compile(r"(?:❌|✗|别|不要|切勿|严禁|禁止|不得|不可|禁忌|禁用|避免)")
+_SAFETY_AFF_RE = re.compile(r"(?:可以|不妨|建议|放心)")
 
 
 def _check_safety_conservation(before_text: str, after_text: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    if ("❌" in before_text or "✗" in before_text) and ("❌" not in after_text and "✗" not in after_text):
-        if not re.search(r"(?:别|不要|切勿|严禁|禁止)", after_text):
-            out.append(_fnd("revision-safety-negation-stripped", "blocking", after_text, 0, "Safety negation symbol (❌/✗) was stripped without preserving explicit verbal negation ('别/切勿/禁止').", "❌", "Keep ❌ or replace with explicit '别.../切勿...'."))
+    after_clauses = [c.strip() for c in re.split(r"[。！？!?\n；;]+", after_text) if c.strip()]
+    neg_lines = [ln.strip() for ln in before_text.splitlines() if "❌" in ln or "✗" in ln]
+    for nln in neg_lines:
+        core = re.sub(r"^[❌✗\s\-*•\d.、:：]+", "", nln)
+        core = re.sub(r"[。！？!?；;，,\s]+$", "", core)
+        hz_phrase = "".join(re.findall(r"[\u4e00-\u9fff]+", core))[:8]
+        if len(hz_phrase) >= 3:
+            matching_cls = [cl for cl in after_clauses if hz_phrase in cl or hz_phrase[-4:] in cl]
+            if not matching_cls or any(not _SAFETY_NEG_RE.search(cl) or (_SAFETY_AFF_RE.search(cl) and not _SAFETY_NEG_RE.search(cl)) for cl in matching_cls):
+                out.append(_fnd("revision-safety-negation-stripped", "blocking", after_text, max(0, after_text.find(hz_phrase[-4:])), f"Safety negation on '{core[:24]}' was stripped or inverted.", nln[:40], "Keep ❌ or explicit '不得/切勿/禁止' on the same action."))
+                break
+        elif ("❌" not in after_text and "✗" not in after_text) and not _SAFETY_NEG_RE.search(after_text):
+            out.append(_fnd("revision-safety-negation-stripped", "blocking", after_text, 0, "Safety negation symbol (❌/✗) was stripped without preserving explicit verbal negation.", "❌", "Keep ❌ or replace with explicit '不得/切勿/禁止'."))
+            break
     if ("及时就医" in before_text or "立即就医" in before_text) and ("就医" not in after_text):
         out.append(_fnd("revision-clinical-escalation-dropped", "blocking", after_text, 0, "Critical clinical escalation notice ('及时就医') was deleted during revision.", "及时就医", "Restore the clinical escalation line."))
-    if re.search(r"(?:可能|或许|有助于)", before_text) and not re.search(r"(?:必然|一定能|100%|彻底根治)", before_text) and re.search(r"(?:必然|一定能|100%有效|彻底根治)", after_text):
-        out.append(_fnd("revision-claim-strength-inflated", "blocking", after_text, 0, "Revision inflated hedged claim ('可能/有助于') into absolute certainty.", after_text[:48], "Preserve original epistemic claim strength."))
+    before_cls = [c.strip() for c in re.split(r"[。！？!?\n；;]+", before_text) if c.strip()]
+    hedged_subjs = {t for cl in before_cls if re.search(r"(?:可能|或许|有助于)", cl) and not re.search(r"(?:必然|一定能|100%|彻底根治)", cl) for t in re.findall(r"[\u4e00-\u9fff]{2,4}", re.sub(r"(?:可能|或许|有助于).*", "", cl))}
+    for acl in after_clauses:
+        if re.search(r"(?:必然|一定能|100%有效|彻底根治)", acl):
+            if not hedged_subjs or any(hs in acl for hs in hedged_subjs) or "100%有效" in acl or "彻底根治" in acl:
+                if acl not in before_cls and (any(hs in acl for hs in hedged_subjs) or "100%有效" in acl or "彻底根治" in acl):
+                    out.append(_fnd("revision-claim-strength-inflated", "blocking", after_text, max(0, after_text.find(acl)), "Revision inflated hedged claim ('可能/有助于') into absolute certainty.", acl[:48], "Preserve original epistemic claim strength."))
+                    break
     return out
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -95,13 +96,19 @@ def _slice_chapter(rel_path: str) -> str:
     return "ch5_surfaces_studio_and_tests"
 
 
+_SAFE_GIT_RANGE_RE = re.compile(r"^[A-Za-z0-9._/~^]+(?:\.\.\.?[A-Za-z0-9._/~^]+)?$")
+
+
 def build_review_pack(repo_root_dir: Optional[Path] = None, git_range: str = "") -> Dict[str, Any]:
+    clean_range = (git_range or "").strip()
+    if clean_range and (clean_range.startswith("-") or not _SAFE_GIT_RANGE_RE.match(clean_range)):
+        raise ValueError(f"Unsafe or malformed git_range: {git_range!r}")
     root = (Path(repo_root_dir) if repo_root_dir is not None else repo_root()).resolve()
     arch = audit_architecture(root, strict=True)
     mver = verify_modules(repo_dir=root)
     changed: List[str] = []
     if (root / ".git").exists():
-        cmd = ["git", "-C", str(root), "diff", "--name-only", git_range] if git_range else ["git", "-C", str(root), "ls-files"]
+        cmd = ["git", "-C", str(root), "diff", "--name-only", clean_range, "--"] if clean_range else ["git", "-C", str(root), "ls-files"]
         try:
             out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, text=True)
             changed = [ln.strip() for ln in out.splitlines() if ln.strip()]
@@ -137,7 +144,7 @@ def build_review_pack(repo_root_dir: Optional[Path] = None, git_range: str = "")
     }
 
 
-def check_upgrade_readiness(repo_root_dir: Optional[Path] = None, db_path: Optional[Path] = None) -> Dict[str, Any]:
+def check_upgrade_readiness(repo_root_dir: Optional[Path] = None, db_path: Optional[Path] = None, *, read_only: bool = False) -> Dict[str, Any]:
     root = (Path(repo_root_dir) if repo_root_dir is not None else repo_root()).resolve()
     py_ok = sys.version_info >= (3, 10)
     arch = audit_architecture(root, strict=True)
@@ -146,12 +153,12 @@ def check_upgrade_readiness(repo_root_dir: Optional[Path] = None, db_path: Optio
     target_db = Path(db_path) if db_path is not None else resolve_db_path()
     db_info: Dict[str, Any] = {"exists": target_db.is_file(), "schema_version": TARGET_SCHEMA_VERSION, "integrity": "ok"}
     if target_db.is_file():
-        mig = migrate_database(target_db)
+        mig = {"fts5_enabled": True} if read_only else migrate_database(target_db)
         with _open_db(target_db) as conn:
             db_info["schema_version"] = int(conn.execute("PRAGMA user_version;").fetchone()[0] or 0)
-            db_info["integrity"] = str(conn.execute("PRAGMA integrity_check;").fetchone()[0])
+            db_info["integrity"] = str(conn.execute("PRAGMA quick_check;" if read_only else "PRAGMA integrity_check;").fetchone()[0])
             db_info["fts5_enabled"] = mig["fts5_enabled"]
-    else:
+    elif not read_only:
         emit_status_receipt(repo_dir=root)
     all_ok = py_ok and arch["passed"] and mver["passed"] and prov_ok and db_info["integrity"].lower() == "ok"
     return {

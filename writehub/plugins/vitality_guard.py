@@ -24,7 +24,8 @@ _A3_IDLE_LIST_RE = re.compile(
     r"(?:主要有以下几种(?:情况|原因|表现)|具体体现在以下几个(?:方面|维度)|可以从以下几个(?:方面|角度|维度)来看|主要包括以下几个方面|有以下几点(?:原因|建议|需要注意))[：:]\s*\n\s*(?:[-*•]|\d+[.、])",
 )
 _A2_ZERO_ANAPHORA_RE = re.compile(
-    r"^(?:关键在于|核心在于|问题在于|更重要的是|更关键的是|不可否认)[，,]?(?![这那该此它其])"
+    r"^(?:(?:关键在于|核心在于|更重要的是|更关键的是)[，,]?\s*(?![\u4e00-\u9fff]{0,4}(?:模块|接口|线程|连接池|索引|锁|队列|字段|参数))"
+    r"|问题在于[，,]?\s*(?:[这那该此它其](?:一点|件事|个问题|种情况|方面|里)?(?:[，,。]|$)|(?:团队|大家|我们)?(?:要|必须|应当|需要|缺乏重视)))"
 )
 _A9_FAKE_COLLOQ_RE = re.compile(r"(?:说白了[，,]?|说穿了[，,]?|先说结论[：:，,])")
 _A8_VAGUE_GAIN_RE = re.compile(r"(?:取得了(?:较为)?显著的阶段性成果|实现了大幅度的(?:提升|增长|跨越)|效果得到了显著改善)")
@@ -62,12 +63,12 @@ def audit_domain_vitality(
 
     # 1. Track 02/09 & Narrative family: protect tension, punch beats, and cliffhanger pull
     if prof.domain_id in ("novel_male", "novel_female"):
-        for m_op in _NOVEL_OUTLINE_PROSE_RE.finditer(clean):
+        for m_op in _NOVEL_OUTLINE_PROSE_RE.finditer(ir.non_dialogue_body):
             fnds.append(
                 mk_fnd(
                     "novel-bureaucratic-outline-prose",
                     "review_required",
-                    ir.line_at(m_op.start(), "body"),
+                    ir.line_at(m_op.start(), "nondiag"),
                     f"大纲汇报腔 '{m_op.group(0)}' 磨平了网文张力与人味（像按 checklist 凑的标准作文）。",
                     m_op.group(0),
                     "删掉概括性总结，直接写人物动作、利益筹码碰撞或带潜台词的对话。",
@@ -118,13 +119,17 @@ def audit_domain_vitality(
                     "删掉空转预告句直接陈述；短消息或故事体改回连贯自然段落。",
                 )
             )
-        for idx_p, para in enumerate(paras[1:], start=2):
+        cur_p_off = 0
+        for para in paras[1:]:
+            pos_p = clean.find(para, cur_p_off)
+            if pos_p >= 0:
+                cur_p_off = pos_p + len(para)
             if _A2_ZERO_ANAPHORA_RE.match(para):
                 fnds.append(
                     mk_fnd(
                         "zh-zero-anaphora-comment",
                         "advisory",
-                        idx_p,
+                        ir.line_at(max(0, pos_p), "body"),
                         f"段首零回指悬空评论 '{para[:16]}'（实测 AI 频率为人类 4.4 倍）。",
                         para[:48],
                         "补上具体指代对象（如'这一步的关键在于'）或直接写具体事实。",

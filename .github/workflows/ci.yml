@@ -35,3 +35,7 @@ jobs:
           python -m writehub.cli sanitize . --strict --json
       - name: Run speed and modular health benchmark
         run: python -m writehub.cli bench --iterations 60 --json
+      - name: Verify isolated wheel packaging and bundled assets
+        run: |
+          python setup.py build_py --build-lib build_wheel_check
+          python -c "import sys; sys.path.insert(0, 'build_wheel_check'); from writehub.kernel.module_bus import verify_modules; assert verify_modules()['passed']"

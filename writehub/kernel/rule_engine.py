@@ -203,17 +203,23 @@ def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, lows: List[O
         p1k, mc, m1k = round(len(hits) / scale, 2), r.get("max_count"), r.get("max_per_1k")
         if (mc is not None and len(hits) > int(mc)) or (m1k is not None and p1k > float(m1k)):
             rid, sv, msg, sug, pn = _rmeta(r)
-            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hits[0].start() if hits else 0, "raw"), f"{msg} (count={len(hits)}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group(0) for h in hits[:4]))[:80], sug, pn))
+            first_hit = hits[0].group(0) if hits else ""
+            msg_fmt = msg.replace("{match}", first_hit)
+            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hits[0].start() if hits else 0, "raw"), f"{msg_fmt} (count={len(hits)}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group(0) for h in hits[:4]))[:80], sug, pn))
     elif kind == "conditional" and (tr := r.get("_trig_re")) and (rq := r.get("_req_re")) and (mt := tr.search(sc)) and not rq.search(ir.raw):
         rid, sv, msg, sug, pn = _rmeta(r)
         fnds.append(RuleFinding(rid, pid, sv, ir.line_at(mt.start(), "raw"), msg, mt.group(0)[:80], sug, pn))
     elif kind == "repetition":
         pl, mr, run, prev = int(r.get("prefix_chars", 6)), int(r.get("max_consecutive_openers", 2)), 1, ""
-        for idx, ln in enumerate((l for l in ir.paragraphs if len(l) >= 8), start=1):
+        cur_off = 0
+        for ln in (l for l in ir.paragraphs if len(l) >= 8):
+            pos_ln = ir.masked_body.find(ln, cur_off)
+            if pos_ln >= 0:
+                cur_off = pos_ln + len(ln)
             if (pf := re.sub(r"[\s“\"「]", "", ln)[:pl]) and pf == prev:
                 if (run := run + 1) > mr:
                     rid, sv, msg, sug, _ = _rmeta(r)
-                    fnds.append(RuleFinding(rid, pid, sv, idx, f"{msg} (repeated '{pf}' x{run})", ln[:60], sug))
+                    fnds.append(RuleFinding(rid, pid, sv, ir.line_at(max(0, pos_ln), "body"), f"{msg} (repeated '{pf}' x{run})", ln[:60], sug))
                     break
             else:
                 run, prev = 1, pf
@@ -260,8 +266,8 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
         if _SEC2_TRIG_RE.search(text):
             if (sm := _SEC_PATS[2][1].search(text)):
                 fnds.append(RuleFinding("credential-leak:cookie-session-token", "core_security", "blocking", ir.line_at(sm.start(), "raw"), "Detected secret/token/cookie in copy.", "[REDACTED]"))
-        if ban_middle_dot and ("\u00b7" in text or "\u30fb" in text):
-            pos = min(x for x in (text.find("\u00b7"), text.find("\u30fb")) if x != -1)
+        if ban_middle_dot and ("\u00b7" in ir.masked or "\u30fb" in ir.masked):
+            pos = min(x for x in (ir.masked.find("\u00b7"), ir.masked.find("\u30fb")) if x != -1)
             fnds.append(RuleFinding("forbidden-middle-dot", "core_hygiene", "blocking", ir.line_at(pos, "raw"), "Forbidden middle dot (U+00B7/U+30FB).", "U+00B7"))
         ml = ir.masked_low or ir.masked.lower()
         if ("oaicite" in ml or "†source" in ir.masked or ("todo:" in ml and "补" in ir.masked)) and (ma := _RESIDUAL_RE.search(ir.masked)):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 import uuid
@@ -86,16 +87,16 @@ def commit_rewrite_checkpoint(
     reg_map: Dict[str, str] = cp["registry"]
     reg_list = [reg_map[str(idx)] for idx in range(len(reg_map))]
     expected_tokens = [f"\uE000WH_{nonce}_{idx}_{_sha8(raw)}\uE001" for idx, raw in enumerate(reg_list)]
-    for tok in expected_tokens:
-        if rewritten_masked_text.count(tok) != orig.count(reg_list[int(tok.split("_")[2])]) and tok not in rewritten_masked_text:
-            return {
-                "ok": False,
-                "checkpoint_id": checkpoint_id,
-                "invariants_verified": False,
-                "rolled_back": True,
-                "reason": f"Missing or tampered PUA placeholder token: {tok}",
-                "final_text": orig,
-            }
+    actual_tokens = re.findall(rf"\uE000WH_{re.escape(nonce)}_\d+_[0-9a-f]{{8}}\uE001", rewritten_masked_text)
+    if actual_tokens != expected_tokens:
+        return {
+            "ok": False,
+            "checkpoint_id": checkpoint_id,
+            "invariants_verified": False,
+            "rolled_back": True,
+            "reason": f"Missing, reordered, or tampered PUA placeholder sequence (expected {len(expected_tokens)}, got {len(actual_tokens)}).",
+            "final_text": orig,
+        }
     try:
         restored = _restore_masked(rewritten_masked_text, reg_list, nonce)
         polished = polish_text(restored, domain_id=str(cp["domain_id"]), mode="formal-safe")

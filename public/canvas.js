@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const SHIELD_RE = /(\$\$[\s\S]*?\$\$|\$[^\n$]+\$|`[^`\n]+`|\\(?:cite|ref|eqref|label)\{[^}]*\}|\{[a-zA-Z0-9_.-]+\}|https?:\/\/[^\s)<>]+)/g;
+  const SHIELD_RE = /(\$\$[\s\S]*?\$\$|\$[^\n$]+\$|`[^`\n]+`|\\(?:cite|ref|eqref|label)\{[^}]*\}|\{[a-zA-Z0-9_.-]+\}|https?:\/\/[^\s)<>"'\u3000-\u303f\u4e00-\u9fff\uff00-\uffef“”‘’「」『』（）【】《》]+)/g;
 
   function shieldLine(line) {
     let out = "", last = 0, m;

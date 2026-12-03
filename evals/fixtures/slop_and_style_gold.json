@@ -12,6 +12,8 @@
     {"id": "slop_novel_checklist_1", "domain_id": "novel_male", "expect_flagged": true, "formal": false, "text": "双方围绕着矿脉归属展开了激烈的交锋，局势发生了微妙的变化。随着谈判结束，风波终于尘埃落定，他在心中暗暗下定决心，准备迎接明天的挑战。"},
     {"id": "slop_claude_list_1", "domain_id": "wechat_article", "expect_flagged": true, "formal": false, "text": "关于故障的成因，主要有以下几种情况：\n- 第一是连接池耗尽\n- 第二是重试风暴\n\n关键在于提前限流。"},
     {"id": "clean_novel_vivid_1", "domain_id": "novel_male", "expect_flagged": false, "formal": false, "text": "“外头风这么大，这会儿咋办？”老马敲了两下柜台。\n\n陈野没抬头。\n\n啪。\n\n打火机照亮半张欠条：“今晚谁先开口要账，谁就是替死鬼。”\n\n门栓外忽然响起三声铁尺刮擦声。"},
-    {"id": "clean_formal_5", "domain_id": "academic_thesis_zh", "expect_flagged": false, "formal": true, "text": "该飞控子系统采用双通道反馈闭环控制，实测姿态收敛时间从 45ms 缩短至 8.2ms。"}
+    {"id": "clean_formal_5", "domain_id": "academic_thesis_zh", "expect_flagged": false, "formal": true, "text": "该飞控子系统采用双通道反馈闭环控制，实测姿态收敛时间从 45ms 缩短至 8.2ms。"},
+    {"id": "clean_formal_6_clinical", "domain_id": "medical_clinical", "expect_flagged": false, "formal": true, "text": "患者行腹腔镜胃癌根治术后恢复平稳，配合认知行为疗法治疗失眠，若体温超过 38.5℃ 应及时就医。"},
+    {"id": "clean_formal_7_acad_en", "domain_id": "academic_paper", "expect_flagged": false, "formal": true, "text": "\\section{Introduction}\nAttention mechanisms play a pivotal role in sequence modeling \\cite{v17}.\n\\section{Method}\nWe evaluate multi-head routing.\n\\section{Results}\nLatency drops by 34\\%.\n\\begin{thebibliography}{9}\n\\bibitem{v17} Vaswani 2017.\n\\end{thebibliography}\n"}
   ]
 }

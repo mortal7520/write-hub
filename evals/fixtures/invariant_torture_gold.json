@@ -20,6 +20,13 @@
       "mode": "balanced",
       "text": "值得注意的是欢迎 {user_name} 查看 $$A中B$$ 与 \\(f(x)中文A\\) 指标。",
       "must_preserve": ["{user_name}", "$$A中B$$", "\\(f(x)中文A\\)"]
+    },
+    {
+      "id": "inv_pua_printf_positional_script",
+      "domain_id": "bilingual_localization",
+      "mode": "full",
+      "text": "欢迎%s登录，剩余 {0} 次，零点 $0$，含代码 `x = \"\\ue000 keep\"` 与 <script>const k = 1;</script>。",
+      "must_preserve": ["欢迎%s登录", "{0}", "$0$", "`x = \"\\ue000 keep\"`", "<script>const k = 1;</script>"]
     }
   ]
 }

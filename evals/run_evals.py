@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from writehub.kernel.fast_core import repo_root
-from writehub.kernel.module_bus import load_optional_module
+from writehub.kernel.module_bus import load_optional_module, temporary_disabled_modules
 from writehub.kernel.polisher_core import polish_text
 from writehub.kernel.rule_engine import lint_text
 from writehub.surfaces.auditor import run_unified_audit
@@ -55,13 +55,11 @@ def _eval_slop_style() -> Dict[str, Any]:
 
 
 def _eval_claim_factuality() -> Dict[str, Any]:
-    from writehub.plugins.claim_graph import build_claim_evidence_graph
-
     data = json.loads((_FIXTURES_DIR / "claim_factuality_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     for c in data["cases"]:
-        res = build_claim_evidence_graph(c["draft"], c["evidence"], strict_provenance=True)
-        _tally_binary(cm, not c["expect_passed"], not res["passed"])
+        rep = run_unified_audit(c["draft"], "tech_security_report", evidence_text=c["evidence"], strict_provenance=True)
+        _tally_binary(cm, not c["expect_passed"], not rep.passed)
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
 
@@ -115,20 +113,13 @@ def _eval_invariant_torture() -> Dict[str, Any]:
 
 
 def _eval_detachment_chaos() -> Dict[str, Any]:
-    old = os.environ.get("WRITEHUB_DISABLE_MODULES")
-    os.environ["WRITEHUB_DISABLE_MODULES"] = "canon_engine,copy_arena,xray_engine,research_engine"
-    try:
+    with temporary_disabled_modules(("canon_engine", "copy_arena", "xray_engine", "research_engine")):
         rep = run_unified_audit("# Clean Probe\n\nMeasured 12ms latency.", "tech_security_report")
         det = handle_jsonrpc_request({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "writehub_arena", "arguments": {"variants": ["A", "B"]}},
         })
         ok = rep.passed and det["result"]["structuredContent"]["status"] == "module_detached"
-    finally:
-        if old is None:
-            os.environ.pop("WRITEHUB_DISABLE_MODULES", None)
-        else:
-            os.environ["WRITEHUB_DISABLE_MODULES"] = old
     return {"passed": ok}
 
 

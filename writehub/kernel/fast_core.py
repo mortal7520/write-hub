@@ -22,7 +22,9 @@ def measure_repo_bytes(root: Optional[Path] = None) -> Dict[str, Any]:
     return importlib.import_module("writehub.kernel._bench").measure_repo_bytes(root)
 def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
     return importlib.import_module("writehub.kernel._bench").run_benchmark(iterations=iterations)
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_PKG_PARENT = Path(__file__).resolve().parent.parent.parent
+_BUNDLED_ROOT = Path(__file__).resolve().parent.parent / "_bundled"
+_REPO_ROOT = _BUNDLED_ROOT if (not (_PKG_PARENT / "modules.json").is_file() and (_BUNDLED_ROOT / "modules.json").is_file()) else _PKG_PARENT
 def repo_root() -> Path:
     return _REPO_ROOT
 

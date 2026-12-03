@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from ._cap_handlers import CAPABILITY_HANDLERS
 from .fast_core import repo_root
 
 SURFACE_EXPOSURE_MATRIX: Dict[str, Dict[str, bool]] = {
@@ -138,6 +139,10 @@ def _audit_manifest(root: Path, violations: List[Dict[str, Any]]) -> None:
         lic = str((m.get("upstream") or {}).get("license", "")).upper()
         if any(lic.startswith(pfx) or f"-{pfx}" in lic for pfx in _FORBIDDEN_LIC_PREFIXES):
             violations.append({"code": "forbidden-license", "file": "modules.json", "line": 1, "detail": f"{mid}: {lic}"})
+        for cap in m.get("capabilities") or ():
+            cs = str(cap)
+            if cs not in CAPABILITY_HANDLERS:
+                violations.append({"code": "unregistered-capability", "file": "modules.json", "line": 1, "detail": f"{mid}: {cs}"})
         ep_rel = str(m.get("entrypoint") or "")
         contracts = m.get("contracts") if isinstance(m.get("contracts"), Mapping) else {}
         ep_path = root / ep_rel if ep_rel else None
@@ -154,6 +159,10 @@ def _audit_manifest(root: Path, violations: List[Dict[str, Any]]) -> None:
                 own_res = verify_table_ownership(owned_tables=contracts.get("owned_tables") or (), read_grants=contracts.get("read_grants") or (), sql_statements=sqls)
                 for ov_v in own_res["violations"]:
                     violations.append({**ov_v, "file": ep_rel, "line": 1, "module": mid})
+    _audit_packs_and_slots(root, declared_ids, violations)
+
+
+def _audit_packs_and_slots(root: Path, declared_ids: Set[str], violations: List[Dict[str, Any]]) -> None:
     pdir = root / "packs"
     if pdir.is_dir():
         for pf in sorted(pdir.glob("*.json")):

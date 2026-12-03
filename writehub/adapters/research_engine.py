@@ -155,50 +155,78 @@ def _ar_authors(it: Mapping[str, Any]) -> List[str]:
     return ["Anon"]
 
 
-def _live_search(query: str, max_results: int = 5, *, family: str = "general") -> Tuple[List[Dict[str, Any]], List[str]]:
-    res, prov, lim = [], [], str(max(1, min(10, max_results)))
-    plat = "papers" if family == "academic_ip" else "web"
+def _parse_ar_json(data: Any, plat: str) -> List[Dict[str, Any]]:
+    rows = data if isinstance(data, list) else (data.get("data") or data.get("results") or data.get("items") or [])
+    out: List[Dict[str, Any]] = []
+    for it in rows:
+        if isinstance(it, Mapping):
+            ym = re.search(r"\b(19|20)\d{2}\b", str(it.get("year") or it.get("published") or ""))
+            snip = str(it.get("snippet") or it.get("content") or it.get("abstract") or "").strip()
+            txt = str(it.get("text") or snip or it.get("title") or "").strip()
+            out.append({
+                "title": it.get("title", ""), "url": it.get("url", ""), "snippet": snip, "text": txt,
+                "source_type": "academic_paper" if (it.get("platform") == "papers" or plat == "papers") else "agent_reach",
+                "year": int(ym.group(0)) if ym else 2026, "authors": _ar_authors(it),
+                "venue": str(it.get("venue") or it.get("publisher") or it.get("platform") or "Web"),
+            })
+    return out
+
+
+def _search_agent_reach(query: str, lim: str, plat: str) -> Tuple[List[Dict[str, Any]], List[str]]:
     sb_env = os.environ.get("WRITEHUB_SEARCH_BIN", "").strip()
     sb = sb_env or shutil.which("agent-reach") or ""
-    if sb:
+    if not sb:
+        return [], []
+    try:
+        pr = subprocess.run([sb, "search", plat, query, "--limit", lim], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=18, shell=False)
+        if pr.returncode != 0 and sb_env:
+            pr = subprocess.run([sb, "search", query, "--max", lim, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=18, shell=False)
+        if pr.returncode != 0 or not pr.stdout.strip():
+            return [], []
         try:
-            pr = subprocess.run([sb, "search", plat, query, "--limit", lim], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=18, shell=False)
-            if pr.returncode != 0 and sb_env:
-                pr = subprocess.run([sb, "search", query, "--max", lim, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=18, shell=False)
-            if pr.returncode == 0 and pr.stdout.strip():
-                try:
-                    data = json.loads(pr.stdout)
-                    rows = data if isinstance(data, list) else (data.get("data") or data.get("results") or data.get("items") or [])
-                    for it in rows:
-                        if isinstance(it, Mapping):
-                            ym = re.search(r"\b(19|20)\d{2}\b", str(it.get("year") or it.get("published") or ""))
-                            snip = str(it.get("snippet") or it.get("content") or it.get("abstract") or "").strip()
-                            txt = str(it.get("text") or snip or it.get("title") or "").strip()
-                            res.append({"title": it.get("title", ""), "url": it.get("url", ""), "snippet": snip, "text": txt, "source_type": "academic_paper" if (it.get("platform") == "papers" or plat == "papers") else "agent_reach", "year": int(ym.group(0)) if ym else 2026, "authors": _ar_authors(it), "venue": str(it.get("venue") or it.get("publisher") or it.get("platform") or "Web")})
-                    if res:
-                        prov.append("agent-reach")
-                except json.JSONDecodeError:
-                    for ln in pr.stdout.splitlines():
-                        if "http" in ln:
-                            um = re.search(r"https?://\S+", ln)
-                            res.append({"title": ln[:80], "url": um.group(0) if um else "", "snippet": ln, "source_type": "agent_reach"})
-                    if res:
-                        prov.append("agent-reach-text")
-        except Exception as exc:
-            _ = exc
+            parsed = _parse_ar_json(json.loads(pr.stdout), plat)
+            return parsed, (["agent-reach"] if parsed else [])
+        except json.JSONDecodeError:
+            rows = []
+            for ln in pr.stdout.splitlines():
+                if "http" in ln:
+                    um = re.search(r"https?://\S+", ln)
+                    rows.append({"title": ln[:80], "url": um.group(0) if um else "", "snippet": ln, "source_type": "agent_reach"})
+            return rows, (["agent-reach-text"] if rows else [])
+    except Exception as exc:
+        _ = exc
+        return [], []
+
+
+def _search_public_apis(query: str, max_results: int) -> Tuple[List[Dict[str, Any]], List[str]]:
+    res: List[Dict[str, Any]] = []
+    prov: List[str] = []
+    qe = urllib.parse.quote(query)
+    oa = _fetch_json(f"https://api.openalex.org/works?search={qe}&per-page={min(5, max_results)}")
+    if oa and isinstance(oa.get("results"), list):
+        prov.append("openalex")
+        for w in oa["results"]:
+            if isinstance(w, Mapping):
+                auths = [str((a.get("author") or {}).get("display_name") or "") for a in (w.get("authorships") or [])[:3] if isinstance(a, Mapping)]
+                ven = (((w.get("primary_location") or {}).get("source") or {}).get("display_name")) or "OpenAlex"
+                res.append({"title": w.get("title") or "Untitled", "url": w.get("doi") or w.get("id") or "", "text": _oa_abs(w.get("abstract_inverted_index")) or str(w.get("title") or ""), "source_type": "academic_paper", "year": int(w.get("publication_year") or 2026), "authors": [a for a in auths if a] or ["Unknown"], "venue": str(ven), "citations_count": int(w.get("cited_by_count") or 0)})
+    gh = _fetch_json(f"https://api.github.com/search/repositories?q={qe}&per_page=3")
+    if gh and isinstance(gh.get("items"), list):
+        prov.append("github")
+        for g in gh["items"]:
+            if isinstance(g, Mapping):
+                res.append({"title": g.get("full_name") or "GitHub", "url": g.get("html_url") or "", "text": str(g.get("description") or g.get("full_name") or ""), "source_type": "github_repo", "year": int(str(g.get("pushed_at") or "2026")[:4] or 2026), "authors": [str((g.get("owner") or {}).get("login") or "oss")], "venue": "GitHub", "citations_count": int(g.get("stargazers_count") or 0)})
+    return res, prov
+
+
+def _live_search(query: str, max_results: int = 5, *, family: str = "general") -> Tuple[List[Dict[str, Any]], List[str]]:
+    lim = str(max(1, min(10, max_results)))
+    plat = "papers" if family == "academic_ip" else "web"
+    res, prov = _search_agent_reach(query, lim, plat)
     if len(res) < max_results:
-        qe = urllib.parse.quote(query)
-        if (oa := _fetch_json(f"https://api.openalex.org/works?search={qe}&per-page={min(5, max_results)}")) and isinstance(oa.get("results"), list):
-            prov.append("openalex")
-            for w in oa["results"]:
-                if isinstance(w, Mapping):
-                    auths = [str((a.get("author") or {}).get("display_name") or "") for a in (w.get("authorships") or [])[:3] if isinstance(a, Mapping)]
-                    res.append({"title": w.get("title") or "Untitled", "url": w.get("doi") or w.get("id") or "", "text": _oa_abs(w.get("abstract_inverted_index")) or str(w.get("title") or ""), "source_type": "academic_paper", "year": int(w.get("publication_year") or 2026), "authors": [a for a in auths if a] or ["Unknown"], "venue": str((((w.get("primary_location") or {}).get("source") or {}).get("display_name")) or "OpenAlex"), "citations_count": int(w.get("cited_by_count") or 0)})
-        if (gh := _fetch_json(f"https://api.github.com/search/repositories?q={qe}&per_page=3")) and isinstance(gh.get("items"), list):
-            prov.append("github")
-            for g in gh["items"]:
-                if isinstance(g, Mapping):
-                    res.append({"title": g.get("full_name") or "GitHub", "url": g.get("html_url") or "", "text": str(g.get("description") or g.get("full_name") or ""), "source_type": "github_repo", "year": int(str(g.get("pushed_at") or "2026")[:4] or 2026), "authors": [str((g.get("owner") or {}).get("login") or "oss")], "venue": "GitHub", "citations_count": int(g.get("stargazers_count") or 0)})
+        api_res, api_prov = _search_public_apis(query, max_results)
+        res.extend(api_res)
+        prov.extend(api_prov)
     return res[:max_results], prov
 
 

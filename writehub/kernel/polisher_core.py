@@ -4,7 +4,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from ._polish_rules import apply_surgery_passes
 from .contracts import SCHEMA_VERSION
 from .fast_core import FENCED_CODE_RE, LATEX_BLOCK_RE, _fast_key, memoize_call
@@ -13,10 +13,18 @@ _TRACE_RE = re.compile(r"<\s*(thinking|analysis|reasoning|scratchpad)\b[^>]*>.*?
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _URL_PFX_RE = re.compile(r"https?://")
 _HTML_OPEN_RE = re.compile(r"^\s*<(pre|script|style)\b[^>]*>", re.I)
+_INLINE_HTML_RE = re.compile(r"<(pre|script|style)\b[^>]*>.*?</\s*\1\s*>", re.I)
 _URL_STOP_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef\u00b7\u30fb“”‘’「」『』（）【】《》—…]")
 _LATEX_BLK_RE = re.compile(r"^\s*(?:\$\$|\\\[|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|tikzpicture|tabular|thebibliography)\})")
 _PAREN_TEX_RE = re.compile(r"\\\(.*?\\\)")
-_INLINE_PROT_RE = re.compile(r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)|\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?)(?<!\s)\$(?!\d)|\\(?:cite[a-zA-Z]*\*?(?:\[[^\]]*\])*|ref|eqref|autoref|label|bibitem(?:\[[^\]]*\])?|texttt|url)\{[^}\n]+\}|\{\{[A-Za-z0-9_.:-]+\}\}|\{[A-Za-z_][A-Za-z0-9_.:-]*\}|[A-Za-z]:\\[^\s\"'<>|\uE000\uE001]+")
+_INLINE_PROT_RE = re.compile(
+    r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)"
+    r"|\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)"
+    r"|\\(?:cite[a-zA-Z]*\*?(?:\[[^\]]*\])*|ref|eqref|autoref|label|bibitem(?:\[[^\]]*\])?|texttt|url)\{[^}\n]+\}"
+    r"|\{\{[A-Za-z0-9_.:-]+\}\}|\{(?:[A-Za-z_][A-Za-z0-9_.:-]*|\d+(?::[^{}\n]+)?)\}"
+    r"|(?<!\d)%(?:\([A-Za-z0-9_]+\))?(?:[-+#0 ]*\d+(?:\.\d+)?|\.\d+)?[sdifFeEgGxXocr]"
+    r"|[A-Za-z]:\\[^\s\"'<>|\uE000\uE001]+"
+)
 _FORMAL_REGS = frozenset({"formal_prose", "en_clinical", "academic_scholarly", "academic_zh", "scholarly_rebuttal", "legal_normative", "official_document", "clinical_health", "patent_claims", "financial_analytical"})
 _SHA8 = lambda s: hashlib.sha256(s.encode("utf-8", errors="replace")).hexdigest()[:8]
 def _inline_code_spans(ln: str) -> List[Tuple[int, int, str]]:
@@ -66,6 +74,48 @@ def _url_spans(ln: str) -> List[Tuple[int, int, str]]:
         spans.append((st, i, ln[st:i]))
         pos = i
     return spans
+def _build_fence_map(rest: Sequence[str]) -> Dict[int, Tuple[int, str]]:
+    fmap: Dict[int, Tuple[int, str]] = {}
+    fi = 0
+    while fi < len(rest):
+        if (fm := re.match(r"^( {0,3})(`{3,}|~{3,})", rest[fi])):
+            fc, fl, fj = fm.group(2)[0], len(fm.group(2)), fi + 1
+            while fj < len(rest) and not re.match(rf"^ {{0,3}}{re.escape(fc)}{{{fl},}}\s*$", rest[fj]):
+                fj += 1
+            end = fj if fj < len(rest) else len(rest) - 1
+            fmap[fi] = (end, "".join(rest[fi : end + 1]))
+            fi = end + 1
+        else:
+            fi += 1
+    return fmap
+
+
+def _mask_line_inlines(ln: str, nonce: str, alloc: Callable[[str, str], str]) -> str:
+    cur = ln
+    own_tag = f"\uE000WH_{nonce}_"
+    if "<" in cur:
+        cur = _INLINE_HTML_RE.sub(lambda m: m.group(0) if own_tag in m.group(0) else alloc("html_blocks", m.group(0)), cur)
+    for kind, finder in (("inline_code", _inline_code_spans), ("urls", _url_spans)):
+        if (sps := finder(cur)):
+            reb, cursor = [], 0
+            for s0, e0, r0 in sps:
+                if own_tag in r0:
+                    reb.append(cur[cursor:e0])
+                else:
+                    reb.extend((cur[cursor:s0], alloc(kind, r0)))
+                cursor = e0
+            cur = "".join(reb) + cur[cursor:]
+    return _INLINE_PROT_RE.sub(
+        lambda m: m.group(0)
+        if own_tag in m.group(0)
+        else alloc(
+            "latex_math" if m.group(0)[0] in "$\\" else ("placeholders" if m.group(0)[0] in "{%" else "urls"),
+            m.group(0),
+        ),
+        cur,
+    )
+
+
 def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], str]:
     nonce = _SHA8(text or "writehub")[:6]
     while f"\uE000WH_{nonce}_" in text:
@@ -88,18 +138,7 @@ def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], 
                 out.append(alloc("frontmatter", "".join(lines[: j + 1])))
                 idx = j + 1
     rest, r_idx = lines[idx:], 0
-    fmap: Dict[int, Tuple[int, str]] = {}
-    fi = 0
-    while fi < len(rest):
-        if (fm := re.match(r"^( {0,3})(`{3,}|~{3,})", rest[fi])):
-            fc, fl, fj = fm.group(2)[0], len(fm.group(2)), fi + 1
-            while fj < len(rest) and not re.match(rf"^ {{0,3}}{re.escape(fc)}{{{fl},}}\s*$", rest[fj]):
-                fj += 1
-            end = fj if fj < len(rest) else len(rest) - 1
-            fmap[fi] = (end, "".join(rest[fi : end + 1]))
-            fi = end + 1
-        else:
-            fi += 1
+    fmap = _build_fence_map(rest)
     while r_idx < len(rest):
         if r_idx in fmap:
             end, raw = fmap[r_idx]
@@ -165,19 +204,7 @@ def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], 
             out.append(alloc("headings", ln))
             r_idx += 1
             continue
-        cur = ln
-        for kind, finder in (("inline_code", _inline_code_spans), ("urls", _url_spans)):
-            if (sps := finder(cur)):
-                reb, cursor = [], 0
-                for s0, e0, r0 in sps:
-                    if "\uE000" in r0 or "\uE001" in r0:
-                        reb.append(cur[cursor:e0])
-                    else:
-                        reb.extend((cur[cursor:s0], alloc(kind, r0)))
-                    cursor = e0
-                cur = "".join(reb) + cur[cursor:]
-        cur = _INLINE_PROT_RE.sub(lambda m: m.group(0) if ("\uE000" in m.group(0) or "\uE001" in m.group(0)) else alloc("latex_math" if m.group(0)[0] in "$\\" else ("placeholders" if m.group(0)[0] == "{" else "urls"), m.group(0)), cur)
-        out.append(cur)
+        out.append(_mask_line_inlines(ln, nonce, alloc))
         r_idx += 1
     return "".join(out), reg, inv, nonce
 def _restore_masked(masked: str, reg: Sequence[str], nonce: str) -> str:

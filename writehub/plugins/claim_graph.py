@@ -67,19 +67,22 @@ def _split_atomic_claims(text: str, ir: Any = None, *, light: bool = False) -> L
 
 
 def _derive_arithmetic(tuples: List[Dict[str, Any]]) -> Tuple[List[float], List[float], List[float]]:
-    by_unit: Dict[str, List[float]] = {}
+    by_unit: Dict[str, List[Dict[str, Any]]] = {}
     for t in tuples:
         u = str(t["unit"])
-        if u not in ("", "x", "%") and float(t["value"]) > 0.0:
-            by_unit.setdefault(u, []).append(float(t["value"]))
+        if u not in ("", "x", "%", "http_status") and float(t["value"]) > 0.0:
+            by_unit.setdefault(u, []).append(t)
     any_ratios: List[float] = []
     speedup_ratios: List[float] = []
     delta_pcts: List[float] = []
-    for u, vals in by_unit.items():
-        if len(vals) >= 2:
-            for i in range(len(vals)):
-                for j in range(i + 1, len(vals)):
-                    a, b = vals[i], vals[j]
+    for u, items in by_unit.items():
+        if len(items) >= 2:
+            for i in range(len(items)):
+                for j in range(i + 1, len(items)):
+                    e1, e2 = set(items[i].get("entities") or ()), set(items[j].get("entities") or ())
+                    if e1 and e2 and e1 != e2 and ("unrelated" in (e1 | e2) or (any(x.startswith("service_") for x in e1) and any(x.startswith("service_") for x in e2) and not (e1 & e2))):
+                        continue
+                    a, b = float(items[i]["value"]), float(items[j]["value"])
                     hi, lo = max(a, b), min(a, b)
                     if lo > 1e-9:
                         any_ratios.append(hi / lo)

@@ -27,9 +27,44 @@ _TARGETS = (
 )
 
 
+_URL_STRIP_RE = re.compile(r"https?://\S+")
+
+
+def _fallback_title(lines: Sequence[str]) -> str:
+    for raw in lines:
+        s = re.sub(r"^[#>*\-\s]+", "", raw.strip())
+        if not s:
+            continue
+        no_url = re.sub(r"\s+", " ", _URL_STRIP_RE.sub("", s)).strip(" ：:;；，,。.")
+        cand = no_url or "Draft Overview"
+        if len(cand) <= 36:
+            return cand
+        cut = cand[:36]
+        m = re.search(r"[，。！？.!?;:\s][^\s，。！？.!?;:]*$", cut)
+        return (cut[: m.start()].strip() if m and m.start() >= 10 else cut.strip()) or "Draft Overview"
+    return "Untitled Draft"
+
+
 def _sections(txt: str, exp: str = "") -> Tuple[str, List[Dict[str, Any]]]:
     cl, title, secs, cur_h, cur_p = strip_frontmatter(txt).strip(), exp.strip(), [], "Overview", []
+    prose_lines: List[str] = []
+    in_fence, fence_ch, fence_buf = False, "", []
     for raw in cl.splitlines():
+        st_l = raw.lstrip()
+        if (fm := re.match(r"^(`{3,}|~{3,})", st_l)):
+            ch = fm.group(1)[0]
+            if not in_fence:
+                in_fence, fence_ch, fence_buf = True, ch, [raw.rstrip()]
+            elif ch == fence_ch:
+                fence_buf.append(raw.rstrip())
+                cur_p.append("\n".join(fence_buf))
+                in_fence, fence_ch, fence_buf = False, "", []
+            else:
+                fence_buf.append(raw.rstrip())
+            continue
+        if in_fence:
+            fence_buf.append(raw.rstrip())
+            continue
         if not (s := raw.strip()):
             continue
         if (m := re.match(r"^(#{1,3})\s+(.+)$", s)):
@@ -41,11 +76,13 @@ def _sections(txt: str, exp: str = "") -> Tuple[str, List[Dict[str, Any]]]:
                 cur_p = []
             cur_h = m.group(2).strip()
         else:
+            prose_lines.append(s)
             cur_p.append(s)
+    if in_fence and fence_buf:
+        cur_p.append("\n".join(fence_buf))
     if cur_p:
         secs.append({"heading": cur_h, "paragraphs": cur_p})
-    fallback_t = re.sub(r"^[#>*\-\s]+", "", (cl.splitlines() or ["Untitled Draft"])[0].strip())[:36] or "Untitled Draft"
-    return title or fallback_t, secs
+    return title or _fallback_title(prose_lines), secs
 
 
 def _paras(secs: Sequence[Dict[str, Any]]) -> List[str]:
@@ -123,12 +160,20 @@ def derive_multi_views(
             if vprov == "noop":
                 receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
                 continue
-            rmod = load_optional_module("svg_cards")
-            if rmod is None:
-                receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
-                continue
-            receipts.append({"target": t, "module_id": "svg_cards", "status": "READY"})
-            art = rmod.render_xhs_svg_deck(rt, secs, ps)
+            if vprov == "markdown_views":
+                rmod = load_optional_module("markdown_views")
+                if rmod is None:
+                    receipts.append({"target": t, "module_id": "markdown_views", "status": "DETACHED"})
+                    continue
+                receipts.append({"target": t, "module_id": "markdown_views", "status": "READY"})
+                art = rmod.render_markdown_view("xhs", rt, secs, ps, ledger=ledger)
+            else:
+                rmod = load_optional_module("svg_cards")
+                if rmod is None:
+                    receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
+                    continue
+                receipts.append({"target": t, "module_id": "svg_cards", "status": "READY"})
+                art = rmod.render_xhs_svg_deck(rt, secs, ps)
         elif t == "typst_pdf":
             pprov = get_slot_provider("pdf_typesetter")
             if pprov == "noop":

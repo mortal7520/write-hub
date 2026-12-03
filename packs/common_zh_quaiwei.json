@@ -10,9 +10,13 @@
     {
       "i": "zh-signpost-scaffold",
       "sv": "b",
+      "md": true,
       "p": "(?:接下来让我们|让我们深入探讨|总而言之|综上所述|值得注意的是|不可否认的是)",
       "ex": [
-        "fp"
+        "fp",
+        "od",
+        "ln",
+        "az"
       ],
       "m": "AI signpost '{match}'; cut filler"
     },

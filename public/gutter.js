@@ -5,40 +5,44 @@
 
   window.whApplySpanFix = async function whApplySpanFix(apiFn, sourceText, edit, onApplied) {
     const prev = String(sourceText || "");
-    window.whUndoStack.push(prev);
     const res = await apiFn("/api/span-apply", { source_text: prev, edits: [edit] });
-    if (res && res.ok && typeof res.text === "string" && typeof onApplied === "function") {
-      onApplied(res.text, res);
+    if (res && res.ok && typeof res.text === "string") {
+      window.whUndoStack.push(prev);
+      if (typeof onApplied === "function") await onApplied(res.text, res);
     }
     return res;
   };
 
-  window.whUndoSpanFix = function whUndoSpanFix(onUndo) {
+  window.whUndoSpanFix = async function whUndoSpanFix(onUndo) {
     if (!window.whUndoStack.length) return null;
     const prev = window.whUndoStack.pop();
-    if (typeof onUndo === "function") onUndo(prev);
+    if (typeof onUndo === "function") await onUndo(prev);
     return prev;
   };
 
   window.whRenderGutter = function whRenderGutter(container, sourceText, rewrites = [], onApply) {
     if (!container) return;
     container.innerHTML = "";
-    if (!Array.isArray(rewrites) || !rewrites.length) return;
-    rewrites.slice(0, 12).forEach((rw, idx) => {
+    const cps = Array.from(String(sourceText || ""));
+    const list = Array.isArray(rewrites) ? rewrites.slice(0, 12) : [];
+    if (!list.length && !window.whUndoStack.length) return;
+    list.forEach((rw, idx) => {
       const card = document.createElement("div");
       card.className = "finding-item";
       const start = Number(rw.start ?? rw.offset ?? 0);
-      const orig = String(rw.before ?? rw.original ?? rw.match ?? "");
-      const end = Number(rw.end ?? (start + orig.length));
+      const orig = String(rw.expected_old ?? rw.before ?? rw.original ?? rw.match ?? cps.slice(start, start + 8).join(""));
+      const origCps = Array.from(orig);
+      const end = Number(rw.end ?? (start + origCps.length));
       const repl = String(rw.after ?? rw.replacement ?? rw.suggestion ?? "");
+      const sliceTxt = orig || cps.slice(start, end).join("");
       card.innerHTML =
         '<div class="finding-head"><span>[span-fix] ' + esc(rw.rule_id || rw.category || "edit-" + idx) + "</span></div>" +
-        '<div class="finding-msg">' + esc(orig || sourceText.slice(start, end)) + " -&gt; " + esc(repl || "(trim)") + "</div>";
+        '<div class="finding-msg">' + esc(sliceTxt) + " -&gt; " + esc(repl || "(trim)") + "</div>";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "b bs cmt";
       btn.textContent = "Apply Span";
-      btn.onclick = () => onApply({ edit_id: "g" + idx, start, end, replacement: repl, category: rw.category || "slop_trim" });
+      btn.onclick = () => onApply({ edit_id: "g" + idx, start, end, expected_old: sliceTxt, replacement: repl, category: rw.category || "line_editor" });
       card.appendChild(btn);
       container.appendChild(card);
     });

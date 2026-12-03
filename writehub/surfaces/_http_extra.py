@@ -71,7 +71,8 @@ def handle_extra_post(path: str, body: Mapping[str, Any], store: Optional[WriteH
     if path == "/api/bootstrap":
         raw_dir = str(body.get("corpus_dir") or ".")
         tgt = Path(raw_dir).resolve()
-        allowed = [repo_root().resolve(), Path.cwd().resolve()]
+        cwd, home = Path.cwd().resolve(), Path.home().resolve()
+        allowed = [repo_root().resolve()] + ([cwd] if (cwd != home and cwd.parent != cwd) else [])
         if not any(tgt == rt or tgt.is_relative_to(rt) for rt in allowed):
             raise ValueError("Bootstrap corpus_dir outside allowed workspace roots.")
         return bootstrap_from_corpus(tgt, domain_id=body.get("domain_id"), store=store, max_files=int(body.get("max_files", 80) or 80))

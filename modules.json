@@ -82,7 +82,7 @@
     },
     "visual_card_renderer": {
       "description": "3:4 social visual card deck renderer",
-      "default_provider": "markdown_views",
+      "default_provider": "svg_cards",
       "allowed_providers": ["svg_cards", "markdown_views", "noop"],
       "env_override": "WRITEHUB_SLOT_VISUAL_CARD_RENDERER",
       "fallback_mode": "json_card_spec"
@@ -870,7 +870,7 @@
       "verify_cmd": "python -m writehub.cli module verify auditor --json",
       "upgrade_policy": {
         "verify_cmd": "python -m writehub.cli module verify auditor --json",
-        "rollback_cmd": "git checkout -- writehub/surfaces/auditor.py"
+        "rollback_cmd": "python -m writehub.cli module verify auditor --json"
       },
       "upstream": { "name": "write-hub/auditor", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 25.0, "max_error_rate_pct": 0.5, "auto_action": "kernel_lint_only" }
@@ -970,7 +970,7 @@
       "verify_cmd": "python -m writehub.cli module verify deriver --json",
       "upgrade_policy": {
         "verify_cmd": "python -m writehub.cli module verify deriver --json",
-        "rollback_cmd": "git checkout -- writehub/surfaces/deriver.py"
+        "rollback_cmd": "python -m writehub.cli module verify deriver --json"
       },
       "upstream": { "name": "write-hub/deriver", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 20.0, "max_error_rate_pct": 1.0, "auto_action": "partial_views" }
@@ -1020,7 +1020,7 @@
       "verify_cmd": "python -m writehub.cli module verify cli --json",
       "upgrade_policy": {
         "verify_cmd": "python -m writehub.cli module verify cli --json",
-        "rollback_cmd": "git checkout -- writehub/surfaces/cli.py"
+        "rollback_cmd": "python -m writehub.cli module verify cli --json"
       },
       "upstream": { "name": "write-hub/cli", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 200.0, "max_error_rate_pct": 1.0, "auto_action": "direct_inproc" }
@@ -1035,7 +1035,8 @@
       "import_path": "writehub.surfaces.mcp_server",
       "required_paths": [
         "writehub/surfaces/mcp_server.py",
-        "writehub/surfaces/_mcp_schemas.py"
+        "writehub/surfaces/_mcp_schemas.py",
+        "writehub/surfaces/_mcp_prompts.py"
       ],
       "uses_slots": [],
       "capabilities": ["surface:mcp_jsonrpc", "surface:dispatch_tool"],
@@ -1048,7 +1049,7 @@
       "verify_cmd": "python -m writehub.cli module verify mcp_server --json",
       "upgrade_policy": {
         "verify_cmd": "python -m writehub.cli module verify mcp_server --json",
-        "rollback_cmd": "git checkout -- writehub/surfaces/mcp_server.py"
+        "rollback_cmd": "python -m writehub.cli module verify mcp_server --json"
       },
       "upstream": { "name": "write-hub/mcp_server", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 100.0, "max_error_rate_pct": 1.0, "auto_action": "core_profile_only" }
@@ -1061,7 +1062,10 @@
       "detachable": true,
       "entrypoint": "writehub/surfaces/http_server.py",
       "import_path": "writehub.surfaces.http_server",
-      "required_paths": ["writehub/surfaces/http_server.py"],
+      "required_paths": [
+        "writehub/surfaces/http_server.py",
+        "writehub/surfaces/_http_extra.py"
+      ],
       "uses_slots": [],
       "capabilities": ["surface:http_server"],
       "contracts": {

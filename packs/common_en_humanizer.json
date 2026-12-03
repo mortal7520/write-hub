@@ -6,8 +6,20 @@
       "k": "occurrence",
       "sv": "b",
       "mc": 0,
-      "p": "\\b(?:delve into|testament to|pivotal role|ever-evolving landscape|unlock the power|game-changing|at its core|seamless integration)\\b",
+      "p": "\\b(?:delve into|testament to|ever-evolving landscape|unlock the power|game-changing|seamless integration)\\b",
       "m": "AI tell '{match}'; use plain words"
+    },
+    {
+      "i": "en-ai-pivotal-core",
+      "k": "occurrence",
+      "sv": "a",
+      "mc": 1,
+      "ex": [
+        "as",
+        "ec"
+      ],
+      "p": "\\b(?:pivotal role|at its core)\\b",
+      "m": "Overused framing '{match}'; prefer concrete verb"
     },
     {
       "i": "en-not-x-but-y",

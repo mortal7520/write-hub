@@ -4,8 +4,14 @@
     [
       "everyday-email-bot-opener",
       "b",
-      "(?:希望这封邮件(?:能)?找到你|非常感谢您的来信和宝贵时间|很高兴为您解答|I hope this email finds you well|Thank you for reaching out!)",
+      "(?:希望这封邮件(?:能)?找到你|非常感谢您的来信和宝贵时间|I hope this email finds you well|Thank you for reaching out!)",
       "Bot opener '{match}'; state intent first"
+    ],
+    [
+      "everyday-service-greeting",
+      "a",
+      "很高兴为您解答",
+      "Service greeting '{match}'; answer directly"
     ],
     [
       "everyday-hollow-closer",

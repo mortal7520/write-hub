@@ -9,6 +9,10 @@ ReplType = Union[str, Callable[[re.Match[str]], str]]
 PassEntry = Tuple[str, str, Optional[re.Pattern[str]], Optional[str], ReplType, str]
 
 
+def _cap_after(m: re.Match[str]) -> str:
+    return m.group(1).upper() if m.group(1) else ""
+
+
 def _case_to(word_lower: str, word_cap: str) -> Callable[[re.Match[str]], str]:
     def _fn(m: re.Match[str]) -> str:
         s = m.group(0)
@@ -34,19 +38,9 @@ _LITERAL_SWAPS: Tuple[Tuple[str, str, str, str], ...] = (
     ("balanced", "显而易见的是，", "", "stripped-zh-evident"),
     ("balanced", "不言而喻的是，", "", "stripped-zh-self-evident"),
     ("balanced", "毫无疑问的是，", "", "stripped-zh-no-doubt"),
-    ("balanced", "值得注意的是，", "", "stripped-zh-worth-noting-1"),
-    ("balanced", "值得注意的是,", "", "stripped-zh-worth-noting-2"),
-    ("balanced", "值得注意的是", "", "stripped-zh-worth-noting-3"),
     ("balanced", "需要指出的是，", "", "stripped-zh-point-out"),
     ("balanced", "不容忽视的是，", "", "stripped-zh-not-ignore"),
     ("balanced", "不可否认的是，", "", "stripped-zh-undeniable-2"),
-    ("balanced", "总而言之，", "", "stripped-zh-in-short-1"),
-    ("balanced", "总而言之,", "", "stripped-zh-in-short-2"),
-    ("balanced", "总而言之", "", "stripped-zh-in-short-3"),
-    ("balanced", "综上所述，", "", "stripped-zh-summary-1"),
-    ("balanced", "综上所述,", "", "stripped-zh-summary-2"),
-    ("balanced", "接下来让我们", "", "stripped-zh-next-let-us"),
-    ("balanced", "让我们深入探讨", "", "stripped-zh-let-us-delve"),
     ("balanced", "归根结底一句话，", "", "stripped-zh-bottom-line"),
     ("balanced", "说白了核心就是，", "", "stripped-zh-plainly"),
     ("balanced", "剥离表象看本质，", "", "stripped-zh-peel-surface"),
@@ -105,15 +99,20 @@ _LITERAL_SWAPS: Tuple[Tuple[str, str, str, str], ...] = (
 )
 
 _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
-    ("formal", "let's delve", re.compile(r"\bLet's delve into[ \t]+", re.I), "", "stripped-en-meta-opener"),
-    ("balanced", "note", re.compile(r"\bIt is (?:worth noting|important to note) that[ \t]+", re.I), "", "stripped-en-worth-noting"),
-    ("balanced", "", re.compile(r"\b(?:In conclusion,|Ultimately,|To summarize,)[ \t]+", re.I), "", "stripped-en-conclusion-prefix"),
-    ("balanced", "delve into", re.compile(r"\bLet's delve into[ \t]+", re.I), "", "stripped-en-lets-delve"),
+    ("formal", "delve into", re.compile(r"\bLet's delve into\b", re.I), _case_to("we examine", "We examine"), "stripped-en-meta-opener"),
+    ("balanced", "值得注意", re.compile(r"(?<![最更尤特很但而却且并])值得注意的是[，,]?[ \t]*"), "", "stripped-zh-worth-noting"),
+    ("balanced", "总而言之", re.compile(r"(?<![最更尤特很但而却且并])总而言之[，,]?[ \t]*"), "", "stripped-zh-in-short"),
+    ("balanced", "综上所述", re.compile(r"(?<![最更尤特很但而却且并])综上所述[，,]?[ \t]*"), "", "stripped-zh-summary"),
+    ("balanced", "深入探讨", re.compile(r"(?<![最更尤特很但而却且并])(?:接下来)?让我们(?:一起)?深入探讨(?:一下)?[：:，,]?[ \t]*"), "", "stripped-zh-let-us-delve"),
+    ("balanced", "note", re.compile(r"(?:^|(?<=[.!?]\s))It is (?:worth noting|important to note) that[ \t]+([A-Za-z])", re.I), _cap_after, "stripped-en-worth-noting"),
+    ("balanced", "", re.compile(r"(?:^|(?<=[.!?]\s))(?:In conclusion,|Ultimately,|To summarize,)[ \t]+([A-Za-z])", re.I), _cap_after, "stripped-en-conclusion-prefix"),
+    ("balanced", "", re.compile(r"\b(?:In conclusion,|To summarize,)[ \t]+", re.I), "", "stripped-en-mid-summary-prefix"),
+    ("balanced", "delve into", re.compile(r"\bLet's delve into\b", re.I), _case_to("we examine", "We examine"), "stripped-en-lets-delve"),
     ("balanced", "seamlessly", re.compile(r"(?:[ \t]+\bseamlessly(?=[ \t]*[.,;:!?])|\bseamlessly[ \t]+)", re.I), "", "trimmed-en-slop-adverb"),
     ("balanced", "effortlessly", re.compile(r"(?:[ \t]+\beffortlessly(?=[ \t]*[.,;:!?])|\beffortlessly[ \t]+)", re.I), "", "trimmed-en-effortlessly"),
     ("balanced", "meticulously", re.compile(r"\bmeticulously[ \t]+", re.I), "", "trimmed-en-meticulously"),
-    ("balanced", "robust", re.compile(r"\brobust[ \t]+", re.I), _case_to("solid ", "Solid "), "replaced-en-buzzword-robust"),
-    ("balanced", "leverage", re.compile(r"\bleverage[ \t]+", re.I), _case_to("use ", "Use "), "replaced-en-buzzword-leverage"),
+    ("balanced", "robust", re.compile(r"\brobust[ \t]+(?!(?:regression|estimator|optimization|control|statistics|standard|inference|loss)\b)", re.I), _case_to("solid ", "Solid "), "replaced-en-buzzword-robust"),
+    ("balanced", "leverage", re.compile(r"(?<!\bfinancial\s)(?<!\boperating\s)(?<!\bhigh\s)(?<!\blow\s)\bleverage(?=[ \t]+(?:the|our|this|these|a|an|existing|modern)\b)", re.I), _case_to("use", "Use"), "replaced-en-buzzword-leverage"),
     ("balanced", "leverages", re.compile(r"\bleverages[ \t]+", re.I), _case_to("uses ", "Uses "), "replaced-en-buzzword-leverages"),
     ("balanced", "utilize", re.compile(r"\butilize\b", re.I), _case_to("use", "Use"), "replaced-en-utilize"),
     ("balanced", "utilizing", re.compile(r"\butilizing\b", re.I), _case_to("using", "Using"), "replaced-en-utilizing"),
@@ -139,7 +138,6 @@ _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("full", "have the ability to", re.compile(r"\bhave the ability to\b", re.I), _case_to("can", "Can"), "tightened-en-have-ability"),
     ("full", "is able to", re.compile(r"\bis able to\b", re.I), "can", "tightened-en-is-able"),
     ("full", "are able to", re.compile(r"\bare able to\b", re.I), "can", "tightened-en-are-able"),
-    ("full", "is capable of", re.compile(r"\bis capable of ([a-z]+)ing\b", re.I), r"can \1", "tightened-en-capable-of"),
     ("full", "at this point in time", re.compile(r"\bat this point in time\b", re.I), _case_to("now", "Now"), "tightened-en-at-this-point"),
     ("full", "at the present time", re.compile(r"\bat the present time\b", re.I), _case_to("currently", "Currently"), "tightened-en-present-time"),
     ("full", "prior to", re.compile(r"\bprior to\b", re.I), _case_to("before", "Before"), "tightened-en-prior-to"),
@@ -169,8 +167,8 @@ _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("full", "pivotal role", re.compile(r"\bplays a pivotal role in\b", re.I), "drives", "de-slopped-en-pivotal-role"),
     ("full", "ever-evolving", re.compile(r"\bin today's ever-evolving [a-z]+ landscape,[ \t]*", re.I), "", "de-slopped-en-evolving-landscape"),
     ("full", "fast-paced world", re.compile(r"\bin today's fast-paced world,[ \t]*", re.I), "", "de-slopped-en-fast-paced"),
-    ("full", "needless to say", re.compile(r"\bneedless to say,[ \t]*", re.I), "", "de-slopped-en-needless"),
-    ("full", "goes without saying", re.compile(r"\bit goes without saying that[ \t]+", re.I), "", "de-slopped-en-goes-without"),
+    ("full", "needless to say", re.compile(r"(?:^|(?<=[.!?]\s))needless to say,[ \t]*([A-Za-z])", re.I), _cap_after, "de-slopped-en-needless"),
+    ("full", "goes without saying", re.compile(r"(?:^|(?<=[.!?]\s))it goes without saying that[ \t]+([A-Za-z])", re.I), _cap_after, "de-slopped-en-goes-without"),
     ("full", "beyond", re.compile(r"\bproves? beyond (?:a shadow of a )?doubt\b", re.I), "demonstrates empirically", "calibrated-scholarly-proves-beyond"),
     ("full", "irrefutably proves", re.compile(r"\birrefutably proves?\b", re.I), "demonstrates", "calibrated-scholarly-irrefutably"),
     ("full", "undeniably shows", re.compile(r"\bundeniably shows?\b", re.I), "shows", "calibrated-scholarly-undeniably"),

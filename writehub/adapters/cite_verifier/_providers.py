@@ -138,7 +138,7 @@ def _query_dblp_arxiv(entry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     ax = str(entry.get("arxiv_id") or "").strip()
     if ax:
         try:
-            req = urllib.request.Request(f"http://export.arxiv.org/api/query?id_list={urllib.parse.quote(ax)}", headers={"User-Agent": _UA})
+            req = urllib.request.Request(f"https://export.arxiv.org/api/query?id_list={urllib.parse.quote(ax)}", headers={"User-Agent": _UA})
             with urllib.request.urlopen(req, timeout=2.5) as resp:
                 root = ET.fromstring(resp.read().decode("utf-8", errors="replace"))
             ns = {"a": "http://www.w3.org/2005/Atom"}
@@ -177,6 +177,11 @@ def match_custom_index(entry: Mapping[str, Any], index: Sequence[Mapping[str, An
         for row in index:
             if normalize_doi(str(row.get("doi") or "")) == edoi:
                 return {**dict(row), "matched_by": "doi", "source": "custom_index"}
+    eax = str(entry.get("arxiv_id") or "").strip().lower()
+    if eax:
+        for row in index:
+            if str(row.get("arxiv_id") or "").strip().lower() == eax:
+                return {**dict(row), "matched_by": "arxiv", "source": "custom_index"}
     etoks = content_tokens(str(entry.get("title") or ""))
     if not etoks:
         return None
@@ -207,7 +212,9 @@ def resolve_entry_online(entry: Mapping[str, Any], store: Optional[WriteHubStore
         raw_results = [r for f in futs if (r := f.result()) is not None]
     results = [
         r for r in raw_results
-        if edoi or (ax and r.get("source") == "arxiv") or _title_overlap_ok(entry, r)
+        if (edoi and normalize_doi(str(r.get("doi") or "")) == edoi)
+        or (ax and str(r.get("arxiv_id") or "").strip().lower() == ax.lower() and r.get("source") == "arxiv")
+        or _title_overlap_ok(entry, r)
     ]
     if not results:
         return None

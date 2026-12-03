@@ -151,7 +151,9 @@ def _append_zh_findings(
         if out_s >= 4 and not is_frm:
             findings.append(_fd("qud-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary paragraph entries."))
     if len(con) >= 2 and not is_spk:
-        findings.append(_fd("stylometry-contrast-symmetry-cluster", "blocking" if (len(con) >= 4 or (strict and len(con) >= 3)) else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast templates clustered ({len(con)}).", con[0].group(0), "Assert directly."))
+        con_s1k = len(con) / max(1.0, len(ir.hanzi) / 1000.0)
+        is_blk_con = (not is_frm) and ((len(con) >= 4 and con_s1k >= 3.0) or (strict and len(con) >= 3))
+        findings.append(_fd("stylometry-contrast-symmetry-cluster", "blocking" if is_blk_con else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast templates clustered ({len(con)}).", con[0].group(0), "Assert directly."))
     if refl and len(ir.hanzi) >= 180:
         findings.append(_fd("qud-unearned-reflection-tail", "review_required" if is_fic else "advisory", ir.line_at(max(0, ir.clean_body.rfind(last_p)), "clean"), "Closing falls into moral reflection.", last_p[:80], "End on concrete object."))
 
@@ -183,7 +185,8 @@ def _analyze_en_cadence(
         if out_s >= 4 and not is_frm:
             findings.append(_fd("qud-en-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary entry points."))
     if len(con) >= 2:
-        findings.append(_fd("stylometry-en-contrast-cluster", "blocking" if len(con) >= 4 else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast frames clustered ({len(con)}).", con[0].group(0), "State direct claims."))
+        con_e1k = len(con) / s1k
+        findings.append(_fd("stylometry-en-contrast-cluster", "blocking" if (not is_frm and len(con) >= 4 and con_e1k >= 3.0) else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast frames clustered ({len(con)}).", con[0].group(0), "State direct claims."))
     if cli and not is_frm:
         findings.append(_fd("stylometry-en-ai-cliche", "review_required" if len(cli) >= 2 else "advisory", ir.line_at(cli[0].start(), "clean"), f"English AI cliche ({len(cli)} hits).", cli[0].group(0), "Use observable facts."))
     if refl and len(ir.latin_words) >= 120:

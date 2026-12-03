@@ -8,6 +8,7 @@ import importlib
 import json
 import sys
 import zipfile
+import zipimport
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -75,6 +76,9 @@ def verify_bundle_or_tree(repo_root: Path, pyz_path: Optional[Path] = None) -> D
                     raise ValueError(f"Middle dot forbidden in {zi.filename}")
                 compile(raw, f"{pyz_resolved}!/{zi.filename}", "exec")
                 checked.append(zi.filename)
+        zimp = zipimport.zipimporter(str(pyz_resolved))
+        if zimp.find_spec("writehub") is None:
+            raise RuntimeError("zipimporter failed to locate 'writehub' package inside bundle.")
     else:
         for fp in sorted((root / "writehub").rglob("*.py")):
             if "__pycache__" in fp.parts:
@@ -91,12 +95,14 @@ def verify_bundle_or_tree(repo_root: Path, pyz_path: Optional[Path] = None) -> D
     importlib.reload(writehub)
     from writehub.cli import build_parser
     from writehub.contracts import _DISPATCH_CACHE, discover_plugins
+    from writehub.kernel.module_bus import is_module_enabled
     from writehub.mcp_server import list_mcp_tools
 
     _DISPATCH_CACHE.clear()
     caps = discover_plugins()
-    if len(caps) != 16 or any(not c.loaded for c in caps):
-        raise RuntimeError(f"Plugins failed: {[c.module for c in caps if not c.loaded]}")
+    unexpected = [c.module for c in caps if not c.loaded and is_module_enabled(c.module.rsplit(".", 1)[-1])]
+    if len(caps) != 16 or unexpected:
+        raise RuntimeError(f"Plugins failed: {unexpected}")
     cmds = sum(
         len(a.choices)
         for a in build_parser()._actions
@@ -123,7 +129,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Optional dist/plugins.pyz bundler & modular tree verifier")
     ap.add_argument("--src", default=str(root / "writehub"))
     ap.add_argument("--pyz", default="")
-    ap.add_argument("--pack", nargs="?", const=default_dist_pyz, default=None, help="Pack writehub/ into optional .pyz (default: dist/plugins.pyz)")
+    ap.add_argument("--pack", "--out", dest="pack", nargs="?", const=default_dist_pyz, default=None, help="Pack writehub/ into optional .pyz (default: dist/plugins.pyz)")
     ap.add_argument("--unpack", default="")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--verify", action="store_true")

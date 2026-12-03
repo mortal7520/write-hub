@@ -16,7 +16,7 @@ from ..kernel.contracts import (
     run_discovered_plugins,
 )
 from ..kernel.fast_core import DocumentIR, _fast_key, memoize_call, parse_doc
-from ..kernel.module_bus import invoke_capability, is_module_enabled, override_state_signature
+from ..kernel.module_bus import get_slot_provider, invoke_capability, is_module_enabled, override_state_signature
 from ..kernel.registry import check_firewalls_and_blacklist
 from ..kernel.rule_engine import builtin_packs_gen, lint_text
 
@@ -123,9 +123,10 @@ def run_unified_audit(
                 fallback_fn=lambda: {"passed": True, "locked_facts_count": len(ledger.facts), "draft_facts_count": 0, "dropped_anchors": [], "ungrounded_claims": [], "blocking_count": 0, "findings": [], "need_unlocks": []},
             )
             ev_rep = dict(v_call["result"])
+            use_nli = get_slot_provider("nli_verifier") not in ("noop", "deterministic-5tuple")
             cg_call = invoke_capability(
                 "claim_graph:build",
-                {"draft_text": text, "evidence_ledger": ledger, "strict_provenance": strict_provenance, "doc_ir": ir},
+                {"draft_text": text, "evidence_text": ev_raw, "evidence_ledger": ledger, "strict_provenance": strict_provenance, "doc_ir": ir, "use_local_nli": use_nli},
                 fallback_fn=lambda: {"schema_version": SCHEMA_VERSION, "skipped": True, "passed": True, "claims_count": 0, "nodes": [], "edges": []},
             )
             cg = dict(cg_call["result"])
@@ -202,7 +203,7 @@ def run_unified_audit(
 
     if can_memo:
         ev_k = _fast_key(evidence_text or "")
-        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS))
+        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS), *(id(sys.modules.get(m)) for m in ("writehub.vitality_guard", "writehub.evidence_lock", "writehub.claim_graph")))
         pg = builtin_packs_gen()
         key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)
         return memoize_call("audit", key, _run)

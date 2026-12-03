@@ -2,46 +2,16 @@
 
 from __future__ import annotations
 
-import copy, hashlib, importlib, importlib.util, json, os, sys, threading, time
+import contextlib, contextvars, copy, hashlib, importlib, importlib.util, json, os, sys, threading, time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from .fast_core import bump_cache_epoch, repo_root
+from ._cap_handlers import CAPABILITY_HANDLERS as _CAPABILITY_HANDLERS, CAPABILITY_SLOTS as _CAPABILITY_SLOTS
+from .fast_core import _PKG_PARENT, bump_cache_epoch, repo_root
 
 _SLOT_DIRS: Tuple[Tuple[str, str], ...] = (("plugin", "plugins"), ("renderer", "renderers"), ("adapter", "adapters"), ("surface", "surfaces"))
-_HANDLER_ROWS = (
-    "evidence_lock:extract_ledger|evidence_lock|extract_evidence_ledger;evidence_lock:verify|evidence_lock|verify_against_evidence;"
-    "evidence_lock:gaps_markdown|evidence_lock|format_data_gaps_markdown;claim_graph:build|claim_graph|build_claim_evidence_graph;"
-    "dynamic_rubric:induce_standard|dynamic_rubric|induce_dynamic_standard;dynamic_rubric:evaluate|dynamic_rubric|evaluate_against_standard;"
-    "dynamic_rubric:audit|dynamic_rubric|audit_dynamic_rubric;stylometry_v2:analyze|stylometry_v2|analyze_stylometry_v2;"
-    "stylometry_v2:audit|stylometry_v2|run_plugin_audit;voice_dna:extract|voice_dna|extract_voice_dna;voice_dna:audit|voice_dna|audit_voice_dna;"
-    "preference_learner:learn_diff|preference_learner|learn_from_edit_diff;preference_learner:ingest_anchor_wheel|preference_learner|ingest_anchor_wheel_edits;"
-    "preference_learner:retrieve|preference_learner|retrieve_cipher_preferences;manuscript_engine:audit_project|manuscript_engine|audit_manuscript_project;"
-    "canon_engine:validate|canon_engine|validate_canon_consistency;canon_engine:extract_delta|canon_engine|extract_incremental_canon_delta;"
-    "editorial_council:audit|editorial_council|run_editorial_council;vitality_guard:audit|vitality_guard|audit_domain_vitality;"
-    "copy_arena:rank_variants|copy_arena|rank_copy_variants;copy_arena:compile_funnel|copy_arena|compile_copy_funnel;"
-    "compliance_guard:audit|compliance_guard|run_plugin_audit;conversion_engine:score|conversion_engine|score_conversion;"
-    "degeneration_guard:audit|degeneration_guard|audit_degeneration;translationese_guard:audit|translationese_guard|audit_translationese;"
-    "revision_guard:evaluate_pair|revision_guard|evaluate_revision_pair;span_lock:reconcile|span_lock|reconcile_span_edits;"
-    "script_bridge:lint|script_bridge|lint_script_bridge;xray_engine:analyze|xray_engine|analyze_readability_xray;xray_engine:suggest_rewrites|xray_engine|suggest_span_rewrites;"
-    "renderer:wechat|wechat_html|render_wechat_html;wechat_html:compat_audit|wechat_html|audit_wechat_html_compat;"
-    "renderer:srt|srt_captions|render_srt_captions;renderer:markdown_views|markdown_views|render_markdown_view;"
-    "renderer:docx|docx_native|render_docx_document;renderer:xhs_svg|svg_cards|render_xhs_svg_deck;renderer:typst_pdf|typst_compiler|render_typst_artifact;"
-    "research_engine:recon|research_engine|recon_similar_content;research_engine:dossier|research_engine|compile_deep_research_dossier;"
-    "collab_bridge:probe|collab_bridge|probe_collabhub;collab_bridge:handoff|collab_bridge|build_handoff_contract;"
-    "collab_bridge:push|collab_bridge|push_handoff_validation;collab_bridge:consensus|collab_bridge|dispatch_consensus_round;"
-    "surface:run_unified_audit|auditor|run_unified_audit;surface:run_batch|batch_runner|run_batch;"
-    "rewrite:prepare_checkpoint|rewrite_runner|prepare_rewrite_checkpoint;rewrite:commit_checkpoint|rewrite_runner|commit_rewrite_checkpoint;rewrite:local_sidecar|rewrite_runner|run_local_sidecar_rewrite;"
-    "cite:verify|cite_verifier|verify_bibliography;wsc:probe|wsc_bridge|probe_wsc_stack;wsc:claim_packs|wsc_bridge|fetch_claim_packs;nli_entailment|wsc_bridge|evaluate_nli_entailment"
-)
-_CAPABILITY_HANDLERS: Dict[str, Tuple[str, str]] = {r[0]: (r[1], r[2]) for ln in _HANDLER_ROWS.split(";") for r in (ln.split("|"),)}
-_CAPABILITY_SLOTS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
-    "nli_entailment": ("nli_verifier", ("noop", "deterministic-5tuple")), "cite:verify": ("citation_index", ("noop",)),
-    "wsc:claim_packs": ("search_crawl", ("noop", "offline")), "research_engine:recon": ("search_crawl", ("noop",)),
-    "collab_bridge:consensus": ("council_orchestrator", ("noop", "local-panel")), "rewrite:local_sidecar": ("rewrite_llm", ("noop", "deterministic-polisher")),
-    "renderer:docx": ("docx_renderer", ("noop",)), "renderer:xhs_svg": ("visual_card_renderer", ("noop",)), "renderer:typst_pdf": ("pdf_typesetter", ("noop",)),
-}
+_CTX_DISABLED: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar("writehub_disabled_modules", default=frozenset())
 _MANIFEST_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _OVERRIDE_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _FAST_DEFAULT_MANIFEST: List[Any] = [0.0, None, {}, {}]
@@ -91,8 +61,9 @@ def _fallback_scan_manifest(root: Path) -> Dict[str, Any]:
 
 def _load_manifest_ref(repo_dir: Optional[Path] = None) -> Dict[str, Any]:
     now = time.monotonic()
-    if repo_dir is None and _FAST_DEFAULT_MANIFEST[1] is not None and (now - _FAST_DEFAULT_MANIFEST[0]) < 0.25:
-        return _FAST_DEFAULT_MANIFEST[1]
+    with _BUS_LOCK:
+        if repo_dir is None and _FAST_DEFAULT_MANIFEST[1] is not None and (now - _FAST_DEFAULT_MANIFEST[0]) < 0.25:
+            return _FAST_DEFAULT_MANIFEST[1]
     root = (Path(repo_dir) if repo_dir is not None else repo_root()).resolve()
     mpath = root / "modules.json"
     if not mpath.is_file():
@@ -116,7 +87,8 @@ def _load_manifest_ref(repo_dir: Optional[Path] = None) -> Dict[str, Any]:
     if repo_dir is None:
         imp_map = {str(m["id"]): str(m.get("import_path") or f"writehub.plugins.{m['id']}") for m in data.get("modules", ())}
         en_map = {str(m["id"]): bool(m.get("enabled", True)) for m in data.get("modules", ())}
-        _FAST_DEFAULT_MANIFEST[:] = [now, data, imp_map, en_map]
+        with _BUS_LOCK:
+            _FAST_DEFAULT_MANIFEST[:] = [now, data, imp_map, en_map]
     return data
 
 
@@ -127,13 +99,15 @@ def load_modules_manifest(repo_dir: Optional[Path] = None) -> Dict[str, Any]:
 def _read_override_file(home_dir: Optional[Path] = None) -> Dict[str, Any]:
     env_home = os.environ.get("WRITEHUB_HOME", "").strip()
     now = time.monotonic()
-    if home_dir is None and _FAST_DEFAULT_OV[0] == env_home and (now - _FAST_DEFAULT_OV[1]) < 0.05:
-        return _FAST_DEFAULT_OV[2]
+    with _BUS_LOCK:
+        if home_dir is None and _FAST_DEFAULT_OV[0] == env_home and (now - _FAST_DEFAULT_OV[1]) < 0.05:
+            return _FAST_DEFAULT_OV[2]
     ov_path = resolve_home_dir(home_dir) / "local" / "modules-override.json"
     if not ov_path.is_file():
         empty: Dict[str, Any] = {"modules": {}, "slots": {}}
         if home_dir is None:
-            _FAST_DEFAULT_OV[:] = [env_home, now, empty]
+            with _BUS_LOCK:
+                _FAST_DEFAULT_OV[:] = [env_home, now, empty]
         return empty
     try:
         st = ov_path.stat()
@@ -146,27 +120,43 @@ def _read_override_file(home_dir: Optional[Path] = None) -> Dict[str, Any]:
             with _BUS_LOCK:
                 _OVERRIDE_CACHE[ck] = hit
         if home_dir is None:
-            _FAST_DEFAULT_OV[:] = [env_home, now, hit]
+            with _BUS_LOCK:
+                _FAST_DEFAULT_OV[:] = [env_home, now, hit]
         return hit
     except Exception as exc:
         _ = exc
         return {"modules": {}, "slots": {}}
 
 
+@contextlib.contextmanager
+def temporary_disabled_modules(module_ids: Sequence[str]) -> Iterator[None]:
+    prev = _CTX_DISABLED.get()
+    tok = _CTX_DISABLED.set(prev | frozenset(str(m).strip() for m in module_ids if str(m).strip()))
+    try:
+        yield
+    finally:
+        _CTX_DISABLED.reset(tok)
+
+
 def _env_disabled_set() -> frozenset[str]:
     raw = os.environ.get("WRITEHUB_DISABLE_MODULES", "").strip()
-    return frozenset(x.strip() for x in raw.split(",") if x.strip()) if raw else frozenset()
+    base = frozenset(x.strip() for x in raw.split(",") if x.strip()) if raw else frozenset()
+    ctx_dis = _CTX_DISABLED.get()
+    return (base | ctx_dis) if ctx_dis else base
 
 def override_state_signature(home_dir: Optional[Path] = None) -> str:
     dis = os.environ.get("WRITEHUB_DISABLE_MODULES", "")
+    ctx_dis = _CTX_DISABLED.get()
     hm = os.environ.get("WRITEHUB_HOME", "")
     now = time.monotonic()
-    if home_dir is None and _FAST_SIG_CACHE[1] == dis and _FAST_SIG_CACHE[2] == hm and (now - _FAST_SIG_CACHE[0]) < 0.05:
-        return _FAST_SIG_CACHE[3]
+    with _BUS_LOCK:
+        if not ctx_dis and home_dir is None and _FAST_SIG_CACHE[1] == dis and _FAST_SIG_CACHE[2] == hm and (now - _FAST_SIG_CACHE[0]) < 0.05:
+            return _FAST_SIG_CACHE[3]
     slot_envs = sorted((k, v) for k, v in os.environ.items() if k.startswith("WRITEHUB_SLOT_"))
     sig = repr((_read_override_file(home_dir), sorted(_env_disabled_set()), slot_envs))
-    if home_dir is None:
-        _FAST_SIG_CACHE[:] = [now, dis, hm, sig]
+    if not ctx_dis and home_dir is None:
+        with _BUS_LOCK:
+            _FAST_SIG_CACHE[:] = [now, dis, hm, sig]
     return sig
 
 def resolve_canonical_import(module_id: str, repo_dir: Optional[Path] = None) -> str:
@@ -268,7 +258,8 @@ def _evaluate_descriptors(manifest: Mapping[str, Any], root: Path, home_dir: Opt
         if mid in env_dis:
             enabled = False
         req = tuple(str(p) for p in (m.get("required_paths") or (m.get("entrypoint"),)) if p)
-        missing = tuple(p for p in req if not (root / p).exists())
+        alt_pkg = _PKG_PARENT if root.name == "_bundled" else None
+        missing = tuple(p for p in req if not ((root / p).exists() or (alt_pkg is not None and (alt_pkg / p).exists())))
         uses = tuple(str(u) for u in (m.get("uses_slots") or ()))
         state = "DETACHED" if not enabled else ("SKIPPED" if (m.get("slot") == "adapter" and uses and all(slot_prov.get(s) == "noop" for s in uses)) else ("BROKEN" if missing else "READY"))
         out.append(ModuleDescriptor(
@@ -390,5 +381,6 @@ __all__ = [
     "ModuleDescriptor", "detached_receipt", "discover_slot_modules", "emit_status_receipt",
     "get_slot_provider", "invoke_capability", "is_module_enabled", "load_modules_manifest",
     "load_optional_module", "override_state_signature", "register_capability_handler",
-    "resolve_canonical_import", "resolve_home_dir", "set_module_override", "swap_slot_provider", "verify_modules",
+    "resolve_canonical_import", "resolve_home_dir", "set_module_override", "swap_slot_provider",
+    "temporary_disabled_modules", "verify_modules",
 ]

@@ -41,7 +41,8 @@ def suggest_span_rewrites(
         return out
     for rid, pat, repl, rsn in _RW_RULES:
         for m in pat.finditer(msk):
-            out.append({"rule_id": rid, "line": ir.line_at(m.start(), "raw"), "start": m.start(), "end": m.end(), "before": ir.raw[m.start():m.end()], "after": repl, "reason": rsn})
+            raw_span = ir.raw[m.start():m.end()]
+            out.append({"rule_id": rid, "line": ir.line_at(m.start(), "raw"), "start": m.start(), "end": m.end(), "before": raw_span, "expected_old": raw_span, "after": repl, "reason": rsn})
             if len(out) >= max_suggestions:
                 return out
     return out

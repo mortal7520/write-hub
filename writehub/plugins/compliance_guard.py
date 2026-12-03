@@ -27,15 +27,17 @@ _RULES = (
 )
 _AIGC_RE = re.compile(r"(?:AI辅助|AI生成|由AI生成|AIGC|人工智能生成|synthetic media|AI-generated)", re.I)
 _ZH_COMP_TRIE = compile_trie_regex("国家级|世界级|宇宙级|最高级|最佳|第一品牌|全网最低|全网第一|销量第一|排名第一|史无前例|绝无仅有|前无古人|顶级品质|天花板级|仅此一家|独一无二|绝对有效|百分百有效|稳赚不赔|包过|包治|彻底根治|根治|零风险|闭眼入|假一赔万|不买后悔|当天见效|立竿见影|消炎杀菌|排毒养颜|溶脂瘦身|闪电减肥|暴瘦不反弹|一洗白|彻底祛斑|促生发|治疗失眠|调节内分泌|财富自由|躺赚|零成本暴富|无本万利|保本保息|高收益零风险|日入过万|月入十万|月入过万|绿泡泡|某宝|某音|猫狗平台|小红薯私信|小破站私信|私聊暗号|主页简介加|错过再等一年|再不抢就没了|最后三分钟抢购|全网限量秒杀|一键三连|一键四连|点赞抽奖|求关注转发|评论区打想要|内部文案草稿|未获外发|待补充截图|仅供参考请勿外传|内部评审记录|自查得分|AI生成仅供参考|本轮未创建商品|修订记录".split("|"), flags=0)
-_COMM = frozenset({"ecommerce_listing", "wechat_article", "xhs_cards", "short_video_script", "overseas_en_copy", "open_source_launch", "general_prose_biz", "social_microblog", "finance_investment_memo"})
+_COMM = frozenset({"ecommerce_listing", "wechat_article", "xhs_cards", "short_video_script", "overseas_en_copy", "open_source_launch", "general_prose_biz", "social_microblog", "finance_investment_memo", "drama_vertical", "livestream_podcast", "email_newsletter_crm"})
 def check_compliance(text: str, domain_id: str = "ecommerce_listing", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx, ir = context or {}, get_ir(text, context)
-    fnds, cats, is_fic, msk = [], [], domain_id in ("novel_male", "novel_female"), ir.masked
+    fnds, cats, is_fic, is_comm, msk = [], [], domain_id in ("novel_male", "novel_female"), domain_id in _COMM, ir.masked
     low = ir.masked_low or text.lower()
     maybe_special = ("有效" in msk or "薇" in msk or "威" in msk or "微" in msk or "加" in msk or "扣" in msk or "第" in msk or "vx" in low or "yyds" in low or (("no" in low or "top" in low) and "1" in msk) or "v我" in low or "v 我" in low)
     if maybe_special or (_ZH_COMP_TRIE is not None and _ZH_COMP_TRIE.search(msk) is not None):
         for rid, sev, pat, sug, alw in _RULES:
-            if (is_fic and rid != "internal-draft-qa-leak") or (alw is not None and domain_id not in alw):
+            if rid != "internal-draft-qa-leak" and (is_fic or not is_comm):
+                continue
+            if alw is not None and domain_id not in alw:
                 continue
             for m in pat.finditer(msk):
                 cats.append(rid)

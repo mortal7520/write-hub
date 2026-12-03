@@ -146,6 +146,9 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
 
     def _trusted(self) -> bool:
         hdr, ori = self.headers.get("Host"), self.headers.get("Origin")
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs == "cross-site":
+            return False
         if hdr is not None:
             raw = hdr.strip().lower()
             host = raw.split("]", 1)[0].lstrip("[") if raw.startswith("[") else raw.split(":", 1)[0]
@@ -217,69 +220,79 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             ev_mod = importlib.import_module("evals.run_evals")
             self._json(ev_mod.run_all_evals(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
             return
+        if self._get_governance_or_store(path, qs, st, head_only=head_only):
+            return
+        self._json({"error": f"Not found: {path}"}, status=HTTPStatus.NOT_FOUND, head_only=head_only)
+
+    def _get_governance_or_store(self, path: str, qs: Dict[str, Any], st: Optional[WriteHubStore], *, head_only: bool) -> bool:
         if path in ("/api/arch-audit", "/api/profile", "/api/review-pack", "/api/upgrade-check"):
             insp = load_optional_module("inspector")
             if insp is None:
                 self._json(detached_receipt("inspector"), head_only=head_only)
-                return
+                return True
             if path == "/api/arch-audit":
                 from ..kernel.arch_linter import audit_architecture
                 self._json(audit_architecture(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
             elif path == "/api/profile":
-                self._json(insp.profile_pipeline(domain_id=qs.get("domain", ["tech_security_report"])[0], iterations=int(qs.get("iterations", ["10"])[0] or 10)), head_only=head_only)
+                try:
+                    p_iters = int(qs.get("iterations", ["10"])[0] or 10)
+                except ValueError:
+                    self._json({"error": "Invalid iterations parameter"}, status=HTTPStatus.BAD_REQUEST, head_only=head_only)
+                    return True
+                self._json(insp.profile_pipeline(domain_id=qs.get("domain", ["tech_security_report"])[0], iterations=p_iters), head_only=head_only)
             elif path == "/api/review-pack":
-                self._json(insp.build_review_pack(git_range=qs.get("range", [""])[0]), head_only=head_only)
+                try:
+                    rp = insp.build_review_pack(git_range=qs.get("range", [""])[0])
+                except ValueError as exc:
+                    self._json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST, head_only=head_only)
+                    return True
+                self._json(rp, head_only=head_only)
             else:
-                self._json(insp.check_upgrade_readiness(), head_only=head_only)
-            return
+                self._json(insp.check_upgrade_readiness(read_only=True), head_only=head_only)
+            return True
         if path == "/api/bench":
             try:
                 it = int(qs.get("iterations", ["40"])[0] or 40)
             except ValueError:
                 self._json({"error": "Invalid iterations parameter"}, status=HTTPStatus.BAD_REQUEST, head_only=head_only)
-                return
+                return True
             self._json(run_benchmark(iterations=it), head_only=head_only)
-            return
+            return True
         if path == "/api/recipes":
             if (slug := qs.get("slug", [""])[0].strip()):
                 rec = get_recipe(slug)
                 self._json({"recipe": rec} if rec else {"error": f"Unknown recipe: {slug}"}, status=200 if rec else HTTPStatus.NOT_FOUND, head_only=head_only)
-                return
+                return True
             q = qs.get("q", [""])[0].strip()
             its = search_recipes(q) if q else list_recipes(category=qs.get("category", [""])[0].strip() or None, domain_id=qs.get("domain", [""])[0].strip() or None)
             self._json({"count": len(its), "recipes": its}, head_only=head_only)
-            return
+            return True
         if path == "/api/memories":
             if st is None:
                 self._json({"count": 0, "memories": [], "note": "ephemeral mode"}, head_only=head_only)
-                return
+                return True
             q, dom, kd = qs.get("q", [""])[0].strip(), qs.get("domain", [""])[0].strip() or None, qs.get("kind", [""])[0].strip() or None
             its = st.search_memories(q, domain_id=dom, kind=kd) if q else st.list_memories(domain_id=dom, kind=kd)
             self._json({"count": len(its), "memories": its}, head_only=head_only)
-            return
-        if path == "/api/voice-profiles":
-            its = st.list_voice_profiles() if st else []
-            self._json({"count": len(its), "voice_profiles": its}, head_only=head_only)
-            return
-        if path == "/api/projects":
-            its = st.list_projects() if st else []
-            self._json({"count": len(its), "projects": its}, head_only=head_only)
-            return
-        if path == "/api/calibration-specs":
-            its = st.list_calibration_specs() if st else []
-            self._json({"count": len(its), "calibration_specs": its}, head_only=head_only)
-            return
-        if path == "/api/research-dossiers":
-            its = st.list_research_dossiers() if st else []
-            self._json({"count": len(its), "research_dossiers": its}, head_only=head_only)
-            return
+            return True
+        list_map = {
+            "/api/voice-profiles": ("voice_profiles", lambda s: s.list_voice_profiles()),
+            "/api/projects": ("projects", lambda s: s.list_projects()),
+            "/api/calibration-specs": ("calibration_specs", lambda s: s.list_calibration_specs()),
+            "/api/research-dossiers": ("research_dossiers", lambda s: s.list_research_dossiers()),
+        }
+        if path in list_map:
+            key_nm, getter = list_map[path]
+            its = getter(st) if st else []
+            self._json({"count": len(its), key_nm: its}, head_only=head_only)
+            return True
         if path == "/api/traces/otlp":
             self._json(st.export_otlp_traces() if st else {"resourceSpans": []}, head_only=head_only)
-            return
+            return True
         if path == "/api/runs":
             self._json({"runs": st.recent_runs(20), "stats": st.stats()} if st else {"runs": [], "note": "ephemeral mode"}, head_only=head_only)
-            return
-        self._json({"error": f"Not found: {path}"}, status=HTTPStatus.NOT_FOUND, head_only=head_only)
+            return True
+        return False
 
     def do_POST(self) -> None:  # noqa: N802
         if not self._trusted():

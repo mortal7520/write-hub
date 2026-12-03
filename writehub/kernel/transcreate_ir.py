@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from .contracts import EvidenceLedger, SCHEMA_VERSION
 from .fast_core import strip_frontmatter
 
-_XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 _SENT_BOUNDARY_RE = re.compile(r"(?<=[。！？!?])\s*|(?<=\.)\s+(?=[A-Z0-9\u4e00-\u9fff])")
 _QUANT_RE = re.compile(r"\b\d+(?:,\d{3})*(?:\.\d+)?\s*(?:%|ms|us|s|MB|GB|TB|x|倍|万|亿|项|次)\b", re.I)
 
@@ -47,9 +47,23 @@ def build_transcreation_ir(
     sections: List[Dict[str, Any]] = []
     cur_h = "Overview"
     cur_p: List[str] = []
+    prose_lines: List[str] = []
+    in_fence, fence_ch = False, ""
     for ln in raw_clean.splitlines():
+        st_l = ln.lstrip()
+        if (fm := re.match(r"^(`{3,}|~{3,})", st_l)):
+            ch = fm.group(1)[0]
+            if not in_fence:
+                in_fence, fence_ch = True, ch
+            elif ch == fence_ch:
+                in_fence, fence_ch = False, ""
+            cur_p.append(ln.strip())
+            continue
         s = ln.strip()
         if not s:
+            continue
+        if in_fence:
+            cur_p.append(s)
             continue
         m = re.match(r"^(#{1,3})\s+(.+)$", s)
         if m:
@@ -61,12 +75,14 @@ def build_transcreation_ir(
                 cur_p = []
             cur_h = m.group(2).strip()
         else:
+            prose_lines.append(s)
             cur_p.append(s)
     if cur_p:
         sections.append({"heading": cur_h, "paragraphs": cur_p})
     if not resolved_title:
-        first_ln = (raw_clean.splitlines() or ["Untitled Draft"])[0].strip()
-        resolved_title = re.sub(r"^[#>*\-\s]+", "", first_ln)[:48] or "Untitled Draft"
+        first_ln = (prose_lines or ["Untitled Draft"])[0].strip()
+        no_url = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", re.sub(r"^[#>*\-\s]+", "", first_ln))).strip()
+        resolved_title = (no_url or "Draft Overview")[:48]
 
     flat_paras = [re.sub(r"\*\*([^*]+)\*\*", r"\1", re.sub(r"^[-*>\s]+", "", p)) for sec in sections for p in sec["paragraphs"] if p.strip()]
     sents = _split_complete_sentences(flat_paras)

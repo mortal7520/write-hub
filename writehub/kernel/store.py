@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 from .contracts import default_data_dir
 from .fast_core import bump_cache_epoch
+from .migrations import migrate_database
 _JD = lambda x: json.dumps(x, ensure_ascii=False)
 def _tok(txt: str) -> List[str]:
     low = txt.lower()
@@ -46,32 +47,8 @@ def resolve_db_path(db_path: Optional[Path] = None) -> Path:
 class WriteHubStore:
     def __init__(self, db_path: Optional[Path] = None) -> None:
         self.db_path = resolve_db_path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.fts5_enabled = False
-        with self._connect() as c:
-            c.executescript(
-                "CREATE TABLE IF NOT EXISTS audit_runs (run_id TEXT PRIMARY KEY, created_at REAL NOT NULL, domain_id TEXT NOT NULL, passed INTEGER NOT NULL, blocking_count INTEGER NOT NULL, source_label TEXT DEFAULT '', payload_json TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS evidence_ledgers (ledger_id TEXT PRIMARY KEY, created_at REAL NOT NULL, source_label TEXT NOT NULL, facts_count INTEGER NOT NULL, payload_json TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS learned_diff_rules (rule_key TEXT PRIMARY KEY, updated_at REAL NOT NULL, domain_id TEXT NOT NULL, summary TEXT NOT NULL, payload_json TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS handoff_receipts (handoff_id TEXT PRIMARY KEY, created_at REAL NOT NULL, target TEXT NOT NULL, payload_sha256 TEXT NOT NULL, status TEXT NOT NULL, payload_json TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS voice_profiles (profile_id TEXT PRIMARY KEY, name TEXT NOT NULL, domain_id TEXT NOT NULL, trust_tier TEXT NOT NULL DEFAULT 'speculative', sample_count INTEGER NOT NULL DEFAULT 1, supersedes_id TEXT DEFAULT '', superseded_by TEXT DEFAULT '', metrics_json TEXT NOT NULL, negative_constraints_json TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS writing_memories (mem_id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, domain_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, tags_json TEXT NOT NULL DEFAULT '[]', trust_tier TEXT NOT NULL DEFAULT 'observed', supersedes_slug TEXT DEFAULT '', superseded_by TEXT DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS edit_diff_events (event_id TEXT PRIMARY KEY, created_at REAL NOT NULL, domain_id TEXT NOT NULL, source_label TEXT NOT NULL, hunk_sha256 TEXT DEFAULT '', edit_distance_ratio REAL NOT NULL DEFAULT 0.0, extracted_rules_json TEXT NOT NULL, unified_diff TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS writing_projects (project_id TEXT PRIMARY KEY, title TEXT NOT NULL, domain_id TEXT NOT NULL, target_words INTEGER NOT NULL DEFAULT 2500, status TEXT NOT NULL DEFAULT 'active', outline_json TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS otlp_spans (span_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, name TEXT NOT NULL, start_ns INTEGER NOT NULL, end_ns INTEGER NOT NULL, attributes_json TEXT NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS calibration_specs (spec_id TEXT PRIMARY KEY, domain_id TEXT NOT NULL, source_mode TEXT NOT NULL, exemplar_count INTEGER NOT NULL DEFAULT 0, spec_json TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);"
-                "CREATE TABLE IF NOT EXISTS research_dossiers (dossier_id TEXT PRIMARY KEY, topic TEXT NOT NULL, domain_id TEXT NOT NULL, sources_count INTEGER NOT NULL DEFAULT 0, coverage_ratio REAL NOT NULL DEFAULT 0.0, dossier_json TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);"
-            )
-            cols = {str(r["name"]) for r in c.execute("PRAGMA table_info(writing_memories)").fetchall()}
-            for col, ddl in (("trust_tier", "TEXT NOT NULL DEFAULT 'observed'"), ("supersedes_slug", "TEXT NOT NULL DEFAULT ''"), ("superseded_by", "TEXT NOT NULL DEFAULT ''")):
-                if col not in cols:
-                    c.execute(f"ALTER TABLE writing_memories ADD COLUMN {col} {ddl}")
-            c.execute("PRAGMA user_version = 2;")
-            try:
-                c.execute("CREATE VIRTUAL TABLE IF NOT EXISTS writing_memories_fts USING fts5(slug, title, body, domain_id);")
-                self.fts5_enabled = True
-            except sqlite3.OperationalError:
-                self.fts5_enabled = False
+        mig = migrate_database(self.db_path)
+        self.fts5_enabled = bool(mig["fts5_enabled"])
     @contextlib.contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
@@ -236,9 +213,22 @@ class WriteHubStore:
         w, ps = ("WHERE domain_id=?", [domain_id]) if domain_id else ("", [])
         ps.append(max(1, min(100, int(limit))))
         return [{**json.loads(r["dossier_json"]), "updated_at": r["updated_at"]} for r in self._all(f"SELECT dossier_json,updated_at FROM research_dossiers {w} ORDER BY updated_at DESC LIMIT ?", ps)]
+    def save_pua_checkpoint(self, *, checkpoint_id: str, nonce: str, domain_id: str, operation: str, original_text: str, masked_text: str, registry: Mapping[str, str], surgical_brief: Sequence[Mapping[str, Any]]) -> None:
+        self._put("INSERT OR REPLACE INTO pua_checkpoints VALUES (?,?,?,?,?,?,?,?,?)", (checkpoint_id, nonce, domain_id, operation, original_text, masked_text, _JD(dict(registry)), _JD([dict(x) for x in surgical_brief]), time.time()))
+    def get_pua_checkpoint(self, checkpoint_id: str) -> Optional[Dict[str, Any]]:
+        rows = self._all("SELECT * FROM pua_checkpoints WHERE checkpoint_id=? LIMIT 1", (checkpoint_id,))
+        if not rows:
+            return None
+        r = dict(rows[0])
+        return {**r, "registry": json.loads(r["registry_json"]), "surgical_brief": json.loads(r["surgical_json"])}
+    def save_verified_citation(self, cite_hash: str, *, doi: str, title: str, verdict: str, retracted: bool, metadata: Mapping[str, Any]) -> None:
+        self._put("INSERT OR REPLACE INTO verified_citations VALUES (?,?,?,?,?,?,?)", (cite_hash, doi, title[:500], verdict, int(retracted), _JD(dict(metadata)), time.time()))
+    def get_verified_citation(self, cite_hash: str) -> Optional[Dict[str, Any]]:
+        rows = self._all("SELECT * FROM verified_citations WHERE cite_hash=? LIMIT 1", (cite_hash,))
+        return {**dict(rows[0]), "retracted": bool(rows[0]["retracted"]), "metadata": json.loads(rows[0]["metadata_json"])} if rows else None
     def stats(self) -> Dict[str, Any]:
         with self._connect() as c:
-            cnt = {t: int(c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("audit_runs", "evidence_ledgers", "learned_diff_rules", "handoff_receipts", "edit_diff_events", "writing_projects", "otlp_spans", "calibration_specs", "research_dossiers")}
+            cnt = {t: int(c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("audit_runs", "evidence_ledgers", "learned_diff_rules", "handoff_receipts", "edit_diff_events", "writing_projects", "otlp_spans", "calibration_specs", "research_dossiers", "verified_citations", "pua_checkpoints", "telemetry_events")}
             am = int(c.execute("SELECT COUNT(*) FROM writing_memories WHERE superseded_by IS NULL OR superseded_by=''").fetchone()[0])
             av = int(c.execute("SELECT COUNT(*) FROM voice_profiles WHERE superseded_by IS NULL OR superseded_by=''").fetchone()[0])
         return {"db_path": str(self.db_path), "fts5_enabled": self.fts5_enabled, "active_memories": am, "active_voice_profiles": av, **cnt}

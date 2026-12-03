@@ -970,6 +970,31 @@
       },
       "upstream": { "name": "write-hub/tui", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 5.0, "auto_action": "cli_only" }
+    },
+    {
+      "id": "inspector",
+      "slot": "surface",
+      "title": "Engineering Governance Profiler, Review-Pack & Upgrade Inspector",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/surfaces/inspector.py",
+      "import_path": "writehub.surfaces.inspector",
+      "required_paths": ["writehub/surfaces/inspector.py"],
+      "uses_slots": [],
+      "capabilities": ["surface:profile_pipeline", "surface:build_review_pack", "surface:check_upgrade_readiness"],
+      "contracts": {
+        "inputs": ["domain_id", "iterations", "git_range"],
+        "outputs": ["stages_ms", "receipt_sha256", "upgrade_readiness"],
+        "owned_tables": [],
+        "read_grants": ["telemetry_events", "audit_runs"]
+      },
+      "verify_cmd": "python -m writehub.cli module verify inspector --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify inspector --json",
+        "rollback_cmd": "python -m writehub.cli module disable inspector"
+      },
+      "upstream": { "name": "write-hub/inspector", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 5.0, "auto_action": "cli_arch_audit_only" }
     }
   ]
 }

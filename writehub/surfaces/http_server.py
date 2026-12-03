@@ -210,6 +210,21 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/modules":
             self._json(emit_status_receipt(), head_only=head_only)
             return
+        if path in ("/api/arch-audit", "/api/profile", "/api/review-pack", "/api/upgrade-check"):
+            insp = load_optional_module("inspector")
+            if insp is None:
+                self._json(detached_receipt("inspector"), head_only=head_only)
+                return
+            if path == "/api/arch-audit":
+                from ..kernel.arch_linter import audit_architecture
+                self._json(audit_architecture(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
+            elif path == "/api/profile":
+                self._json(insp.profile_pipeline(domain_id=qs.get("domain", ["tech_security_report"])[0], iterations=int(qs.get("iterations", ["10"])[0] or 10)), head_only=head_only)
+            elif path == "/api/review-pack":
+                self._json(insp.build_review_pack(git_range=qs.get("range", [""])[0]), head_only=head_only)
+            else:
+                self._json(insp.check_upgrade_readiness(), head_only=head_only)
+            return
         if path == "/api/bench":
             try:
                 it = int(qs.get("iterations", ["40"])[0] or 40)

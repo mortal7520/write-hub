@@ -33,6 +33,7 @@ from .blueprints import compile_writing_brief
 from .deriver import derive_multi_views
 from .hooks import run_hook
 from .hud import render_hud
+from .inspector import register_governance_cli
 from .longform_planner import plan_longform_document
 from .mcp_server import dispatch_tool, serve_stdio
 from .recipes import get_recipe
@@ -358,6 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--slot", default="")
     mp.add_argument("--json", action="store_true")
     mp.set_defaults(func=_cmd_module)
+    register_governance_cli(sub, _emit)
     return p
 
 

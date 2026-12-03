@@ -1,0 +1,46 @@
+{
+  "schema_version": "writehub-provenance/v1",
+  "project": "write-hub",
+  "version": "4.0.0",
+  "license": "MIT",
+  "runtime_dependencies": [],
+  "forbidden_spdx_prefixes": ["GPL", "AGPL", "LGPL", "SSPL"],
+  "architectural_references": [
+    {
+      "id": "tach",
+      "upstream": "https://github.com/tach-org/tach",
+      "license": "MIT",
+      "role": "Inspirational reference for WriteHub zero-dep AST module boundary & DAG contract linter (writehub/kernel/arch_linter.py)"
+    },
+    {
+      "id": "sepia",
+      "upstream": "https://github.com/Nanako0129/sepia",
+      "license": "MIT",
+      "role": "3-pass Outline/Refactor/Polish syntactic architecture adapted under PUA span locks"
+    },
+    {
+      "id": "refchecker",
+      "upstream": "https://github.com/markrussinovich/refchecker",
+      "license": "MIT",
+      "role": "Multi-source Crossref/OpenAlex/SemanticScholar/arXiv/DBLP bibliography verification pattern"
+    },
+    {
+      "id": "citegate",
+      "upstream": "https://github.com/chrisyangsong/citegate",
+      "license": "MIT",
+      "role": "Pre-submission retraction and citation-laundering gate design"
+    },
+    {
+      "id": "typst",
+      "upstream": "https://github.com/typst/typst",
+      "license": "Apache-2.0",
+      "role": "Optional external subprocess typesetter invoked by writehub/adapters/typst_compiler.py"
+    },
+    {
+      "id": "parl-cipher-gepa",
+      "upstream": "arXiv:2605.31545 / arXiv:2404.15269 / arXiv:2507.19457 / arXiv:2610.36717",
+      "license": "Academic-Paper-Reference",
+      "role": "Algorithmic references for discriminative rubric self-validation, k-NN preference retrieval, local blueprint curation, and objection isolation"
+    }
+  ]
+}

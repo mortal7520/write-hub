@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any, Dict, List, Mapping, Set, Tuple
+from ..kernel._quant import QUANTITY_RE, canonicalize_unit, parse_number_float, values_close
 from ..kernel.contracts import EvidenceFact, EvidenceLedger, FactDriftFinding
 from ..kernel.fast_core import WS_RE
 
@@ -16,23 +17,34 @@ MODULE_MANIFEST = {
     "fallback": "skip_in_audit",
 }
 
-_PCT_RE = re.compile(r"\d+(?:\.\d+)?%")
-_CURR_RE = re.compile(r"(?:[¥$€£]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|美元|USD|RMB|CNY))", re.I)
+_PCT_RE = re.compile(r"\d{1,3}(?:,\d{3})*(?:\.\d+)?%")
+_CURR_RE = re.compile(r"(?:[¥$€£]\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[万亿])?|\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[万亿])?\s*(?:元|美元|USD|RMB|CNY))", re.I)
 _VER_RE = re.compile(r"\bv?\d+\.\d+(?:\.\d+)?\b", re.I)
-_NUM_UNIT_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|s|sec|min|h|hr|GB|MB|KB|TB|px|fps|LUFS|scripts?|tests?|files?|modules?|chapters?|items?|cards?|slides?|pages?|endpoints?|bugs?|cases?)\b|\d+(?:\.\d+)?\s*(?:秒|分钟|小时|天|个月|年|字|个文件|个脚本|个模块|个测试|项测试|张图|张卡片|项|页|章|篇|集|倍|次|条|行)", re.I)
+_NUM_UNIT_RE = re.compile(
+    r"\b(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:万|亿)?\s*(?:ms|us|ns|s|sec|min|h|hr|GB|MB|KB|TB|px|fps|LUFS|users?|active\s+users?|nodes?|scripts?|tests?|files?|modules?|chapters?|items?|cards?|slides?|pages?|endpoints?|bugs?|cases?)\b"
+    r"|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:万|亿)\b"
+    r"|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:万|亿)?\s*(?:毫秒|微秒|秒|分钟|小时|天|个月|年|字|人|名|个节点|个文件|个脚本|个模块|个测试|项测试|张图|张卡片|项|页|章|篇|集|倍|次|条|行)",
+    re.I,
+)
 _DATE_RE = re.compile(r"\b(?:19|20)\d{2}(?:[-/.]\d{1,2}(?:[-/.]\d{1,2})?)?\b")
 _URL_RE = re.compile(r"https?://[^\s)>\]\"']+")
 _HTTP_RE = re.compile(r"\bHTTP\s*[1-5]\d{2}\b", re.I)
 _DIGITS_RE = re.compile(r"\d+(?:\.\d+)?")
 _UALIAS = {"sec": "s", "secs": "s", "hr": "h", "hrs": "h", "script": "scripts", "个脚本": "scripts", "file": "files", "个文件": "files", "module": "modules", "个模块": "modules", "test": "tests", "个测试": "tests", "项测试": "tests", "项单测": "tests", "item": "items", "项": "items", "bug": "bugs", "case": "cases", "card": "cards", "张图": "cards", "张卡片": "cards", "slide": "slides", "page": "pages", "chapter": "chapters", "endpoint": "endpoints"}
+def _canon_pair(raw_val: str) -> Tuple[float, str]:
+    m = QUANTITY_RE.search(raw_val.strip())
+    if not m:
+        return (-1.0, WS_RE.sub("", raw_val).lower())
+    sym, ip, dp, mag, unit = m.group(1) or "", m.group(2), m.group(3) or "", m.group(4) or "", m.group(5) or ""
+    val = parse_number_float(ip, dp, mag)
+    bu, fac = canonicalize_unit(sym, unit)
+    return (round(val * fac, 6), bu or "scalar")
+
+
 def _canon_val(kind: str, norm: str) -> str:
-    if kind == "currency":
-        if (m := re.match(r"^[¥](.+)|^(.+?)(?:元|rmb|cny)$", norm)):
-            return "cny:" + (m.group(1) or m.group(2))
-        if (m := re.match(r"^[$](.+)|^(.+?)(?:usd|美元)$", norm)):
-            return "usd:" + (m.group(1) or m.group(2))
-    if kind == "number_unit" and (m := re.match(r"^(\d+(?:\.\d+)?)(.+)$", norm)):
-        return m.group(1) + _UALIAS.get(m.group(2), m.group(2))
+    v, u = _canon_pair(norm)
+    if v >= 0.0 and kind in ("currency", "number_unit", "percentage"):
+        return f"{u}:{v:g}"
     return norm
 _INFLATION = (
     ("瞬间", "State exact measured duration."), ("零延迟", "State measured latency metric."),

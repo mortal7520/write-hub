@@ -1,4 +1,243 @@
-{"pack_id":"tech_security","rules":[
-["sec-marketing-fluff","b","\\b(?:catastrophic paradigm|unlocks the potential|game-changing exploit|seamless exploit|devastating impact beyond imagination)\\b","Hype '{match}' in spec; keep clinical"],
-{"i":"sec-missing-repro-marker","k":"conditional","tr":"\\b(?:IDOR|BOLA|XSS|SSRF|RCE|SQLi|vulnerability|exploit)\\b","rq":"(?:Steps to Reproduce|Reproduction|HTTP/|curl |POST |GET |Request|Impact|复现)","m":"Claim lacks proof/repro steps"}
-]}
+{
+  "pack_id": "tech_security",
+  "rules": [
+    [
+      "sec-marketing-fluff",
+      "b",
+      "\\b(?:catastrophic paradigm|unlocks the potential|game-changing exploit|seamless exploit|devastating impact beyond imagination)\\b",
+      "Hype '{match}' in spec; keep clinical"
+    ],
+    {
+      "i": "sec-missing-repro-marker",
+      "k": "conditional",
+      "tr": "\\b(?:IDOR|BOLA|XSS|SSRF|RCE|SQLi|vulnerability|exploit)\\b",
+      "rq": "(?:Steps to Reproduce|Reproduction|HTTP/|curl |POST |GET |Request|Impact|复现)",
+      "m": "Claim lacks proof/repro steps"
+    },
+    {
+      "i": "sec-vague-vuln-impact",
+      "sv": "r",
+      "l": [
+        "发现一处严重安全隐患可能导致不良后果",
+        "identified a critical security issue that could cause problems"
+      ],
+      "m": "模糊漏洞危害描述 '{match}'；写明CIA影响（如未授权RCE / 越权读取任意租户数据）与CVSS向量"
+    },
+    {
+      "i": "sec-unredacted-exploit-cred",
+      "sv": "b",
+      "l": [
+        "测试复现使用真实生产库root密码 Admin@Prod2026!",
+        "live customer JWT bearer token eyJhbGciOiJIUzI1NiIs"
+      ],
+      "m": "报告正文中残留未脱敏真实凭据 '{match}'；打码并立即轮换密钥"
+    },
+    {
+      "i": "sec-ssrf-loopback-blind",
+      "sv": "r",
+      "l": [
+        "allow arbitrary user URL fetch without checking 169.254.169.254 or 127.0.0.1",
+        "直接用urllib请求用户传入URL未拦截内网与云元数据地址"
+      ],
+      "m": "SSRF防护缺内网/元数据段校验提示 '{match}'；解析DNS后校验非私网/回环IP并禁重定向绕过"
+    },
+    {
+      "i": "sec-crypto-broken-algo",
+      "sv": "r",
+      "l": [
+        "采用MD5加固定盐存储用户登录密码",
+        "encrypt sensitive tokens using ECB mode DES"
+      ],
+      "m": "过时脆弱密码学方案 '{match}'；密码哈希改用 Argon2id/bcrypt，加密改用 AES-GCM/ChaCha20-Poly1305"
+    },
+    {
+      "i": "sec-sql-string-format",
+      "sv": "r",
+      "l": [
+        "cursor.execute(f'SELECT * FROM users WHERE name = {user}')",
+        "通过字符串拼接构造SQL查询语句"
+      ],
+      "m": "SQL拼接注入风险 '{match}'；统一使用参数化绑定占位符 `?`"
+    },
+    {
+      "i": "sec-remediation-just-upgrade",
+      "sv": "a",
+      "l": [
+        "修复建议：请加强安全意识并及时升级系统",
+        "remediation: follow security best practices"
+      ],
+      "m": "不可执行的空泛整改建议 '{match}'；给出精确补丁版本号、配置项或代码Diff"
+    },
+    {
+      "i": "sec-benchmark-no-p99",
+      "sv": "a",
+      "l": [
+        "系统平均响应时间仅为5ms表现极佳（隐去P99高达4200ms长尾抖动）",
+        "average latency is 4ms without tail percentiles"
+      ],
+      "m": "技术压测仅报均值掩盖长尾毛刺 '{match}'；同时报告 P50 / P95 / P99 与错误率"
+    },
+    {
+      "i": "sec-postmortem-blame-op",
+      "sv": "r",
+      "l": [
+        "本次线上P0事故系值班研发手滑误删所致已扣罚绩效",
+        "outage caused by careless engineer typing wrong command"
+      ],
+      "m": "技术复盘违背无指责原则 '{match}'；聚焦权限最小化、预演Dry-run与熔断缺失"
+    },
+    {
+      "i": "sec-shell-true-untrusted",
+      "sv": "r",
+      "l": [
+        "subprocess.Popen(user_cmd, shell=True)",
+        "直接将前端参数拼入 os.system 执行"
+      ],
+      "m": "命令注入高危模式 '{match}'；禁用 `shell=True`，改传参数列表 `Sequence[str]`"
+    },
+    {
+      "i": "sec-cors-wildcard-cred",
+      "sv": "r",
+      "l": [
+        "Access-Control-Allow-Origin: * 配合 Allow-Credentials: true",
+        "回环守护进程未校验 Host 与 Origin 请求头"
+      ],
+      "m": "跨域/DNS重绑定防护缺失 '{match}'；严格白名单校验 Origin 与 Host"
+    },
+    {
+      "i": "sec-deserialization-pickle",
+      "sv": "r",
+      "l": [
+        "对公网不可信HTTP请求体直接调用 pickle.loads 或 yaml.load",
+        "untrusted pickle.loads on network payload"
+      ],
+      "m": "不安全反序列化导致RCE '{match}'；网络边界仅用 `json.loads` 或 `yaml.safe_load`"
+    },
+    {
+      "i": "sec-path-traversal-join",
+      "sv": "r",
+      "l": [
+        "open(os.path.join(base_dir, request_filename)) 未校验 resolve().is_relative_to",
+        "未拦截 ../ 路径穿越读取任意文件"
+      ],
+      "m": "目录穿越风险 '{match}'；`resolve()` 后强制校验 `is_relative_to(base_dir)`"
+    },
+    {
+      "i": "sec-regex-redos-nested",
+      "sv": "r",
+      "l": [
+        "使用嵌套量词正则 (a+)+$ 匹配不可信长文本输入",
+        "catastrophic backtracking regex on user input"
+      ],
+      "m": "ReDoS正则回溯炸弹风险 '{match}'；改用线性扫描、Trie或限制输入长度上限"
+    },
+    {
+      "i": "sec-timeout-infinite-io",
+      "sv": "a",
+      "l": [
+        "requests.get(url) 未设置 timeout 超时参数",
+        "外部子进程或网络调用无限阻塞无超时熔断"
+      ],
+      "m": "外部I/O缺超时保护 '{match}'；所有网络与子进程调用必须显式传入 `timeout`"
+    },
+    {
+      "i": "sec-silent-catch-all",
+      "sv": "r",
+      "l": [
+        "捕获全部异常后静默忽略返回成功状态",
+        "swallowing exceptions silently on auth check failure"
+      ],
+      "m": "安全检查静默吞异常Fail-Open隐患 '{match}'；鉴权与完整性校验必须 Fail-Closed"
+    },
+    {
+      "i": "sec-ai-slop-tech-blog",
+      "sv": "r",
+      "l": [
+        "在云原生与大模型百花齐放的今天高可用架构犹如定海神针",
+        "in today's ever-evolving cybersecurity threat landscape"
+      ],
+      "m": "技术报告混入公关套话 '{match}'；直奔拓扑图、复现步骤与压测数据"
+    },
+    {
+      "i": "sec-log-sensitive-pii",
+      "sv": "r",
+      "l": [
+        "在DEBUG日志中完整打印用户明文密码与银行卡CVV",
+        "logging raw Authorization header in plaintext"
+      ],
+      "m": "日志明文落盘敏感凭据 '{match}'；接入结构化脱敏过滤器"
+    },
+    {
+      "i": "sec-temp-file-race",
+      "sv": "a",
+      "l": [
+        "使用固定文件名 /tmp/app_temp.txt 写入临时敏感数据",
+        "predictable world-readable path in /tmp"
+      ],
+      "m": "可预测临时文件竞态风险 '{match}'；使用 `tempfile.NamedTemporaryFile` 或 `TemporaryDirectory`"
+    },
+    {
+      "i": "sec-jwt-alg-none",
+      "sv": "r",
+      "l": [
+        "jwt.decode(token, verify=False) 或信任头部 alg=none",
+        "skipping signature verification on session token"
+      ],
+      "m": "令牌签名校验绕过 '{match}'；强制绑定验签公钥与允许算法列表"
+    },
+    {
+      "i": "sec-supply-chain-unpinned",
+      "sv": "a",
+      "l": [
+        "CI构建直接拉取浮动 latest 标签镜像且不校验哈希",
+        "unpinned third-party GitHub Action on mutable tag"
+      ],
+      "m": "供应链浮动版本风险 '{match}'；锁定完整 commit SHA256 或不可变摘要"
+    },
+    {
+      "i": "sec-concurrency-toctou",
+      "sv": "a",
+      "l": [
+        "先 if os.path.exists 再打开写入进行权限判断",
+        "non-atomic check-then-act on shared state without lock"
+      ],
+      "m": "TOCTOU竞态条件提示 '{match}'；改用原子 `O_CREAT|O_EXCL`、事务或互斥锁"
+    },
+    {
+      "i": "sec-memory-unbounded-read",
+      "sv": "a",
+      "l": [
+        "conn.rfile.read() 不限 Content-Length 直接读入内存",
+        "unbounded payload read vulnerable to OOM DoS"
+      ],
+      "m": "无界请求体导致内存耗尽风险 '{match}'；强制校验最大字节上限（如 <= 2MB）"
+    },
+    {
+      "i": "sec-timeline-no-utc",
+      "sv": "a",
+      "l": [
+        "大概下午三点多系统开始报错（未注明时区与精确秒级时间戳）",
+        "incident timestamps mixed local timezones without UTC offset"
+      ],
+      "m": "应急时间线缺统一时区基准 '{match}'；全篇统一标注 ISO-8601 UTC 或明确偏移量"
+    },
+    {
+      "i": "sec-claiming-unhackable",
+      "sv": "r",
+      "l": [
+        "本系统经过加固已达到100%绝对安全永远无法被攻破",
+        "mathematically unhackable zero-risk architecture"
+      ],
+      "m": "安全报告忌用绝对无懈可击承诺 '{match}'；明确威胁模型边界与已知假设"
+    },
+    {
+      "i": "sec-missing-rollback-step",
+      "sv": "a",
+      "l": [
+        "变更方案仅含正向升级脚本未准备回滚命令与数据快照",
+        "deployment runbook lacks rollback verification step"
+      ],
+      "m": "生产变更方案缺回滚预案 '{match}'；补齐一键回滚命令与回滚验证指标"
+    }
+  ]
+}

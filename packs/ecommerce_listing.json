@@ -1,5 +1,251 @@
-{"pack_id":"ecommerce_listing","rules":[
-["ecom-hype-spam","b","(?:！！+|全网最低|绝对稳定|闭眼入|假一赔万|不买后悔|史低神价|仅此一家)","Marketplace hype '{match}'; write as peer"],
-["ecom-internal-leak","b","(?:待审核|内部草稿|请勿外传|TODO:|待补截图|自查得分)","Internal leak '{match}'; strip path"],
-{"i":"ecom-missing-delivery-boundary","k":"conditional","sv":"r","tr":"(?:拍下|网盘|压缩包|脚本|模板|自动发)","rq":"(?:清单|文件|格式|适用|合适|边界|虚拟|不可)","m":"Missing delivery/spec boundary"}
-]}
+{
+  "pack_id": "ecommerce_listing",
+  "rules": [
+    [
+      "ecom-hype-spam",
+      "b",
+      "(?:！！+|全网最低|绝对稳定|闭眼入|假一赔万|不买后悔|史低神价|仅此一家)",
+      "Marketplace hype '{match}'; write as peer"
+    ],
+    [
+      "ecom-internal-leak",
+      "b",
+      "(?:待审核|内部草稿|请勿外传|TODO:|待补截图|自查得分)",
+      "Internal leak '{match}'; strip path"
+    ],
+    {
+      "i": "ecom-missing-delivery-boundary",
+      "k": "conditional",
+      "sv": "r",
+      "tr": "(?:拍下|网盘|压缩包|脚本|模板|自动发)",
+      "rq": "(?:清单|文件|格式|适用|合适|边界|虚拟|不可)",
+      "m": "Missing delivery/spec boundary"
+    },
+    {
+      "i": "ecom-vague-material",
+      "sv": "r",
+      "l": [
+        "精选优质高端面料打造",
+        "采用进口高品质神秘材质",
+        "严选上等环保原材"
+      ],
+      "m": "模糊材质描述 '{match}'；写明具体成分百分比与克重"
+    },
+    {
+      "i": "ecom-abstract-comfort",
+      "sv": "a",
+      "l": [
+        "穿上仿佛云端漫步般轻盈",
+        "带来前所未有的奢华触感体验"
+      ],
+      "m": "空泛体感形容 '{match}'；改为透气孔数、重量克数或弹力值"
+    },
+    {
+      "i": "ecom-missing-size-advice",
+      "sv": "a",
+      "l": [
+        "尺码标准大家随便拍即可",
+        "不挑身材胖瘦都能轻松驾驭"
+      ],
+      "m": "笼统尺码承诺 '{match}'；提供身高体重对照与版型偏码说明"
+    },
+    {
+      "i": "ecom-gift-hype-bury",
+      "sv": "a",
+      "l": [
+        "拍下即送超值豪华神秘大礼包",
+        "限量加赠价值千元的尊享好礼"
+      ],
+      "m": "赠品信息不透明 '{match}'；列明赠品具体名称与件数"
+    },
+    {
+      "i": "ecom-wash-care-missing",
+      "sv": "a",
+      "l": [
+        "随便怎么洗都不会变形掉色",
+        "免打理永不起球永不褪色"
+      ],
+      "m": "绝对化耐洗承诺 '{match}'；说明真实水洗温度与护理建议"
+    },
+    {
+      "i": "ecom-ai-en-bullet",
+      "sv": "r",
+      "l": [
+        "elevate your everyday lifestyle seamlessly",
+        "crafted with meticulous attention to every detail"
+      ],
+      "m": "Generic Amazon AI bullet '{match}'; lead with dimensions/wattage/use-case"
+    },
+    {
+      "i": "ecom-fake-review-quote",
+      "sv": "r",
+      "l": [
+        "买过的十万老铁全都哭着说好",
+        "全小区邻居都在追着我要链接"
+      ],
+      "m": "悬浮编造口碑 '{match}'；引用真实具体使用场景反馈"
+    },
+    {
+      "i": "ecom-spec-contradiction- cue",
+      "sv": "a",
+      "l": [
+        "轻至50克超大容量20升重型金属箱",
+        "静音零分贝澎湃万瓦大功率"
+      ],
+      "m": "参数常理冲突提示 '{match}'；核对实测重量与分贝值"
+    },
+    {
+      "i": "ecom-no-scene-anchor",
+      "sv": "a",
+      "l": [
+        "适用于日常生活中的各种多元场景",
+        "满足您全方位的不同使用需求"
+      ],
+      "m": "无场景锚点 '{match}'；写明通勤、露营或小户型厨房等具体场景"
+    },
+    {
+      "i": "ecom-aftersales-vague",
+      "sv": "a",
+      "l": [
+        "售后无忧有任何问题随时找客服",
+        "贴心售后团队为您保驾护航"
+      ],
+      "m": "泛化售后承诺 '{match}'；写明7天无理由、质保年限与换新规则"
+    },
+    {
+      "i": "ecom-color-poetic-only",
+      "sv": "a",
+      "l": [
+        "莫兰迪星辰大海幻彩流光色",
+        "绝美神仙显白氛围感配色"
+      ],
+      "m": "纯网感色名无实物参照 '{match}'；补充自然光实拍色差提示"
+    },
+    {
+      "i": "ecom-battery-vague",
+      "sv": "a",
+      "l": [
+        "超长续航告别电量焦虑一整年",
+        "充一次电用到天荒地老"
+      ],
+      "m": "续航夸张无工况 '{match}'；注明电池mAh与标准档实测小时数"
+    },
+    {
+      "i": "ecom-food-taste-slop",
+      "sv": "a",
+      "l": [
+        "好吃到舔手指根本停不下来",
+        "一口入魂刷新你对美食的认知"
+      ],
+      "m": "同质化美食套词 '{match}'；描述酥脆度、甜度比例与原料产地"
+    },
+    {
+      "i": "ecom-packaging-fluff",
+      "sv": "a",
+      "l": [
+        "大师级高颜值轻奢礼盒包装",
+        "送礼倍有面子瞬间拿捏高级感"
+      ],
+      "m": "空泛包装吹捧 '{match}'；写明礼盒尺寸、手提袋配置与防震内衬"
+    },
+    {
+      "i": "ecom-install-handwave",
+      "sv": "a",
+      "l": [
+        "有手就会一秒傻瓜式免工具安装",
+        "女生也能闭着眼睛轻松装好"
+      ],
+      "m": "安装难度轻描淡写 '{match}'；说明配件清单与预计安装分钟数"
+    },
+    {
+      "i": "ecom-comparison-unnamed",
+      "sv": "a",
+      "l": [
+        "秒杀市面上百元档普通平替款",
+        "品质远超同行三倍以上"
+      ],
+      "m": "无参照对比 '{match}'；用本品升级前后代参数对比"
+    },
+    {
+      "i": "ecom-bundle-math-vague",
+      "sv": "a",
+      "l": [
+        "多买多送算下来几乎不要钱",
+        "囤货装立省好几个亿"
+      ],
+      "m": "夸张省钱话术 '{match}'；算清件单价立减金额"
+    },
+    {
+      "i": "ecom-pet-product-vague",
+      "sv": "a",
+      "l": [
+        "毛孩子爱吃到把碗都舔穿",
+        "主子挑食克星营养全面拉满"
+      ],
+      "m": "宠物粮套词 '{match}'；标明粗蛋白含量、肉源占比与检测批次"
+    },
+    {
+      "i": "ecom-electronics-heat",
+      "sv": "a",
+      "l": [
+        "狂玩一天一夜冰凉完全不发热",
+        "零延迟零卡顿永不掉帧"
+      ],
+      "m": "数码绝对化性能词 '{match}'；给出室温30分钟满载温度与帧率曲线"
+    },
+    {
+      "i": "ecom-skincare-vague",
+      "sv": "a",
+      "l": [
+        "熬夜垮脸救星一夜回春少女肌",
+        "涂完毛孔瞬间隐形像剥壳鸡蛋"
+      ],
+      "m": "护肤夸大套话 '{match}'；写明核心活性物浓度与受试者28天数据"
+    },
+    {
+      "i": "ecom-appliance-noise",
+      "sv": "a",
+      "l": [
+        "安静得像呼吸一样完全听不见声音",
+        "图书馆级绝对静音不扰眠"
+      ],
+      "m": "静音无分贝值 '{match}'；标明睡眠档实测dB(A)数值"
+    },
+    {
+      "i": "ecom-ergonomic-hype",
+      "sv": "a",
+      "l": [
+        "黑科技人体工学久坐24小时不累腰",
+        "完美贴合每一寸脊椎曲线"
+      ],
+      "m": "人体工学泛谈 '{match}'；写明腰托可调行程、座深与网布承重"
+    },
+    {
+      "i": "ecom-shipping-vague",
+      "sv": "a",
+      "l": [
+        "闪电秒发眨眼就送到家门口",
+        "全国极速直达绝不耽误使用"
+      ],
+      "m": "物流承诺模糊 '{match}'；写明截单时间、发货仓与偏远地区说明"
+    },
+    {
+      "i": "ecom-en-allcaps-spam",
+      "sv": "r",
+      "l": [
+        "BEST QUALITY GUARANTEED BUY TODAY",
+        "100% SATISFACTION PREMIUM LUXURY"
+      ],
+      "m": "ALL-CAPS listing spam '{match}'; use sentence case specs"
+    },
+    {
+      "i": "ecom-missing-nonfit-honesty",
+      "sv": "a",
+      "l": [
+        "没有任何缺点闭眼买绝不踩雷",
+        "零差评完美神品挑不出毛病"
+      ],
+      "m": "缺乏诚实边界 '{match}'；主动说明不适用人群可显著降低退货率"
+    }
+  ]
+}

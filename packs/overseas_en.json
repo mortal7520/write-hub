@@ -1,4 +1,240 @@
-{"pack_id":"overseas_en","rules":[
-{"i":"en-saas-buzzword-soup","k":"occurrence","sv":"r","mc":1,"p":"\\b(?:next-gen|world-class|supercharge|revolutionize|frictionless|effortlessly|streamline|synergy|robust solution)\\b","m":"Generic SaaS '{match}'; show workflow"},
-["en-empty-cta","a","(?:Click here|Learn more here|Submit now)","Weak CTA '{match}'; name concrete step"]
-]}
+{
+  "pack_id": "overseas_en",
+  "rules": [
+    {
+      "i": "en-saas-buzzword-soup",
+      "k": "occurrence",
+      "sv": "r",
+      "mc": 1,
+      "p": "\\b(?:next-gen|world-class|supercharge|revolutionize|frictionless|effortlessly|streamline|synergy|robust solution)\\b",
+      "m": "Generic SaaS '{match}'; show workflow"
+    },
+    [
+      "en-empty-cta",
+      "a",
+      "(?:Click here|Learn more here|Submit now)",
+      "Weak CTA '{match}'; name concrete step"
+    ],
+    {
+      "i": "oen-chinglish-welcome",
+      "sv": "r",
+      "l": [
+        "warmly welcome global customers to negotiate cooperation",
+        "welcome to use our newest high-tech product"
+      ],
+      "m": "Literal CN->EN calque '{match}'; write direct idiomatic English"
+    },
+    {
+      "i": "oen-kindly-please-overload",
+      "sv": "r",
+      "l": [
+        "kindly please do the needful at your earliest convenience",
+        "please kindly be informed that your order is shipped"
+      ],
+      "m": "Stiff bureaucratic phrasing '{match}'; write 'Please review by Friday' / 'Your order shipped'"
+    },
+    {
+      "i": "oen-more-and-more",
+      "sv": "a",
+      "l": [
+        "more and more developers are choosing",
+        "with the rapid development of science and technology"
+      ],
+      "m": "Textbook translationese '{match}'; write 'More developers choose' or cite adoption numbers"
+    },
+    {
+      "i": "oen-dear-sir-madam-saas",
+      "sv": "r",
+      "l": [
+        "Dear Respected Sir or Madam,",
+        "Dear Valued Esteemed Customer,"
+      ],
+      "m": "Dated mail-merge salutation '{match}'; use first name or jump straight into the update"
+    },
+    {
+      "i": "oen-very-super-stack",
+      "sv": "a",
+      "l": [
+        "very very convenient and super high quality",
+        "extremely ultra reliable performance"
+      ],
+      "m": "Weak intensifier stacking '{match}'; use precise verbs and specs"
+    },
+    {
+      "i": "oen-pay-attention-to",
+      "sv": "a",
+      "l": [
+        "please pay high attention to the safety warning",
+        "users must pay attention to backup data"
+      ],
+      "m": "Calqued 'pay attention to' '{match}'; write 'Note:' or 'Back up your data before upgrading'"
+    },
+    {
+      "i": "oen-have-a-look",
+      "sv": "a",
+      "l": [
+        "click the button below to have a look at our pricing",
+        "let us take a brief look at the dashboard"
+      ],
+      "m": "Casual filler '{match}'; write 'See pricing' / 'View the dashboard'"
+    },
+    {
+      "i": "oen-not-only-inversion-err",
+      "sv": "r",
+      "l": [
+        "Not only it saves time, but also reduces cost",
+        "Not only we support Linux, also Windows"
+      ],
+      "m": "Uninverted 'Not only' clause '{match}'; write 'It not only saves time...' or 'Not only does it save...'"
+    },
+    {
+      "i": "oen-uncountable-plural-bug",
+      "sv": "r",
+      "l": [
+        "many useful informations and advices",
+        "advanced equipments and softwares",
+        "rich experiences in cloud"
+      ],
+      "m": "Uncountable noun pluralized '{match}'; use 'information', 'advice', 'equipment', 'software'"
+    },
+    {
+      "i": "oen-how-to-title-verb",
+      "sv": "a",
+      "l": [
+        "How to fastly configurate the parameters",
+        "make your workflow more efficiency"
+      ],
+      "m": "Morphological / grammar slip '{match}'; use 'configure parameters quickly' / 'more efficient'"
+    },
+    {
+      "i": "oen-according-to-me",
+      "sv": "a",
+      "l": [
+        "according to our opinion, this plan is feasible",
+        "in my personal point of view, we think"
+      ],
+      "m": "Redundant opinion marker '{match}'; state the recommendation directly"
+    },
+    {
+      "i": "oen-solve-painpoint-calque",
+      "sv": "a",
+      "l": [
+        "deeply empower overseas sellers to hit user pain points",
+        "create a closed-loop ecology for global brands"
+      ],
+      "m": "Translated CN business buzzwords '{match}'; use plain English outcomes ('cut checkout drop-off by 18%')"
+    },
+    {
+      "i": "oen-after-sale-singular",
+      "sv": "a",
+      "l": [
+        "24/7 intimate after-sale service",
+        "we provide VIP管家 butler service"
+      ],
+      "m": "Awkward service phrasing '{match}'; use '24/7 customer support' / 'dedicated account support'"
+    },
+    {
+      "i": "oen-price-cheap-connotation",
+      "sv": "a",
+      "l": [
+        "our product is very cheap and low-grade price",
+        "buy cheap SaaS subscription"
+      ],
+      "m": "'Cheap' implies low quality in EN copy '{match}'; use 'affordable', 'cost-effective', or exact '$9/mo'"
+    },
+    {
+      "i": "oen-propaganda-word",
+      "sv": "b",
+      "l": [
+        "brand propaganda video",
+        "product propaganda brochure"
+      ],
+      "m": "Mistranslated '宣传' as 'propaganda' '{match}'; use 'promo video' / 'product brochure'"
+    },
+    {
+      "i": "oen-demand-for-requirement",
+      "sv": "a",
+      "l": [
+        "submit your feature demands to our PM",
+        "satisfy customer's customized demands"
+      ],
+      "m": "'Demands' sounds confrontational '{match}'; use 'feature requests' or 'custom requirements'"
+    },
+    {
+      "i": "oen-normal-for-working",
+      "sv": "a",
+      "l": [
+        "the server status is normal now",
+        "payment function recovered to normal"
+      ],
+      "m": "Calqued '正常' '{match}'; use 'operational', 'healthy', or 'restored'"
+    },
+    {
+      "i": "oen-support-to-verb",
+      "sv": "r",
+      "l": [
+        "this plugin supports to export PDF files",
+        "we support to customize your theme"
+      ],
+      "m": "Ungrammatical 'support to + verb' '{match}'; use 'supports exporting PDFs' or 'lets you export PDFs'"
+    },
+    {
+      "i": "oen-obvious-patronizing",
+      "sv": "a",
+      "l": [
+        "obviously, you just need to click Settings",
+        "as anyone can easily see in the docs"
+      ],
+      "m": "Patronizing adverb '{match}' in docs/copy; remove 'obviously' / 'easily'"
+    },
+    {
+      "i": "oen-long-noun-pileup",
+      "sv": "a",
+      "l": [
+        "enterprise cloud multi-tenant customer data synchronization configuration module"
+      ],
+      "m": "7-noun pileup '{match}'; break up with prepositions or clearer naming"
+    },
+    {
+      "i": "oen-comma-splice-however",
+      "sv": "a",
+      "l": [
+        "the free tier includes 5 seats, however, enterprise adds SSO"
+      ],
+      "m": "Comma splice around 'however' '{match}'; use a semicolon or start a new sentence"
+    },
+    {
+      "i": "oen-blacklist-whitelist",
+      "sv": "a",
+      "l": [
+        "put user into blacklist",
+        "add IP to whitelist"
+      ],
+      "m": "Consider modern terminology '{match}'; 'blocklist' / 'allowlist' is standard in US/EU SaaS docs"
+    },
+    {
+      "i": "oen-yuan-in-en-pricing",
+      "sv": "a",
+      "l": [
+        "Pricing starts at 199 RMB Yuan per month"
+      ],
+      "m": "Domestic currency in global copy '{match}'; price in USD/EUR or localize by region"
+    },
+    {
+      "i": "oen-wechat-only-contact",
+      "sv": "a",
+      "l": [
+        "scan our WeChat QR code for global enterprise support"
+      ],
+      "m": "Region-locked support channel for overseas audience '{match}'; include email, Discord, or Slack"
+    },
+    {
+      "i": "oen-ai-closing-cheer",
+      "sv": "a",
+      "l": [
+        "Happy coding and may your journey be filled with boundless success!"
+      ],
+      "m": "Synthetic AI sign-off '{match}'; end cleanly with docs/support links"
+    }
+  ]
+}

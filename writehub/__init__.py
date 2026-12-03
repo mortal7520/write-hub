@@ -15,6 +15,7 @@ __version__ = "4.0.0"
 LEGACY_MODULE_MAP: Dict[str, str] = {
     "writehub.contracts": "writehub.kernel.contracts",
     "writehub.module_bus": "writehub.kernel.module_bus",
+    "writehub.tokenizer": "writehub.kernel.tokenizer",
     "writehub.fast_core": "writehub.kernel.fast_core",
     "writehub.polisher": "writehub.kernel.polisher_core",
     "writehub.polisher_core": "writehub.kernel.polisher_core",

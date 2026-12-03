@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import FENCED_CODE_RE, FRONTMATTER_RE, INLINE_CODE_RE, URL_RE, WS_RE, get_ir, mk_fnd, strip_frontmatter
 from ..kernel.registry import get_domain
+from ..kernel.tokenizer import segment_zh_compounds
 
 MODULE_MANIFEST = {
     "id": "voice_dna",
@@ -51,7 +52,12 @@ def _single(text: str, lang: str = "auto") -> Dict[str, Any]:
     is_en = lang == "en" or (int(m.get("hanzi_count", 0)) < 20 and int(m.get("word_count", 0)) > int(m.get("hanzi_count", 0)) * 2)
     p1, p2, p3 = (len(p.findall(body)) for p in (_POV_E if is_en else _POV_Z))
     ptot = max(1, p1 + p2 + p3)
-    toks = [w.lower() for w in _EKW_RE.findall(body) if w.lower() not in _STOP_E] if is_en else [w for w in _ZKW_RE.findall(body) if w not in _STOP_Z]
+    if is_en:
+        toks = [w.lower() for w in _EKW_RE.findall(body) if w.lower() not in _STOP_E]
+        sig_terms = [t for t, _ in Counter(toks).most_common(8)]
+    else:
+        zh_seg = segment_zh_compounds(body, top_k=8)
+        sig_terms = [t for t, _ in zh_seg] if zh_seg else [t for t, _ in Counter(w for w in _ZKW_RE.findall(body) if w not in _STOP_Z).most_common(8)]
     return {
         "language": "en" if is_en else "zh", "char_count": int(m.get("char_count", 0)),
         "sentence_mean": float(m.get("sentence_mean", 0.0)), "sentence_cv": float(m.get("sentence_cv", 0.0)),
@@ -60,7 +66,7 @@ def _single(text: str, lang: str = "auto") -> Dict[str, Any]:
         "particle_per_1k": 0.0 if is_en else round(len(_PART_RE.findall(body)) / scale, 2),
         "pronoun_mix": {"first": round(p1 / ptot, 3), "second": round(p2 / ptot, 3), "third": round(p3 / ptot, 3)},
         "punctuation_profile": {k: round(sum(body.count(c) for c in cs) / scale, 2) for k, cs in (("em_dash_per_1k", ("——", "--")), ("ellipsis_per_1k", ("……", "...")), ("exclamation_per_1k", ("！", "!")), ("question_per_1k", ("？", "?")), ("semicolon_per_1k", ("；", ";")))},
-        "signature_terms": [t for t, _ in Counter(toks).most_common(8)],
+        "signature_terms": sig_terms,
     }
 def extract_voice_dna(samples: Sequence[str] | str, *, profile_name: str = "custom", domain_id: str = "general_prose_biz") -> Dict[str, Any]:
     prof = get_domain(domain_id)

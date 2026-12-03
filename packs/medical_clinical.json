@@ -1,4 +1,253 @@
-{"pack_id":"medical_clinical","ex":["fc","fa"],"rules":[
-["med-absolute-cure-claim","b",["(?:包治百病|彻底根治|无任何副作用|永不复发|一吃就好)","\\b(?:miracle cure|100% effective cure|zero side effects guaranteed)\\b"],"Banned cure '{match}'; cite bounds"],
-{"i":"med-missing-disclaimer-patient","k":"conditional","sv":"r","tr":"(?:用药剂量|临床诊断|处方建议|\\bdosage\\b|\\bprescription\\b)","rq":"(?:遵医嘱|临床医生|医师评估|consult a (?:physician|clinician)|medical supervision)","m":"Dosing needs clinician supervision note"}
-]}
+{
+  "pack_id": "medical_clinical",
+  "ex": [
+    "fc",
+    "fa"
+  ],
+  "rules": [
+    [
+      "med-absolute-cure-claim",
+      "b",
+      [
+        "(?:包治百病|彻底根治|无任何副作用|永不复发|一吃就好)",
+        "\\b(?:miracle cure|100% effective cure|zero side effects guaranteed)\\b"
+      ],
+      "Banned cure '{match}'; cite bounds"
+    ],
+    {
+      "i": "med-missing-disclaimer-patient",
+      "k": "conditional",
+      "sv": "r",
+      "tr": "(?:用药剂量|临床诊断|处方建议|\\bdosage\\b|\\bprescription\\b)",
+      "rq": "(?:遵医嘱|临床医生|医师评估|consult a (?:physician|clinician)|medical supervision)",
+      "m": "Dosing needs clinician supervision note"
+    },
+    {
+      "i": "med-trailing-zero-dose",
+      "sv": "b",
+      "l": [
+        "5.0 mg",
+        "2.0 ml",
+        "1.0 mg",
+        "10.0 mg"
+      ],
+      "m": "Dangerous trailing zero in dosage '{match}' (JCAHO Do-Not-Use: '5.0 mg' misread as '50 mg'); write '5 mg'"
+    },
+    {
+      "i": "med-missing-leading-zero",
+      "sv": "b",
+      "l": [
+        "口服 .25 mg",
+        "注射 .5 ml",
+        "administer .125 mg"
+      ],
+      "m": "Missing leading zero '{match}' (misread as 25/5/125); write '0.25 mg'"
+    },
+    {
+      "i": "med-ambiguous-iu-ug",
+      "sv": "b",
+      "l": [
+        "皮下注射 500 IU",
+        "静推 200 μg 缩写为 mcg 混写 ug"
+      ],
+      "m": "High-risk abbreviation '{match}'; spell out 'units' or 'micrograms' per clinical style"
+    },
+    {
+      "i": "med-qod-qd-latin",
+      "sv": "b",
+      "l": [
+        "每日一次 qd 口服",
+        "隔日一次 qod 给药",
+        "take 1 tab q.o.d."
+      ],
+      "m": "Error-prone Latin frequency '{match}'; write 'once daily' / '每日1次'"
+    },
+    {
+      "i": "med-guaranteed-cure-patient",
+      "sv": "b",
+      "l": [
+        "本疗法保证100%彻底治愈绝不复发",
+        "guaranteed 100% permanent cure with zero side effects"
+      ],
+      "m": " unethical absolute clinical guarantee '{match}'; state evidence-based response rates"
+    },
+    {
+      "i": "med-self-stop-drug-advice",
+      "sv": "b",
+      "l": [
+        "感觉症状好转即可自行停用降压药或抗生素",
+        "stop taking your prescribed antibiotics as soon as you feel fine"
+      ],
+      "m": "Unsafe medication discontinuation advice '{match}'; require physician guidance"
+    },
+    {
+      "i": "med-missing-contraindication",
+      "sv": "r",
+      "l": [
+        "所有人群均可安全大剂量长期服用无需检查肝肾功能",
+        "safe for pregnant patients and infants without restriction"
+      ],
+      "m": "Blanket safety claim without contraindications '{match}'; list renal/hepatic/pregnancy cautions"
+    },
+    {
+      "i": "med-stigmatizing-label",
+      "sv": "a",
+      "l": [
+        "糖尿病人不自律导致血糖失控",
+        "non-compliant addict patient refused"
+      ],
+      "m": "Stigmatizing clinical phrasing '{match}'; use person-first neutral language ('person with diabetes')"
+    },
+    {
+      "i": "med-vague-emergency-redflag",
+      "sv": "r",
+      "l": [
+        "如出现胸痛呼吸困难等不适可先在家多喝热水观察几天",
+        "if experiencing severe chest pain, wait a few days to see"
+      ],
+      "m": "Delayed triage for red-flag symptoms '{match}'; instruct immediate emergency evaluation"
+    },
+    {
+      "i": "med-unverified-folk-remedy",
+      "sv": "b",
+      "l": [
+        "生吞偏方草药即可替代正规化疗放疗",
+        "drinking alkaline water cures late-stage malignancy"
+      ],
+      "m": "Harmful unproven替代 therapy claim '{match}'; ground strictly in clinical guidelines"
+    },
+    {
+      "i": "med-stat-relative-risk-only",
+      "sv": "a",
+      "l": [
+        "使患病风险惊人地暴增了200%（实际绝对风险从0.01%升至0.03%）",
+        "doubles mortality risk without baseline absolute rate"
+      ],
+      "m": "Relative risk reported without absolute risk baseline '{match}'; include ARR/NNT"
+    },
+    {
+      "i": "med-p-hacking-spin",
+      "sv": "r",
+      "l": [
+        "虽然p=0.28未达显著性但呈现出强烈的有效趋势证明有效",
+        "trend toward significance (p=0.31) confirms efficacy"
+      ],
+      "m": "Spinning non-significant trial result '{match}'; report null primary outcome objectively"
+    },
+    {
+      "i": "med-case-report-causal",
+      "sv": "r",
+      "l": [
+        "本例个案充分证明该药在全人群中均安全有效",
+        "single case report proves population-level efficacy"
+      ],
+      "m": "Overgeneralizing from N=1 case report '{match}'; frame as hypothesis-generating"
+    },
+    {
+      "i": "med-discharge-jargon-patient",
+      "sv": "a",
+      "l": [
+        "出院医嘱：谨防体位性低血压诱发一过性黑朦及晕厥发作",
+        "warn patient of orthostatic syncope secondary to idiopathy"
+      ],
+      "m": "Unexplained technical jargon in patient-facing leaflet '{match}'; add plain-language symptoms"
+    },
+    {
+      "i": "med-missing-route-of-admin",
+      "sv": "r",
+      "l": [
+        "给予肾上腺素 0.5 mg（未写肌注IM还是静注IV稀释度）",
+        "administer epinephrine 1 mg without route or concentration"
+      ],
+      "m": "Ambiguous administration route/concentration '{match}'; specify route (IM/IV) and dilution"
+    },
+    {
+      "i": "med-ms-mso4-confusion",
+      "sv": "b",
+      "l": [
+        "静注 MS 4 mg 镇痛",
+        "administer MSO4 2 mg IV"
+      ],
+      "m": "Banned abbreviation MS/MSO4 (morphine vs magnesium sulfate) '{match}'; write full drug name"
+    },
+    {
+      "i": "med-tiw-abbreviation",
+      "sv": "r",
+      "l": [
+        "每周三次 tiw 给药",
+        "administer t.i.w. subcutaneously"
+      ],
+      "m": "Confusable abbreviation 'tiw' (misread as tid) '{match}'; write '3 times weekly'"
+    },
+    {
+      "i": "med-cc-instead-of-ml",
+      "sv": "a",
+      "l": [
+        "抽取 5 cc 生理盐水冲管",
+        "inject 10 cc normal saline"
+      ],
+      "m": "Deprecated volume unit 'cc' (confusable with '00') '{match}'; use 'mL'"
+    },
+    {
+      "i": "med-patient-identifiable-leak",
+      "sv": "b",
+      "l": [
+        "患者张三，身份证号310101，手机号138，住址某某小区3号楼",
+        "patient SSN and full home street address in case study"
+      ],
+      "m": "PHI / patient privacy leak '{match}'; de-identify per HIPAA/PIPL before sharing"
+    },
+    {
+      "i": "med-pediatric-adult-flat",
+      "sv": "r",
+      "l": [
+        "儿童用量酌减看着喂半片即可",
+        "children take roughly half the adult pill"
+      ],
+      "m": "Imprecise pediatric dosing '{match}'; specify mg/kg body-weight calculation and max dose"
+    },
+    {
+      "i": "med-allergy-status-omitted",
+      "sv": "a",
+      "l": [
+        "直接开具青霉素类静滴（病史未记录过敏史阴性或皮试结果）"
+      ],
+      "m": "Antibiotic order note missing allergy check '{match}'; document NKDA or allergy status"
+    },
+    {
+      "i": "med-lab-unit-missing",
+      "sv": "a",
+      "l": [
+        "复查血钾 5.8、肌酐 145、血糖 11.2（均未标明mmol/L或mg/dL）"
+      ],
+      "m": "Lab values without units '{match}'; append SI or conventional reference units"
+    },
+    {
+      "i": "med-ai-empathy-hallucination",
+      "sv": "r",
+      "l": [
+        "作为您的AI主治医生我为您开具以下处方签",
+        "as your AI physician I diagnose you with"
+      ],
+      "m": "Unauthorized clinical persona '{match}'; present as educational/clinical-support draft"
+    },
+    {
+      "i": "med-informed-consent-coercive",
+      "sv": "r",
+      "l": [
+        "不签字手术一切后果自负医院概不抢救",
+        "sign immediately without questions"
+      ],
+      "m": "Coercive consent wording '{match}'; state risks, benefits, and alternatives clearly"
+    },
+    {
+      "i": "med-reference-guideline-undated",
+      "sv": "a",
+      "l": [
+        "根据最新临床指南推荐（未注明学会名称与发布年份）",
+        "per latest clinical guidelines without year"
+      ],
+      "m": "Undated guideline citation '{match}'; name society and year (e.g., AHA/ACC 2025)"
+    }
+  ]
+}

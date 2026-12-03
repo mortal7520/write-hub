@@ -191,7 +191,7 @@ def run_unified_audit(
         )
 
     if can_memo:
-        ev_k = (len(evidence_text or ""), hash(evidence_text or ""))
+        ev_k = _fast_key(evidence_text or "")
         mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS))
         pg = builtin_packs_gen()
         key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)

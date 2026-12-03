@@ -1,6 +1,259 @@
-{"pack_id":"everyday_writing","rules":[
-["everyday-email-bot-opener","b","(?:希望这封邮件(?:能)?找到你|非常感谢您的来信和宝贵时间|很高兴为您解答|I hope this email finds you well|Thank you for reaching out!)","Bot opener '{match}'; state intent first"],
-["everyday-hollow-closer","r","(?:如果您有任何问题[，,]?请随时联系我|如有任何疑问欢迎随时沟通|期待与您的进一步合作|Please do not hesitate to reach out|Let me know if you need anything else!)","Stiff closer '{match}'; give next step"],
-{"i":"everyday-overstructured-short-reply","k":"occurrence","mc":3,"p":"(?m)^\\s*(?:\\d+\\.|[-*])\\s+\\*\\*[^*\\n]{1,16}[：:]\\*\\*","ex":["fp","ec"],"m":"Over-structured '{match}'; use prose"},
-["everyday-fake-profundity","r","(?:这不仅是一次[^，。\n]{1,16}，更是一次|归根结底[，,]真正的|这何尝不是一种|At the end of the day,|More importantly, it reminds us)","Melodrama '{match}'; keep plain"]
-]}
+{
+  "pack_id": "everyday_writing",
+  "rules": [
+    [
+      "everyday-email-bot-opener",
+      "b",
+      "(?:希望这封邮件(?:能)?找到你|非常感谢您的来信和宝贵时间|很高兴为您解答|I hope this email finds you well|Thank you for reaching out!)",
+      "Bot opener '{match}'; state intent first"
+    ],
+    [
+      "everyday-hollow-closer",
+      "r",
+      "(?:如果您有任何问题[，,]?请随时联系我|如有任何疑问欢迎随时沟通|期待与您的进一步合作|Please do not hesitate to reach out|Let me know if you need anything else!)",
+      "Stiff closer '{match}'; give next step"
+    ],
+    {
+      "i": "everyday-overstructured-short-reply",
+      "k": "occurrence",
+      "mc": 3,
+      "p": "(?m)^\\s*(?:\\d+\\.|[-*])\\s+\\*\\*[^*\\n]{1,16}[：:]\\*\\*",
+      "ex": [
+        "fp",
+        "ec"
+      ],
+      "m": "Over-structured '{match}'; use prose"
+    },
+    [
+      "everyday-fake-profundity",
+      "r",
+      "(?:这不仅是一次[^，。\n]{1,16}，更是一次|归根结底[，,]真正的|这何尝不是一种|At the end of the day,|More importantly, it reminds us)",
+      "Melodrama '{match}'; keep plain"
+    ],
+    {
+      "i": "ev-robotic-email-open",
+      "sv": "r",
+      "l": [
+        "I hope this email finds you exceptionally well",
+        "I trust this message finds you in good spirits"
+      ],
+      "m": "Robotic AI email opener '{match}'; state context directly"
+    },
+    {
+      "i": "ev-over-formal-zh-chat",
+      "sv": "r",
+      "l": [
+        "敬启者：兹因明日会议时间有所调整",
+        "特此致函恳请贵方予以拨冗回复"
+      ],
+      "m": "日常沟通公文化 '{match}'；换用自然平实的口吻"
+    },
+    {
+      "i": "ev-ai-apology-loop",
+      "sv": "r",
+      "l": [
+        "非常抱歉给您带来了不必要的打扰与添麻烦",
+        "I sincerely apologize for any inconvenience this may have caused"
+      ],
+      "m": "过度卑微套话 '{match}'；简明表达调整事项即可"
+    },
+    {
+      "i": "ev-vague-meeting-ask",
+      "sv": "a",
+      "l": [
+        "找个时间我们拉齐一下相关事情",
+        "let's hop on a quick call sometime soon to sync"
+      ],
+      "m": "时间议题双模糊 '{match}'；直接给2个候选时段与1句话议题"
+    },
+    {
+      "i": "ev-passive-aggressive-remind",
+      "sv": "r",
+      "l": [
+        "per my previous three emails",
+        "正如我上一封消息已经明确强调过的"
+      ],
+      "m": "带刺追问措辞 '{match}'；改为中性确认当前卡点与截止点"
+    },
+    {
+      "i": "ev-hollow-gratitude-tail",
+      "sv": "a",
+      "l": [
+        "提前万分感谢您百忙之中的鼎力相助",
+        "thank you so very much in advance for your kind assistance"
+      ],
+      "m": "客套过重 '{match}'；一句“谢谢，辛苦确认”更自然"
+    },
+    {
+      "i": "ev-ai-bullet-chat",
+      "sv": "a",
+      "l": [
+        "以下是我为您整理的三个核心维度建议：",
+        "第一点：首先我们需要明确；第二点：其次"
+      ],
+      "m": "聊天消息像AI提纲 '{match}'；合并为两三句连贯人话"
+    },
+    {
+      "i": "ev-hedging-overload",
+      "sv": "a",
+      "l": [
+        "我个人初步感觉可能大概也许需要再看下",
+        "i just wanted to maybe quickly check if perhaps"
+      ],
+      "m": "过度犹豫词堆叠 '{match}'；明确给出你的判断"
+    },
+    {
+      "i": "ev-cold-abrupt-reject",
+      "sv": "a",
+      "l": [
+        "不行，这个需求做不了别找我",
+        "no that doesn't work for me at all"
+      ],
+      "m": "生硬回绝无替代方案 '{match}'；说明原因并给可行的备选时间或做法"
+    },
+    {
+      "i": "ev-fake-enthusiasm",
+      "sv": "a",
+      "l": [
+        "太棒啦收到您的反馈我感到无比振奋！",
+        "super thrilled and beyond excited to circle back!"
+      ],
+      "m": "塑料亢奋感 '{match}'；保持温和真诚的日常语气"
+    },
+    {
+      "i": "ev-burying-deadline",
+      "sv": "a",
+      "l": [
+        "如果方便的话近期帮忙看一下就行不急",
+        "whenever you get a chance before the board meeting"
+      ],
+      "m": "隐形截止期 '{match}'；明确写出“周四17:00前”"
+    },
+    {
+      "i": "ev-jargon-in-family-note",
+      "sv": "r",
+      "l": [
+        "针对本次家庭聚餐进行全流程复盘与赋能",
+        "赋能个人生活品质闭环"
+      ],
+      "m": "日常便签混入职场黑话 '{match}'；说家常人话"
+    },
+    {
+      "i": "ev-status-update-no-blocker",
+      "sv": "a",
+      "l": [
+        "目前各项工作正在稳步有序推进当中",
+        "things are progressing smoothly on all fronts"
+      ],
+      "m": "空洞周报套话 '{match}'；写明已完成项、百分比与下一步"
+    },
+    {
+      "i": "ev-thankyou-note-generic",
+      "sv": "a",
+      "l": [
+        "感谢您一直以来的支持与厚爱祝万事如意",
+        "thank you for being an amazing mentor and inspiration"
+      ],
+      "m": "贺卡式空泛感谢 '{match}'；提一件对方帮你的具体小事"
+    },
+    {
+      "i": "ev-decline-overexplain",
+      "sv": "a",
+      "l": [
+        "因为我早上要先去医院再去银行还要接孩子所以实在去不了",
+        "due to a complex series of overlapping personal errands"
+      ],
+      "m": "婉拒借口过细 '{match}'；简短致歉说明时段冲突即可"
+    },
+    {
+      "i": "ev-urgent-cry-wolf",
+      "sv": "a",
+      "l": [
+        "十万火急速回！！！在吗在吗在吗",
+        "URGENT PLS RESPOND ASAP!!!"
+      ],
+      "m": "在吗轰炸 '{match}'；直接把事由与所需决策一条发清"
+    },
+    {
+      "i": "ev-ai-summary-closing",
+      "sv": "a",
+      "l": [
+        "以上便是我的全部想法期待您的宝贵指示",
+        "please do not hesitate to reach out should you require further"
+      ],
+      "m": "客服模板腔收尾 '{match}'；自然收束如“你看这样安排合适吗？”"
+    },
+    {
+      "i": "ev-slack-wall-of-text",
+      "sv": "a",
+      "l": [
+        "关于这个问题我想从背景、现状、原因、方案、风险五个方面详细汇报",
+        "let me provide a comprehensive breakdown of the historical context"
+      ],
+      "m": "即时消息长篇大论 '{match}'；首行先写结论TL;DR"
+    },
+    {
+      "i": "ev-ambiguous-pronoun-task",
+      "sv": "a",
+      "l": [
+        "到时候大家一起把那块东西弄一下",
+        "somebody should probably look into fixing that soon"
+      ],
+      "m": "责任人与对象不明 '{match}'；写明谁在何时处理哪件事"
+    },
+    {
+      "i": "ev-condolence-cliche",
+      "sv": "a",
+      "l": [
+        "请务必节哀顺变切勿过度悲伤保重龙体",
+        "everything happens for a reason stay positive"
+      ],
+      "m": "不当安慰套话 '{match}'；简短真诚表达陪伴与具体可帮之事"
+    },
+    {
+      "i": "ev-feedback-sandwich-fake",
+      "sv": "a",
+      "l": [
+        "你平时真的特别优秀但是这次做得一塌糊涂不过依然看好你",
+        "you are amazing overall however this draft is unusable"
+      ],
+      "m": "机械三明治批评 '{match}'；对事不对人指出具体修改点"
+    },
+    {
+      "i": "ev-intro-email-no-optout",
+      "sv": "a",
+      "l": [
+        "我已经把你们俩拉群了你们必须深入合作一下",
+        "i expect the two of you to schedule a call immediately"
+      ],
+      "m": "强撮合无退路 '{match}'；用双边确认或留出礼貌婉拒空间"
+    },
+    {
+      "i": "ev-apology-excuse-chain",
+      "sv": "a",
+      "l": [
+        "迟到是因为闹钟没响加上电梯故障又遇到堵车",
+        "i missed the deadline because my wifi flickered"
+      ],
+      "m": "连环客观借口 '{match}'；直接承认延误并给交付成品"
+    },
+    {
+      "i": "ev-followup-guilt-trip",
+      "sv": "a",
+      "l": [
+        "看你一直已读不回是不是对我有什么意见",
+        "guessing you're too busy to care about this thread"
+      ],
+      "m": "情绪化揣测催办 '{match}'；温和询问是否需要补充材料"
+    },
+    {
+      "i": "ev-over-honorific-peer",
+      "sv": "a",
+      "l": [
+        "拜读了您刚才在群里发的精辟高见深受启发",
+        "humbly submitting my modest thoughts for your esteemed review"
+      ],
+      "m": "平级沟通捧杀腔 '{match}'；用平等清爽的同事语气"
+    }
+  ]
+}

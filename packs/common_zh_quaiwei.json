@@ -1,8 +1,313 @@
-{"pack_id":"common_zh_quaiwei","rules":[
-["zh-grandiose-opener","b","(?:在当今数字化时代|随着人工智能的飞速发展|在快速变化的时代背景下)","Macro opener '{match}'; open on facts"],
-{"i":"zh-signpost-scaffold","sv":"b","p":"(?:接下来让我们|让我们深入探讨|总而言之|综上所述|值得注意的是|不可否认的是)","ex":["fp"],"m":"AI signpost '{match}'; cut filler"},
-{"i":"zh-false-antithesis","k":"occurrence","sv":"r","mc":1,"p":"不是[^，。\n]{1,18}，而是[^，。\n]{1,24}","m":"Contrast cluster; state claim directly"},
-{"i":"zh-buzzword-inflation","k":"occurrence","sv":"b","m1k":1.5,"p":"(?:赋能|闭环|抓手|底层逻辑|全景拆解|保姆级|重塑格局)","m":"Buzzword overload; use concrete verbs"},
-{"i":"zh-repeated-paragraph-openers","k":"repetition","sv":"r","pc":5,"mo":2,"m":"Repeated openers; vary entries"},
-{"i":"zh-mobile-sentence-burstiness","k":"metric","mt":"sentence_cv","mn":0.22,"mg":400,"ex":["fp","ec"],"m":"Flat cadence; mix short & long beats"}
-]}
+{
+  "pack_id": "common_zh_quaiwei",
+  "rules": [
+    [
+      "zh-grandiose-opener",
+      "b",
+      "(?:在当今数字化时代|随着人工智能的飞速发展|在快速变化的时代背景下)",
+      "Macro opener '{match}'; open on facts"
+    ],
+    {
+      "i": "zh-signpost-scaffold",
+      "sv": "b",
+      "p": "(?:接下来让我们|让我们深入探讨|总而言之|综上所述|值得注意的是|不可否认的是)",
+      "ex": [
+        "fp"
+      ],
+      "m": "AI signpost '{match}'; cut filler"
+    },
+    {
+      "i": "zh-false-antithesis",
+      "k": "occurrence",
+      "sv": "r",
+      "mc": 1,
+      "p": "不是[^，。\n]{1,18}，而是[^，。\n]{1,24}",
+      "m": "Contrast cluster; state claim directly"
+    },
+    {
+      "i": "zh-buzzword-inflation",
+      "k": "occurrence",
+      "sv": "b",
+      "m1k": 1.5,
+      "p": "(?:赋能|闭环|抓手|底层逻辑|全景拆解|保姆级|重塑格局)",
+      "m": "Buzzword overload; use concrete verbs"
+    },
+    {
+      "i": "zh-repeated-paragraph-openers",
+      "k": "repetition",
+      "sv": "r",
+      "pc": 5,
+      "mo": 2,
+      "m": "Repeated openers; vary entries"
+    },
+    {
+      "i": "zh-mobile-sentence-burstiness",
+      "k": "metric",
+      "mt": "sentence_cv",
+      "mn": 0.22,
+      "mg": 400,
+      "ex": [
+        "fp",
+        "ec"
+      ],
+      "m": "Flat cadence; mix short & long beats"
+    },
+    {
+      "i": "zh-slop-wave-era",
+      "sv": "b",
+      "l": [
+        "在这个瞬息万变的技术浪潮中",
+        "在波澜壮阔的时代浪潮下",
+        "站在数字文明的十字路口"
+      ],
+      "m": "宏大叙事开场 '{match}'；直接写事实"
+    },
+    {
+      "i": "zh-slop-moat-cliche",
+      "sv": "r",
+      "l": [
+        "构筑了坚实的护城河",
+        "打造了不可逾越的护城河",
+        "筑牢核心竞争壁垒"
+      ],
+      "m": "空洞商业隐喻 '{match}'；说明具体技术或成本优势"
+    },
+    {
+      "i": "zh-slop-light-verb-analyze",
+      "sv": "r",
+      "l": [
+        "进行了深入的剖析",
+        "进行了全面的梳理",
+        "展开了深度的探讨",
+        "进行了系统性的阐述"
+      ],
+      "m": "形式动词冗长 '{match}'；改用及物动词直述"
+    },
+    {
+      "i": "zh-slop-new-height",
+      "sv": "r",
+      "l": [
+        "推向了一个全新的高度",
+        "迈上了全新的台阶",
+        "开启了崭新的篇章",
+        "注入了源源不断的活力"
+      ],
+      "m": "套话拔高 '{match}'；给出量化变化"
+    },
+    {
+      "i": "zh-slop-matrix-linkage",
+      "sv": "r",
+      "l": [
+        "形成多维联动矩阵",
+        "打通全链路生态闭环",
+        "实现全场景深度赋能",
+        "构建全方位协同体系"
+      ],
+      "m": "黑话堆砌 '{match}'；写明具体模块与接口"
+    },
+    {
+      "i": "zh-slop-ai-self-ref",
+      "sv": "b",
+      "l": [
+        "作为一名人工智能语言模型",
+        "作为一个AI助手",
+        "我无法提供实时信息",
+        "根据我的知识截止日期"
+      ],
+      "m": "AI 身份残留 '{match}'；必须删除"
+    },
+    {
+      "i": "zh-slop-undeniable",
+      "sv": "a",
+      "l": [
+        "毋庸置疑的是",
+        "显而易见的是",
+        "不言而喻的是",
+        "毫无疑问的是"
+      ],
+      "m": "空洞断言 '{match}'；用数据代替修饰"
+    },
+    {
+      "i": "zh-slop-double-sword",
+      "sv": "a",
+      "l": [
+        "是一把双刃剑",
+        "硬币的另一面是",
+        "机遇与挑战并存"
+      ],
+      "m": "陈旧套语 '{match}'；直接写具体利弊边界"
+    },
+    {
+      "i": "zh-slop-from-0-to-1",
+      "sv": "a",
+      "l": [
+        "实现从0到1的突破",
+        "完成从1到100的裂变",
+        "打通最后一公里"
+      ],
+      "m": "泛化口号 '{match}'；写明起止指标"
+    },
+    {
+      "i": "zh-slop-painpoint-hit",
+      "sv": "r",
+      "l": [
+        "精准击中用户痛点",
+        "深度洞察行业趋势",
+        "引爆全网关注热潮"
+      ],
+      "m": "自夸式形容 '{match}'；摆出实测样本"
+    },
+    {
+      "i": "zh-slop-leapfrog",
+      "sv": "r",
+      "l": [
+        "实现了跨越式的升级",
+        "迎来了质的飞跃",
+        "带来了颠覆性的变革",
+        "掀起了新一轮革命"
+      ],
+      "m": "浮夸修饰 '{match}'；改为具体倍率或时延"
+    },
+    {
+      "i": "zh-slop-as-we-all-know",
+      "sv": "a",
+      "l": [
+        "正如我们所熟知的那样",
+        "大家有目共睹的是",
+        "放眼整个行业来看"
+      ],
+      "m": "无效铺垫 '{match}'；删去起手空话"
+    },
+    {
+      "i": "zh-slop-summary-tail",
+      "sv": "r",
+      "l": [
+        "总而言之言而总之",
+        "展望未来我们有理由相信",
+        "让我们拭目以待未来的表现"
+      ],
+      "m": "总结腔收尾 '{match}'；停在最后一条事实"
+    },
+    {
+      "i": "zh-slop-granularity",
+      "sv": "r",
+      "l": [
+        "颗粒度对齐",
+        "拉齐认知水位",
+        "沉淀方法论资产",
+        "输出组合拳打法"
+      ],
+      "m": "互联网黑话 '{match}'；换为平实中文"
+    },
+    {
+      "i": "zh-slop-mental-model",
+      "sv": "r",
+      "l": [
+        "占领用户心智高地",
+        "重塑消费心智模型",
+        "击穿圈层壁垒"
+      ],
+      "m": "营销空话 '{match}'；说明留存或转化率"
+    },
+    {
+      "i": "zh-slop-empower-verb",
+      "sv": "a",
+      "l": [
+        "为其提供强有力的支撑",
+        "发挥着举足轻重的作用",
+        "扮演着不可或缺的角色"
+      ],
+      "m": "冗余谓语 '{match}'；直接写做了什么"
+    },
+    {
+      "i": "zh-slop-not-only-hollow",
+      "sv": "a",
+      "l": [
+        "不仅如此更重要的是",
+        "换句话说也就是意味着",
+        "从某种意义上来讲"
+      ],
+      "m": "水词连接 '{match}'；精简衔接"
+    },
+    {
+      "i": "zh-slop-paradigm-zh",
+      "sv": "r",
+      "l": [
+        "重构底层商业范式",
+        "引领未来技术风向标",
+        "开辟全新增长第二曲线"
+      ],
+      "m": "概念包装 '{match}'；写出真实收入或性能"
+    },
+    {
+      "i": "zh-slop-warmth-tech",
+      "sv": "a",
+      "l": [
+        "让科技充满人文温度",
+        "用匠心打磨每一处细节",
+        "致敬每一位奋斗者"
+      ],
+      "m": "煽情套话 '{match}'；展示具体交互改进"
+    },
+    {
+      "i": "zh-slop-placeholder-cite",
+      "sv": "b",
+      "l": [
+        "[此处补充数据]",
+        "[待插入参考文献]",
+        "【数据待核实】"
+      ],
+      "m": "未完成占位符 '{match}'；补齐后再交付"
+    },
+    {
+      "i": "zh-slop-rhetorical-chain",
+      "sv": "a",
+      "l": [
+        "难道我们不应该深思吗",
+        "这背后究竟隐藏着什么秘密呢",
+        "答案其实不言自明"
+      ],
+      "m": "设问腔 '{match}'；直接给出结论"
+    },
+    {
+      "i": "zh-slop-adjective-stack",
+      "sv": "r",
+      "l": [
+        "卓越非凡的架构设计",
+        "极致丝滑的操作体验",
+        "无与伦比的性能表现"
+      ],
+      "m": "形容词堆叠 '{match}'；用基准测试说话"
+    },
+    {
+      "i": "zh-slop-with-deepening",
+      "sv": "a",
+      "l": [
+        "随着技术应用的不断深入",
+        "伴随着产业升级的持续推进",
+        "在政策红利的持续释放下"
+      ],
+      "m": "公文化套头 '{match}'；非公文语体请删去"
+    },
+    {
+      "i": "zh-slop-in-a-nutshell",
+      "sv": "a",
+      "l": [
+        "归根结底一句话",
+        "说白了核心就是",
+        "剥离表象看本质"
+      ],
+      "m": "口头禅冗余 '{match}'；直陈主旨"
+    },
+    {
+      "i": "zh-slop-all-in-one",
+      "sv": "r",
+      "l": [
+        "一站式全能神器",
+        "保姆级喂饭教程",
+        "零基础小白秒懂攻略"
+      ],
+      "m": "标题党套词 '{match}'；准确描述适用范围"
+    }
+  ]
+}

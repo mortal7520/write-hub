@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import pickle
 import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v4"
 
 _META = frozenset(".^$*+?{}[]\\|()")
 _SEV = {"b": "blocking", "r": "review_required", "a": "advisory"}
@@ -18,7 +21,7 @@ _REG = {
     "az": "academic_zh", "ln": "legal_normative", "od": "official_document",
 }
 _KEXP = {
-    "i": "id", "k": "kind", "sv": "severity", "p": "patterns", "m": "message", "s": "suggestion",
+    "i": "id", "k": "kind", "sv": "severity", "p": "patterns", "l": "literals", "m": "message", "s": "suggestion",
     "ex": "exempt_registers", "mc": "max_count", "m1k": "max_per_1k", "mt": "metric",
     "mn": "min_value", "mx": "max_value", "mg": "min_chars_before_check", "tr": "trigger_pattern",
     "rq": "requires_pattern", "pc": "prefix_chars", "mo": "max_consecutive_openers",
@@ -83,7 +86,7 @@ def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
 
 def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
     raw = json.loads(raw_b.decode("utf-8-sig"))
-    rules, always, pf_lits, pf_ok = [], [], [], True
+    rules, non_lit_rules, pf_lits, pf_ok = [], [], [], True
     for item in raw.get("rules", ()):
         if isinstance(item, (list, tuple)):
             r: Dict[str, Any] = {
@@ -96,7 +99,7 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         elif isinstance(item, Mapping):
             r = {
                 _KEXP.get(k, k): (
-                    [v] if (_KEXP.get(k, k) == "patterns" and isinstance(v, str))
+                    [v] if (_KEXP.get(k, k) in ("patterns", "literals") and isinstance(v, str))
                     else (_SEV.get(str(v).lower(), str(v).lower()) if _KEXP.get(k, k) == "severity" else v)
                 )
                 for k, v in item.items()
@@ -111,7 +114,7 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         r["_mk"] = bool(r.get("mask_code", True))
         r["_flags"] = fl
         r["_exempt"] = frozenset(_REG.get(str(x), str(x)) for x in r.get("exempt_registers", ()))
-        lits, rxs, has_rx = [], [], False
+        lits, rxs, has_rx = [str(x) for x in (r.get("literals") or ()) if str(x)], [], False
         ps = [str(x) for x in r.get("patterns", ())] + ([str(r["pattern"])] if r.get("pattern") else [])
         for p in ps:
             lp = extract_literal_terms(p)
@@ -120,16 +123,18 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
             else:
                 has_rx = True
                 rxs.append(re.compile(p, flags=fl))
-        if lits and (tp := compile_trie_regex(lits, flags=fl)) is not None:
+        pure_lits = bool(r.get("literals")) and not ps and not has_rx
+        if not pure_lits and lits and (tp := compile_trie_regex(lits, flags=fl)) is not None:
             rxs.insert(0, tp)
         r["_compiled"] = tuple(rxs)
+        r["_pure_lits"] = tuple((x, x.lower()) for x in lits) if pure_lits else ()
         l1 = lits[0] if (len(lits) == 1 and len(rxs) == 1) else ""
         r["_lit1"], r["_lit1_low"] = l1, (l1.lower() if l1 else "")
         hs = tuple(str(x).lower() for x in (r.get("hints") or ()))
         r["_hints"] = hs or (
             _auto_hints((str(r["trigger_pattern"]),))
             if (r["_k"] == "conditional" and r.get("trigger_pattern"))
-            else (_auto_hints(ps) if (ps and not l1) else ())
+            else (tuple(dict.fromkeys(x.lower() for x in lits)) if (lits and not l1 and not has_rx) else (_auto_hints(ps) if (ps and not l1) else ()))
         )
         r["_trig_lit"] = tuple(extract_literal_terms(str(r.get("trigger_pattern", ""))) or ())
         if r.get("trigger_pattern"):
@@ -137,21 +142,25 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         if r.get("requires_pattern"):
             r["_req_re"] = re.compile(str(r["requires_pattern"]), flags=fl)
         rules.append(r)
-        if r["kind"] in ("repetition", "metric") or not r["_mk"]:
-            always.append(r)
-        elif not has_rx and lits and r["_k"] != "conditional":
+        if r["kind"] in ("repetition", "metric") or not r["_mk"] or has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
+            non_lit_rules.append(r)
+            if has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
+                pf_ok = False
+        elif lits and r["_k"] != "conditional":
             pf_lits.extend(lits)
         elif r["_k"] == "conditional" and r["_trig_lit"]:
             pf_lits.extend(r["_trig_lit"])
         else:
+            non_lit_rules.append(r)
             pf_ok = False
-    pf = compile_trie_regex(pf_lits, flags=re.I) if (pf_ok and len(rules) >= 6 and pf_lits) else None
+    lit_tuple = tuple(dict.fromkeys(x.lower() for x in pf_lits if x)) if len(pf_lits) >= 4 else ()
     return {
         "pack_id": str(raw.get("pack_id", path.stem)),
         "exempt_registers": frozenset(_REG.get(str(x), str(x)) for x in (raw.get("exempt_registers") or raw.get("ex") or ())),
         "rules": tuple(rules),
-        "_prefilter": pf,
-        "_always_rules": tuple(always),
+        "_prefilter": None,
+        "_lit_tuple": lit_tuple,
+        "_always_rules": tuple(non_lit_rules),
     }
 
 
@@ -179,3 +188,40 @@ def load_pack_cached(
         if int(epoch_getter()) == ep:
             pack_cache[key] = (raw_b, pk)
     return pk
+
+
+def _snapshot_path() -> Path:
+    env_home = os.environ.get("WRITEHUB_HOME", "").strip()
+    if env_home:
+        return Path(env_home) / "data" / "packs_compiled.pkl"
+    env_data = os.environ.get("WRITEHUB_DATA_DIR", "").strip()
+    if env_data:
+        return Path(env_data) / "packs_compiled.pkl"
+    return Path.home() / ".writehub" / "data" / "packs_compiled.pkl"
+
+
+def load_packs_snapshot(packs_dir: Path) -> Dict[str, Dict[str, Any]]:
+    pdir = Path(packs_dir)
+    files = sorted(pdir.glob("*.json"))
+    sig = tuple((p.name, int(st.st_mtime_ns), int(st.st_size)) for p in files for st in (p.stat(),))
+    no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
+    spath = _snapshot_path()
+    if not no_c and spath.is_file():
+        try:
+            cached = pickle.loads(spath.read_bytes())
+            if isinstance(cached, dict) and cached.get("schema") == SNAPSHOT_SCHEMA and cached.get("sig") == sig:
+                return dict(cached["packs"])
+        except Exception as exc:
+            _ = exc
+    compiled: Dict[str, Dict[str, Any]] = {}
+    for fp in files:
+        compiled[fp.stem] = compile_pack_bytes(fp, fp.read_bytes())
+    if not no_c:
+        try:
+            spath.parent.mkdir(parents=True, exist_ok=True)
+            tmp_p = spath.with_suffix(".pkl.tmp")
+            tmp_p.write_bytes(pickle.dumps({"schema": SNAPSHOT_SCHEMA, "sig": sig, "packs": compiled}, protocol=pickle.HIGHEST_PROTOCOL))
+            os.replace(tmp_p, spath)
+        except OSError as exc:
+            _ = exc
+    return compiled

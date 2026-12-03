@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import copy
+import hashlib
 import importlib
 import marshal
 import math
@@ -19,6 +20,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ._bench import V2_BASELINE, measure_repo_bytes, run_benchmark
 from ._pack_compiler import _auto_hints, compile_trie_regex, extract_literal_terms, load_pack_cached
+from .tokenizer import sentence_beat_lengths
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -81,8 +83,12 @@ def _split_en_sents(s: str) -> List[str]:
     return out
 
 
-def _fast_key(text: str) -> Tuple[int, int, str, str]:
-    return (len(text), hash(text), text[:32], text[-32:])
+def _fast_key(text: str) -> Tuple[int, bytes]:
+    if getattr(_TLS, "fk_raw", None) == text and getattr(_TLS, "fk_val", None) is not None:
+        return _TLS.fk_val
+    val = (len(text), hashlib.blake2s(text.encode("utf-8", errors="surrogatepass"), digest_size=16).digest())
+    _TLS.fk_raw, _TLS.fk_val = text, val
+    return val
 
 
 def strip_frontmatter(text: str) -> str:
@@ -160,7 +166,7 @@ def compute_text_metrics(text: str) -> Dict[str, Any]:
     cc = len(cl) - cl.count(" ") - cl.count("\n") - cl.count("\t") - cl.count("\r")
     wc = (hc + LATIN_WORD_RE.subn("", cl)[1]) if hc >= 20 else WORD_RE.subn("", cl)[1]
     dial = sum((len(s) - s.count(" ") - s.count("\n") - s.count("\t")) for m in DIALOGUE_SPAN_RE.finditer(cl) if (s := m.group(1) or m.group(2) or "")) if any(q in cl for q in ('"', '“', '”', '「', '」')) else 0
-    sl = [len(s) for s in SENTENCE_SPLIT_RE.split(hz_sep) if len(s) >= 2] if hc >= wc * 0.4 else [n for s in _split_en_sents(cl) if len(s) >= 2 and (n := WORD_RE.subn("", s)[1]) >= 2]
+    sl = sentence_beat_lengths(cl) if hc >= wc * 0.4 else [n for s in _split_en_sents(cl) if len(s) >= 2 and (n := WORD_RE.subn("", s)[1]) >= 2]
     ml, std, cv, ad = _stats_sl(sl)
     pl = [len(p) - p.count(" ") - p.count("\t") for p in nh]
     cp = sum(1 for a, b in zip(sl, sl[1:]) if a >= 6 and abs(a - b) <= 2)
@@ -171,7 +177,7 @@ def get_clean_sentence_lengths(ir: "DocumentIR", *, is_en: bool) -> Tuple[int, .
     k = (*_fast_key(ir.clean_body), "e" if is_en else "z")
     if k in _SL_CACHE:
         return _SL_CACHE[k]
-    res = tuple(len(s) for s in SENTENCE_SPLIT_RE.split("".join(_HZ_OR_SEP_RE.findall(ir.clean_body))) if len(s) >= 2) if not is_en else tuple(n for seg in _split_en_sents(ir.clean_body) if (n := LATIN_WORD_RE.subn("", seg)[1]) >= 3)
+    res = tuple(sentence_beat_lengths(ir.clean_body)) if not is_en else tuple(n for seg in _split_en_sents(ir.clean_body) if (n := LATIN_WORD_RE.subn("", seg)[1]) >= 3)
     _SL_CACHE[k] = res
     if len(_SL_CACHE) > 64:
         _SL_CACHE.popitem(last=False)

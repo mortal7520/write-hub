@@ -35,6 +35,7 @@ _MANIFEST_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _OVERRIDE_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _FAST_DEFAULT_MANIFEST: List[Any] = [0.0, None, {}, {}]
 _FAST_DEFAULT_OV: List[Any] = ["", 0.0, {"modules": {}, "slots": {}}]
+_FAST_SIG_CACHE: List[Any] = [0.0, "", "", ""]
 _BUS_LOCK = threading.RLock()
 
 
@@ -146,8 +147,16 @@ def _env_disabled_set() -> frozenset[str]:
     return frozenset(x.strip() for x in raw.split(",") if x.strip()) if raw else frozenset()
 
 def override_state_signature(home_dir: Optional[Path] = None) -> str:
+    dis = os.environ.get("WRITEHUB_DISABLE_MODULES", "")
+    hm = os.environ.get("WRITEHUB_HOME", "")
+    now = time.monotonic()
+    if home_dir is None and _FAST_SIG_CACHE[1] == dis and _FAST_SIG_CACHE[2] == hm and (now - _FAST_SIG_CACHE[0]) < 0.05:
+        return _FAST_SIG_CACHE[3]
     slot_envs = sorted((k, v) for k, v in os.environ.items() if k.startswith("WRITEHUB_SLOT_"))
-    return repr((_read_override_file(home_dir), sorted(_env_disabled_set()), slot_envs))
+    sig = repr((_read_override_file(home_dir), sorted(_env_disabled_set()), slot_envs))
+    if home_dir is None:
+        _FAST_SIG_CACHE[:] = [now, dis, hm, sig]
+    return sig
 
 def resolve_canonical_import(module_id: str, repo_dir: Optional[Path] = None) -> str:
     if repo_dir is None:
@@ -196,6 +205,7 @@ def _write_override(hdir: Path, mutator: Callable[[Dict[str, Any]], None]) -> Pa
     with _BUS_LOCK:
         _OVERRIDE_CACHE.clear()
         _FAST_DEFAULT_OV[1] = 0.0
+        _FAST_SIG_CACHE[0] = 0.0
     return ov_path
 
 def _append_changelog(home_dir: Optional[Path], action: str, target: str, value: Any, manifest_sha: str) -> Dict[str, Any]:

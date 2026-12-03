@@ -1,9 +1,275 @@
-{"pack_id":"novel_female","ex":["fp","ec","el","sa","sv","eh"],"rules":[
-["female-subtext-over-explain","b","(?:其实[她他]心里早明白|命运似乎早已注定|这一刻[她他]终于懂得|原来爱就是|说到底不过是为了)","Over-explained '{match}'"],
-["female-ceo-melodrama-cliche","b","(?:猩红着眼眶|撕心裂肺地哭|冰冷彻骨的眼神|薄唇轻启|周身散发着生人勿近|掐住[她他]的下巴|将[她他]死死按在墙上)","Melodrama '{match}'"],
-{"i":"female-stock-tear-filler","k":"occurrence","sv":"r","m1k":1.8,"p":"(?:泪水顺着脸颊滑落|晶莹的泪珠|眼眶瞬间红了|眼泪止不住地流|心如刀绞|痛彻心扉)","m":"Stock tear filler"},
-{"i":"female-half-quantifier-cluster","k":"occurrence","mc":3,"m1k":4.0,"p":"一(?:丝|抹|缕)(?:苦笑|寒意|嘲讽|复杂|说不清|苦涩)","m":"Half-quantifiers"},
-{"i":"female-dialogue-band","k":"metric","mt":"dialogue_ratio","mn":0.06,"mx":0.25,"mg":600,"m":"Dialogue outside 6%-25%"},
-{"i":"female-couplet-balance-ceiling","k":"metric","mt":"couplet_ratio","mx":0.38,"mg":600,"m":"Couplet symmetry"},
-{"i":"female-mobile-para-ceiling","k":"metric","mt":"max_para_chars","mx":260,"mg":600,"m":"Dense paragraph"}
-]}
+{
+  "pack_id": "novel_female",
+  "ex": [
+    "fp",
+    "ec",
+    "el",
+    "sa",
+    "sv",
+    "eh"
+  ],
+  "rules": [
+    [
+      "female-subtext-over-explain",
+      "b",
+      "(?:其实[她他]心里早明白|命运似乎早已注定|这一刻[她他]终于懂得|原来爱就是|说到底不过是为了)",
+      "Over-explained '{match}'"
+    ],
+    [
+      "female-ceo-melodrama-cliche",
+      "b",
+      "(?:猩红着眼眶|撕心裂肺地哭|冰冷彻骨的眼神|薄唇轻启|周身散发着生人勿近|掐住[她他]的下巴|将[她他]死死按在墙上)",
+      "Melodrama '{match}'"
+    ],
+    {
+      "i": "female-stock-tear-filler",
+      "k": "occurrence",
+      "sv": "r",
+      "m1k": 1.8,
+      "p": "(?:泪水顺着脸颊滑落|晶莹的泪珠|眼眶瞬间红了|眼泪止不住地流|心如刀绞|痛彻心扉)",
+      "m": "Stock tear filler"
+    },
+    {
+      "i": "female-half-quantifier-cluster",
+      "k": "occurrence",
+      "mc": 3,
+      "m1k": 4.0,
+      "p": "一(?:丝|抹|缕)(?:苦笑|寒意|嘲讽|复杂|说不清|苦涩)",
+      "m": "Half-quantifiers"
+    },
+    {
+      "i": "female-dialogue-band",
+      "k": "metric",
+      "mt": "dialogue_ratio",
+      "mn": 0.06,
+      "mx": 0.25,
+      "mg": 600,
+      "m": "Dialogue outside 6%-25%"
+    },
+    {
+      "i": "female-couplet-balance-ceiling",
+      "k": "metric",
+      "mt": "couplet_ratio",
+      "mx": 0.38,
+      "mg": 600,
+      "m": "Couplet symmetry"
+    },
+    {
+      "i": "female-mobile-para-ceiling",
+      "k": "metric",
+      "mt": "max_para_chars",
+      "mx": 260,
+      "mg": 600,
+      "m": "Dense paragraph"
+    },
+    {
+      "i": "nf-stock-ceo-chin-pinch",
+      "sv": "a",
+      "l": [
+        "男人修长的手指猛地捏住她的下巴嗓音低沉暗哑",
+        "女人你在玩火知不知道"
+      ],
+      "m": "古早霸总套路动作 '{match}'；用克制的眼神错位或生活细节建立张力"
+    },
+    {
+      "i": "nf-emotion-percent-eyes",
+      "sv": "r",
+      "l": [
+        "薄凉的眼底闪过三分讥笑三分薄凉四分漫不经心",
+        "眼眶瞬间红得像只受惊的小白兔"
+      ],
+      "m": "高频网文陈旧描写 '{match}'；换成具体场景下的微动作"
+    },
+    {
+      "i": "nf-instant-love-no-build",
+      "sv": "a",
+      "l": [
+        "仅仅看了一眼她便认定这个男人就是自己一生的宿命",
+        "莫名其妙就对她产生了从未有过的特殊兴趣"
+      ],
+      "m": "感情升温缺事件支点 '{match}'；通过共同脱困或价值观碰撞推进关系"
+    },
+    {
+      "i": "nf-villain-jealous-scream",
+      "sv": "a",
+      "l": [
+        "凭什么她一个乡下来的野丫头能得到所有人的宠爱",
+        "嫉妒使她的面容彻底扭曲变形尖叫起来"
+      ],
+      "m": "工具人女配扁平嘶吼 '{match}'；给反派合理的立场与算计"
+    },
+    {
+      "i": "nf-ai-summary-romance",
+      "sv": "r",
+      "l": [
+        "双向奔赴的爱情让他们在彼此的救赎中成为了更好的人",
+        "两颗孤独的心终于在这一刻紧紧依偎在了一起"
+      ],
+      "m": "AI总结式感情升华 '{match}'；停在两个人分食一碗热面的日常画面"
+    },
+    {
+      "i": "nf-info-dump-family-tree",
+      "sv": "a",
+      "l": [
+        "林家一共有三房大房生了两个儿子二房早年移居海外三房则是",
+        "开篇三百字户口本式介绍豪门谱系"
+      ],
+      "m": "开篇族谱设定硬塞 '{match}'；在家宴冲突中自然带出人物关系"
+    },
+    {
+      "i": "nf-anachronism-ancient-slop",
+      "sv": "r",
+      "l": [
+        "嫡姐这波绿茶CPU话术真是让我大开眼界",
+        "侯府后宅的KPI考核未免也太卷了吧"
+      ],
+      "m": "古言混入现代职场网络词 '{match}'；改用符合古风礼制的内宅辞令"
+    },
+    {
+      "i": "nf-passive-heroine-wait",
+      "sv": "a",
+      "l": [
+        "她只能无助地缩在角落里祈祷他能够快点赶来救自己",
+        "除了默默流泪承受误会她什么也做不了"
+      ],
+      "m": "女主纯被动等待救援 '{match}'；赋予女主主动破局的自救一步"
+    },
+    {
+      "i": "nf-repetitive-smirk",
+      "sv": "a",
+      "l": [
+        "嘴角勾起一抹邪魅狂狷的弧度",
+        "唇角微勾露出一丝玩味的冷笑"
+      ],
+      "m": "高频“勾唇”套词 '{match}'；丰富神态与手部道具互动"
+    },
+    {
+      "i": "nf-misunderstanding-drag",
+      "sv": "a",
+      "l": [
+        "明明一句话就能解释清楚她却偏偏咬紧嘴唇什么也不肯说"
+      ],
+      "m": "强行降智憋话拖戏 '{match}'；让误会源于信息差或立场两难而非不长嘴"
+    },
+    {
+      "i": "nf-sensory-perfume-stock",
+      "sv": "a",
+      "l": [
+        "他身上好闻的凛冽雪松夹杂着淡淡烟草薄荷气息瞬间将她包围"
+      ],
+      "m": "千篇一律雪松薄荷味 '{match}'；结合人物职业写独特气味（如药草、机油或墨香）"
+    },
+    {
+      "i": "nf-chapter-end-sleep",
+      "sv": "a",
+      "l": [
+        "折腾了一整天她也累了洗漱完便沉沉地睡了过去"
+      ],
+      "m": "平淡入睡断章 '{match}'；在发现异样物件或敲门声处断章"
+    },
+    {
+      "i": "nf-modern-essay-tone",
+      "sv": "r",
+      "l": [
+        "由此可见原生家庭对一个人亲密关系模式的塑造是何等深远"
+      ],
+      "m": "小说正文跳出心理学论文腔 '{match}'；化入角色对话或回忆片段"
+    },
+    {
+      "i": "nf-dress-up-catalog",
+      "sv": "a",
+      "l": [
+        "身穿一袭高定星空渐变长裙脚踩水晶细高跟佩戴亿万粉钻项链全场惊艳"
+      ],
+      "m": "换装报菜名式惊艳 '{match}'；抓一处最衬人物心境的衣角细节"
+    },
+    {
+      "i": "nf-pet-child-genius-overdo",
+      "sv": "a",
+      "l": [
+        "年仅三岁的萌宝熟练地敲击键盘五分钟黑进了跨国集团防火墙"
+      ],
+      "m": "低幼萌宝战力崩坏 '{match}'；让孩童用符合年龄的童言巧合助攻"
+    },
+    {
+      "i": "nf-sidekick-praise-bot",
+      "sv": "a",
+      "l": [
+        "天哪姐姐你也太飒太美太全能了吧简直是神仙下凡"
+      ],
+      "m": "捧哏配角机械夸赞 '{match}'；通过对手吃瘪反应衬托女主"
+    },
+    {
+      "i": "nf-breakup-rain-mandatory",
+      "sv": "a",
+      "l": [
+        "提分手的这一天天空果然又下起了瓢泼大雨淋湿了她的单薄肩膀"
+      ],
+      "m": "逢虐必大雨套路 '{match}'；试试在喧闹喜庆阳光下写安静诀别"
+    },
+    {
+      "i": "nf-memory-amnesia-reset",
+      "sv": "a",
+      "l": [
+        "醒来后她竟然奇迹般地彻底忘记了过去三年所有的痛苦记忆"
+      ],
+      "m": "随意失忆清零矛盾 '{match}'；若用失忆梗需提前铺垫医学或设定诱因"
+    },
+    {
+      "i": "nf-dialogue-all-ellipses",
+      "sv": "a",
+      "l": [
+        "“我……其实……你不必……算了……”她欲言又止地垂下眼帘"
+      ],
+      "m": "省略号密集水字数 '{match}'；精简停顿，写出吞咽或攥衣角的动作"
+    },
+    {
+      "i": "nf-career-line-handwave",
+      "sv": "a",
+      "l": [
+        "她随便画了几张设计草图竟然一夜之间席卷国际时尚周斩获金奖"
+      ],
+      "m": "事业线悬浮秒成神 '{match}'；写出打版改稿、供应链博弈等专业质感"
+    },
+    {
+      "i": "nf-sweet-scene-sugar-label",
+      "sv": "a",
+      "l": [
+        "空气中到处都弥漫着粉红色甜到发腻的恋爱泡泡"
+      ],
+      "m": "直白喊甜套话 '{match}'；写顺手递温水、记住忌口等自然默契"
+    },
+    {
+      "i": "nf-revenge-instant-bankrupt",
+      "sv": "a",
+      "l": [
+        "天凉了让王氏集团在三分钟之内彻底破产消失吧"
+      ],
+      "m": "天凉王破悬浮商战 '{match}'；用资金链挤兑、合规暴雷等真实商战逻辑"
+    },
+    {
+      "i": "nf-opening-alarm-mirror",
+      "sv": "a",
+      "l": [
+        "刺耳的闹钟声响起她揉着惺忪睡眼走到镜子前看着陌生的自己"
+      ],
+      "m": "闹钟照镜子老套开篇 '{match}'；直接从穿越/重生当下的危机现场切入"
+    },
+    {
+      "i": "nf-over-poetic-scenery-pad",
+      "sv": "a",
+      "l": [
+        "庭院里的海棠花开了又谢春风拂过湖面泛起层层叠叠的涟漪足足五百字"
+      ],
+      "m": "无人物视角的纯景物注水 '{match}'；景物描写须绑定角色当下心绪"
+    },
+    {
+      "i": "nf-ending-wedding-checklist",
+      "sv": "a",
+      "l": [
+        "三年后他们在海岛举办了世纪婚礼生了一对龙凤胎幸福地生活在一起"
+      ],
+      "m": "流水账式包饺子结局 '{match}'；用首尾呼应的标志性场景定格"
+    }
+  ]
+}

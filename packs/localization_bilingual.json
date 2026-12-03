@@ -1,4 +1,244 @@
-{"pack_id":"localization_bilingual","rules":[
-["l10n-untranslated-marker","b","\\[TODO_L10N\\]|\\[UNTRANSLATED\\]|\\?\\?\\?TRANSLATE","Untranslated tag '{match}'"],
-["l10n-calque-translationese","a",["(?:做出了一个[^，。]{1,8}的决定|在一天结束的时候|没有理由不去)","\\bat the end of the day\\b|\\bit is imperative to\\b"],"Source calque '{match}'; use idiom"]
-]}
+{
+  "pack_id": "localization_bilingual",
+  "rules": [
+    [
+      "l10n-untranslated-marker",
+      "b",
+      "\\[TODO_L10N\\]|\\[UNTRANSLATED\\]|\\?\\?\\?TRANSLATE",
+      "Untranslated tag '{match}'"
+    ],
+    [
+      "l10n-calque-translationese",
+      "a",
+      [
+        "(?:做出了一个[^，。]{1,8}的决定|在一天结束的时候|没有理由不去)",
+        "\\bat the end of the day\\b|\\bit is imperative to\\b"
+      ],
+      "Source calque '{match}'; use idiom"
+    ],
+    {
+      "i": "l10n-hardcoded-concat",
+      "sv": "r",
+      "l": [
+        "'You have ' + count + ' item(s)'",
+        "字符串硬拼接复数括号item(s)"
+      ],
+      "m": "Concatenated plural hack '{match}'; use ICU MessageFormat plural rules"
+    },
+    {
+      "i": "l10n-raw-machine-calque",
+      "sv": "r",
+      "l": [
+        "请打开你的设置来进行被配置的选项",
+        "它的工作像一个魅力一样完美",
+        "给你的工作流带去革命"
+      ],
+      "m": "欧化机翻死译 '{match}'；重写为地道中文动宾结构"
+    },
+    {
+      "i": "l10n-untranslated-ui-leak",
+      "sv": "r",
+      "l": [
+        "点击 Submit 按钮完成 Cancel 操作",
+        "请在 Settings > Preferences 中勾选 Enable"
+      ],
+      "m": "中英混杂漏翻界面词 '{match}'；核对目标语言标准术语表"
+    },
+    {
+      "i": "l10n-date-ambiguous-slash",
+      "sv": "a",
+      "l": [
+        "03/04/2026",
+        "05/06/2025"
+      ],
+      "m": "Ambiguous MM/DD vs DD/MM date '{match}'; use ISO 2026-03-04 or locale formatter"
+    },
+    {
+      "i": "l10n-currency-symbol-drift",
+      "sv": "r",
+      "l": [
+        "售价 $99（约合人民币99元）",
+        "将美元$直接替换为¥但未换算汇率"
+      ],
+      "m": "货币符号与数值误换算提示 '{match}'；区分展示币种与结算币种"
+    },
+    {
+      "i": "l10n-idiom-literal-en",
+      "sv": "a",
+      "l": [
+        "people mountain people sea",
+        "give you some color to see see",
+        "horse horse tiger tiger"
+      ],
+      "m": "Chinglish literal idiom '{match}'; localize to idiomatic target expression"
+    },
+    {
+      "i": "l10n-punctuation-halfwidth-zh",
+      "sv": "a",
+      "l": [
+        "你好,欢迎使用本系统.请先登录!",
+        "中文正文连续使用半角逗号句号感叹号"
+      ],
+      "m": "中文语境混用英文半角标点 '{match}'；统一为全角中文标点"
+    },
+    {
+      "i": "l10n-punctuation-fullwidth-en",
+      "sv": "a",
+      "l": [
+        "Hello，welcome to WriteHub。Please sign in！"
+      ],
+      "m": "Fullwidth CJK punctuation inside English copy '{match}'; use ASCII punctuation"
+    },
+    {
+      "i": "l10n-passive-by-overload",
+      "sv": "a",
+      "l": [
+        "该请求已经被服务器所成功地处理完毕了",
+        "数据正在被系统所自动地同步中"
+      ],
+      "m": "“被…所…”翻译腔冗余 '{match}'；改为“服务器已处理该请求”"
+    },
+    {
+      "i": "l10n-plural-men-abuse",
+      "sv": "a",
+      "l": [
+        "尊贵的VIP会员客人们和工程师们以及设备们",
+        "无生命名词滥加“们”字复数"
+      ],
+      "m": "西式复数“们”滥用 '{match}'；汉语数量表达无需词尾加“们”"
+    },
+    {
+      "i": "l10n-long-de-chain",
+      "sv": "a",
+      "l": [
+        "这是一个能够快速地处理来自全球各地的不同用户的复杂请求的模块"
+      ],
+      "m": "超长定语“…的…的…的”定语链 '{match}'；拆分为前置分句"
+    },
+    {
+      "i": "l10n-escape-sequence-broken",
+      "sv": "b",
+      "l": [
+        "\\ n请换行显示",
+        "% s个文件已上传",
+        "{ user_name }"
+      ],
+      "m": "损坏的转义符或占位符空格 '{match}'；保持 `%s` / `\\n` / `{user_name}` 原样"
+    },
+    {
+      "i": "l10n-gender-pronoun-bias",
+      "sv": "a",
+      "l": [
+        "每位开发者都应该检查他的SSH密钥配置",
+        "every nurse should update her shift log"
+      ],
+      "m": "默认单一性别代词 '{match}'；中文直称“检查自己的”，英文用单数 they/your"
+    },
+    {
+      "i": "l10n-cjk-latin-jam",
+      "sv": "a",
+      "l": [
+        "请升级至Python3.12版本并开启SQLite数据库WAL模式以提升API吞吐"
+      ],
+      "m": "密集术语与汉字挤压黏连 '{match}'；保持全篇一致的中西文间距规范"
+    },
+    {
+      "i": "l10n-false-friend-term",
+      "sv": "r",
+      "l": [
+        "宣传propaganda手册",
+        "定制您的个人资料profile性癖",
+        "最终解释权explanation"
+      ],
+      "m": "跨语种贬义或歧义假朋友选词 '{match}'；改用 brochure / profile / interpretation"
+    },
+    {
+      "i": "l10n-button-verb-noun-mix",
+      "sv": "a",
+      "l": [
+        "[确定保存] / [取消本次的修改操作] / [去设置页面看看]"
+      ],
+      "m": "同组按钮词性字数严重失衡 '{match}'；统一为2-4字动宾或动词（保存 / 取消 / 设置）"
+    },
+    {
+      "i": "l10n-locale-region-flag",
+      "sv": "a",
+      "l": [
+        "用国旗图标直接代表语言种类（如美国国旗代表英语）",
+        "map language selector directly to country flags"
+      ],
+      "m": "语言与国家旗帜混同 '{match}'；使用语言自称（简体中文 / English）"
+    },
+    {
+      "i": "l10n-truncation-german-ru",
+      "sv": "a",
+      "l": [
+        "按钮固定宽度48px绝不换行适配全部20国语言",
+        "fixed 48px container for localized German/Russian labels"
+      ],
+      "m": "定宽容器截断风险 '{match}'；德俄语译文通常膨胀30%-50%，须留弹性宽度"
+    },
+    {
+      "i": "l10n-error-code-stripped",
+      "sv": "r",
+      "l": [
+        "发生未知错误请联系管理员（原错误码ERR_AUTH_401被译员删掉）",
+        "something went wrong oopsie!"
+      ],
+      "m": "本地化时丢弃可排障错误码 '{match}'；保留错误代号并提供下一步指引"
+    },
+    {
+      "i": "l10n-rtl-directional-icon",
+      "sv": "a",
+      "l": [
+        "hardcode left-arrow for 'Back' in Arabic/Hebrew RTL",
+        "阿拉伯语RTL界面未镜像返回箭头"
+      ],
+      "m": "RTL从右向左排版方向提示 '{match}'；逻辑方向使用 start/end"
+    },
+    {
+      "i": "l10n-unit-imperial-only",
+      "sv": "a",
+      "l": [
+        "距离目的地还有3.5英里，室外华氏72度",
+        "shipping box weighs 14 oz and measures 9 inches"
+      ],
+      "m": "跨境本地化未按目标市场转换公英制 '{match}'；提供 km/°C/g/cm 对照"
+    },
+    {
+      "i": "l10n-legal-jurisdiction-copy",
+      "sv": "r",
+      "l": [
+        "受美国加利福尼亚州法律管辖（面向中国境内消费者协议未本地化）",
+        "governed by laws of [SOURCE_COUNTRY]"
+      ],
+      "m": "法务协议照搬源国管辖地 '{match}'；须由目标市场合规复核"
+    },
+    {
+      "i": "l10n-hotkey-mnemonic-drop",
+      "sv": "a",
+      "l": [
+        "文件(&F)被误译为“文件(File)”丢失Alt快捷键助记符",
+        "dropped (&F) accelerator key in menu string"
+      ],
+      "m": "桌面菜单快捷键助记符丢失 '{match}'；保留 `(&F)` 格式"
+    },
+    {
+      "i": "l10n-html-tag-mismatch",
+      "sv": "b",
+      "l": [
+        "请点击<b>确认</a>按钮继续",
+        "欢迎使用<strong>专业版</b>服务"
+      ],
+      "m": "译文内HTML闭合标签不匹配 '{match}'；修复标签配对"
+    },
+    {
+      "i": "l10n-tone-register-whiplash",
+      "sv": "a",
+      "l": [
+        "亲爱的宝子您好！系统检测到贵司账户已欠费停机特此严正警告"
+      ],
+      "m": "昵称卖萌与严正警告语域撕裂 '{match}'；统一品牌人设礼貌度"
+    }
+  ]
+}

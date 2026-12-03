@@ -1,5 +1,258 @@
-{"pack_id":"drama_vertical","ex":["fc","fa","ec","fp"],"rules":[
-["drama-unfilmable-inner-prose","b","(?:他心里不禁想到|她内心涌起一阵难以言说的|仿佛一道分水岭|命运的齿轮开始转动|本章完待续|他心想|她心想)","Unfilmable '{match}'; add shot cues"],
-["drama-leaked-internal-tag","b","(?:听觉三拍控场|下集更精彩|未获剧本定稿授权|编剧内参备注)","Pipeline tag '{match}'; strip tag"],
-{"i":"drama-missing-action-cue","k":"conditional","sv":"r","tr":"(?:【第|EP\\d{2,3}|场景|分镜|镜头)","rq":"(?:△|\\[|\\(|动作|特写|近景|中景)","m":"Long scene needs action/shot cue"}
-]}
+{
+  "pack_id": "drama_vertical",
+  "ex": [
+    "fc",
+    "fa",
+    "ec",
+    "fp"
+  ],
+  "rules": [
+    [
+      "drama-unfilmable-inner-prose",
+      "b",
+      "(?:他心里不禁想到|她内心涌起一阵难以言说的|仿佛一道分水岭|命运的齿轮开始转动|本章完待续|他心想|她心想)",
+      "Unfilmable '{match}'; add shot cues"
+    ],
+    [
+      "drama-leaked-internal-tag",
+      "b",
+      "(?:听觉三拍控场|下集更精彩|未获剧本定稿授权|编剧内参备注)",
+      "Pipeline tag '{match}'; strip tag"
+    ],
+    {
+      "i": "drama-missing-action-cue",
+      "k": "conditional",
+      "sv": "r",
+      "tr": "(?:【第|EP\\d{2,3}|场景|分镜|镜头)",
+      "rq": "(?:△|\\[|\\(|动作|特写|近景|中景)",
+      "m": "Long scene needs action/shot cue"
+    },
+    {
+      "i": "drama-slow-weather-open",
+      "sv": "r",
+      "l": [
+        "清晨的阳光透过窗帘洒在地板上",
+        "窗外淅淅沥沥地下着绵绵细雨",
+        "夜幕缓缓降临华灯初上"
+      ],
+      "m": "慢热景物开场 '{match}'；竖屏短剧前3秒直切冲突"
+    },
+    {
+      "i": "drama-long-monologue-dump",
+      "sv": "r",
+      "l": [
+        "其实三年前那场车祸的真相并不是你看到的那样让我从头给你讲起",
+        "既然今天大家都在那我就把当年所有的来龙去脉一五一十说清楚"
+      ],
+      "m": "站桩回忆长独白 '{match}'；拆为动作打断与视觉闪回"
+    },
+    {
+      "i": "drama-ai-moral-lecture",
+      "sv": "r",
+      "l": [
+        "金钱买不到真正的亲情与善良",
+        "做人最重要的就是脚踏实地问心无愧",
+        "正义或许会迟到但绝不会缺席"
+      ],
+      "m": "说教总结台词 '{match}'；用角色行为和反转替代大道理"
+    },
+    {
+      "i": "drama-vague-stage-dir",
+      "sv": "a",
+      "l": [
+        "（表现出一副非常复杂难过又纠结的表情）",
+        "（内心翻江倒海思绪万千久久不能平静）"
+      ],
+      "m": "不可拍摄心理提示 '{match}'；改为具体肢体动作或道具细节"
+    },
+    {
+      "i": "drama-flat-villain-laugh",
+      "sv": "a",
+      "l": [
+        "哈哈哈你这个不知天高地厚的穷小子",
+        "就凭你也配踏进我们豪门半步"
+      ],
+      "m": "脸谱化反派套词 '{match}'；加入具体利益筹码施压"
+    },
+    {
+      "i": "drama-missing-episode-hook",
+      "sv": "a",
+      "l": [
+        "众人相视一笑各自回家休息了",
+        "事情就这样圆满地告一段落"
+      ],
+      "m": "泄气收尾 '{match}'；单集结尾必须留悬念或打脸卡点"
+    },
+    {
+      "i": "drama-explanatory-props",
+      "sv": "a",
+      "l": [
+        "拿起桌上那份价值百亿的绝密跨国并购合同",
+        "掏出象征全球至尊黑金身份的限量徽章"
+      ],
+      "m": "生硬口播道具价值 '{match}'；通过旁人震惊反应侧面烘托"
+    },
+    {
+      "i": "drama-modern-slop-in-costume",
+      "sv": "r",
+      "l": [
+        "本宫今天必须给你拉齐一下底层逻辑",
+        "王爷这波操作属实是降维打击"
+      ],
+      "m": "古装语境穿帮黑话 '{match}'；保持朝代语感一致"
+    },
+    {
+      "i": "drama-redundant-name-call",
+      "sv": "a",
+      "l": [
+        "林总，您看林总我们现在该怎么办啊林总",
+        "妈，你怎么能这样对我呢妈"
+      ],
+      "m": "水词叠叫人名 '{match}'；精简口语节拍"
+    },
+    {
+      "i": "drama-offscreen-exposition",
+      "sv": "a",
+      "l": [
+        "听说隔壁王氏集团昨天已经彻底破产了",
+        "刚才电话里说老太爷已经醒过来了"
+      ],
+      "m": "纯听说推进主线 '{match}'；将关键转折放到当场画面"
+    },
+    {
+      "i": "drama-bookish-conjunction",
+      "sv": "r",
+      "l": [
+        "然而令人始料未及的是",
+        "综上所述我决定与你解除婚约",
+        "由此可见你根本没有诚意"
+      ],
+      "m": "书面连词入台词 '{match}'；改用短促自然口语"
+    },
+    {
+      "i": "drama-passive-protagonist",
+      "sv": "a",
+      "l": [
+        "算了吧我们还是不要惹事忍一忍就过去了",
+        "既然他们不信我那我也懒得解释了"
+      ],
+      "m": "主角憋屈拖沓 '{match}'；给主角明确反制动作"
+    },
+    {
+      "i": "drama-overused-slap-loop",
+      "sv": "a",
+      "l": [
+        "反手又是一记响亮的耳光扇了过去",
+        "接连扇了十几个耳光全场鸦雀无声"
+      ],
+      "m": "单一耳光套路重复 '{match}'；升级身份或证据反转"
+    },
+    {
+      "i": "drama-kneel-cliche",
+      "sv": "a",
+      "l": [
+        "扑通一声跪倒在地疯狂磕头求饶",
+        "全场所有人齐刷刷跪倒一片"
+      ],
+      "m": "泛化下跪爽点 '{match}'；用实质利益剥夺增强真实感"
+    },
+    {
+      "i": "drama-fake-medical-miracle",
+      "sv": "a",
+      "l": [
+        "银针轻轻一扎死人当场睁眼站了起来",
+        "吃下一颗神丹断腿瞬间长好如初"
+      ],
+      "m": "过度悬浮桥段 '{match}'；保留类型契约内合理铺垫"
+    },
+    {
+      "i": "drama-unclear-scene-header",
+      "sv": "a",
+      "l": [
+        "场景：某处某个房间里",
+        "地点：外景某地时间不详"
+      ],
+      "m": "模糊场头 '{match}'；标明集-场次、内外景与日夜"
+    },
+    {
+      "i": "drama-double-subtext-tell",
+      "sv": "a",
+      "l": [
+        "我之所以这么做全都是为了保护你啊",
+        "你根本不懂我心里有多么在乎你"
+      ],
+      "m": "直白喊出潜台词 '{match}'；用口是心非动作制造张力"
+    },
+    {
+      "i": "drama-en-script-slop",
+      "sv": "a",
+      "l": [
+        "(looking deeply into the void of destiny)",
+        "You don't understand the tapestry of my pain!"
+      ],
+      "m": "Melodramatic AI dialogue '{match}'; write sharp spoken subtext"
+    },
+    {
+      "i": "drama-crowd-chorus",
+      "sv": "a",
+      "l": [
+        "围观群众甲乙丙丁异口同声地惊呼道",
+        "路人们纷纷议论指指点点个不停"
+      ],
+      "m": "工具人群演齐喊 '{match}'；选1名有利益关联角色发声"
+    },
+    {
+      "i": "drama-weak-cliffhanger",
+      "sv": "a",
+      "l": [
+        "欲知后事如何且听下回分解",
+        "未完待续敬请期待下一集"
+      ],
+      "m": "老旧说书尾标 '{match}'；用开门或来电特写硬切"
+    },
+    {
+      "i": "drama-timeline-muddy",
+      "sv": "a",
+      "l": [
+        "不知不觉几个月的时间一晃而过",
+        "转眼间许多年过去了"
+      ],
+      "m": "时间跳切无锚点 '{match}'；用字幕卡或季节道具交代"
+    },
+    {
+      "i": "drama-overlong-sentence",
+      "sv": "a",
+      "l": [
+        "如果你不能在明天下午三点之前把城东那块地皮的转让协议亲自送到我办公桌上的话"
+      ],
+      "m": "一口气超长台词 '{match}'；断成两至三拍短句"
+    },
+    {
+      "i": "drama-villain-self-confess",
+      "sv": "r",
+      "l": [
+        "没错当年下毒害死你父亲的人就是我那又怎样",
+        "反正这里没人我就把犯罪经过全告诉你吧"
+      ],
+      "m": "反派无脑自爆 '{match}'；设计主角设局套话取证"
+    },
+    {
+      "i": "drama-missing-payoff-setup",
+      "sv": "a",
+      "l": [
+        "突然从口袋里掏出一把从未提过的万能钥匙",
+        "天降神秘首富舅舅当场解围"
+      ],
+      "m": "机械降神无伏笔 '{match}'；在前场埋入道具钩子"
+    },
+    {
+      "i": "drama-emotion-label-dialogue",
+      "sv": "a",
+      "l": [
+        "我现在真的感到无比愤怒与绝望",
+        "我的心情此刻就像坠入了冰窖一样"
+      ],
+      "m": "情绪自报家门 '{match}'；用摔杯或冷笑动作外化"
+    }
+  ]
+}

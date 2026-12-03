@@ -139,11 +139,12 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
     pid = str(pdata.get("pack_id", "custom"))
     if reg in pdata.get("exempt_registers", ()):
         return []
-    pf = pdata.get("_prefilter")
-    target_rules = pdata.get("_always_rules", ()) if (pf is not None and pf.search(ir.masked) is None) else pdata.get("rules", ())
+    sc_low = ir.masked_low or ir.masked.lower()
+    lt = pdata.get("_lit_tuple")
+    target_rules = pdata.get("_always_rules", ()) if (lt and not any(s in sc_low for s in lt)) else pdata.get("rules", ())
     if not target_rules:
         return []
-    fnds, m, sc_low = [], ir.metrics, (ir.masked_low or None)
+    fnds, m = [], ir.metrics
     scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
     for r in target_rules:
         if reg in r.get("_exempt", ()):
@@ -171,7 +172,22 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
             elif l1 not in sc:
                 continue
         comp = r.get("_compiled", ())
-        if kind in ("existence", "substitution"):
+        pure_lits = r.get("_pure_lits", ())
+        if kind in ("existence", "substitution") and pure_lits:
+            rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
+            hay = sc_low if (r["_flags"] & re.I and sc is ir.masked) else (sc.lower() if (r["_flags"] & re.I) else sc)
+            for orig_lit, low_lit in pure_lits:
+                needle = low_lit if (r["_flags"] & re.I) else orig_lit
+                pos = hay.find(needle)
+                if pos != -1:
+                    if meta is None:
+                        meta = _rmeta(r)
+                    rid, sv, msg, sug, pn = meta
+                    matched = sc[pos : pos + len(needle)]
+                    fnds.append(RuleFinding(rid, pid, sv, ir.line_at(pos, "raw"), msg.format(match=matched, replacement=r.get("replacement", "")), matched[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
+                    if (rep := rep + 1) >= mx:
+                        break
+        elif kind in ("existence", "substitution"):
             rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
             for pat in comp:
                 for hit in pat.finditer(sc):

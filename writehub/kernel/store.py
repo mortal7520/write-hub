@@ -15,11 +15,13 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 from .contracts import default_data_dir
 from .fast_core import bump_cache_epoch
 from .migrations import migrate_database
+from .tokenizer import segment_zh_compounds
 _JD = lambda x: json.dumps(x, ensure_ascii=False)
 def _tok(txt: str) -> List[str]:
     low = txt.lower()
     hz = re.findall(r"[\u4e00-\u9fff]", txt)
-    return re.findall(r"[A-Za-z0-9_]{2,}", low) + hz + [hz[i] + hz[i + 1] for i in range(len(hz) - 1)]
+    comp = [w for w, _ in segment_zh_compounds(txt, top_k=12)]
+    return re.findall(r"[A-Za-z0-9_]{2,}", low) + comp + hz + [hz[i] + hz[i + 1] for i in range(len(hz) - 1)]
 def _bm25(query: str, docs: Sequence[Mapping[str, Any]], limit: int) -> List[Dict[str, Any]]:
     qts = _tok(query)
     if not docs or not qts:

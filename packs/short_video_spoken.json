@@ -1,5 +1,234 @@
-{"pack_id":"short_video_spoken","ex":["fc","fa","ec","fp"],"rules":[
-["spoken-written-essay-glue","b","(?:综上所述|在当今数字化时代|不可否认的是|从宏观层面来看|值得注意的是|参考文献如下)","Written glue '{match}'; speak directly"],
-{"i":"spoken-overlong-single-beat","k":"occurrence","sv":"r","mc":1,"p":"(?m)^[^\\n]{95,}$","m":"Spoken beat overlong; trim <=45 chars"},
-["spoken-warm-up-intro-stall","r","(?:哈喽大家好今天我想和大家分享一下|欢迎来到本期视频今天我们来聊一聊)","Slow warmup '{match}'; hook in 3s"]
-]}
+{
+  "pack_id": "short_video_spoken",
+  "ex": [
+    "fc",
+    "fa",
+    "ec",
+    "fp"
+  ],
+  "rules": [
+    [
+      "spoken-written-essay-glue",
+      "b",
+      "(?:综上所述|在当今数字化时代|不可否认的是|从宏观层面来看|值得注意的是|参考文献如下)",
+      "Written glue '{match}'; speak directly"
+    ],
+    {
+      "i": "spoken-overlong-single-beat",
+      "k": "occurrence",
+      "sv": "r",
+      "mc": 1,
+      "p": "(?m)^[^\\n]{95,}$",
+      "m": "Spoken beat overlong; trim <=45 chars"
+    },
+    [
+      "spoken-warm-up-intro-stall",
+      "r",
+      "(?:哈喽大家好今天我想和大家分享一下|欢迎来到本期视频今天我们来聊一聊)",
+      "Slow warmup '{match}'; hook in 3s"
+    ],
+    {
+      "i": "sv-hello-everyone-open",
+      "sv": "r",
+      "l": [
+        "哈喽大家好我是某某欢迎来到我的频道今天呢想跟大家聊一聊",
+        "hey guys welcome back to my channel before we start hit subscribe"
+      ],
+      "m": "黄金前3秒自我介绍废话开场 '{match}'；第1句直接抛反常识结论或冲突画面"
+    },
+    {
+      "i": "sv-written-conjunction",
+      "sv": "r",
+      "l": [
+        "综上所述我们可以清晰地得出如下三点重要启示",
+        "然而不可否认的是该现象背后蕴含着深层次的诱因"
+      ],
+      "m": "口播稿出现重书面连词 '{match}'；改为“说白了就三件事 / 但问题出在哪儿呢”"
+    },
+    {
+      "i": "sv-unbreathable-long-line",
+      "sv": "a",
+      "l": [
+        "当我们在日常使用这款软件处理大规模并发任务的时候往往会遇到内存不断暴涨最终导致闪退的情况"
+      ],
+      "m": "单句超35字一口气喘不上来 '{match}'；按10-16字呼吸拍切分短句"
+    },
+    {
+      "i": "sv-homophone-trap",
+      "sv": "a",
+      "l": [
+        "期中考试 vs 其中道理（纯听觉易混书面缩略词如“非必选阈值幂等”）"
+      ],
+      "m": "口播易产生同音歧义生僻词 '{match}'；换为耳朵一听就懂的口语词"
+    },
+    {
+      "i": "sv-roman-numeral-read",
+      "sv": "a",
+      "l": [
+        "请大家看第IV部分与第VII章节的α系数"
+      ],
+      "m": "口播稿含不便朗读的罗马数字或希腊字母 '{match}'；写为“第四部分”"
+    },
+    {
+      "i": "sv-parenthetical-aside",
+      "sv": "a",
+      "l": [
+        "这款芯片（由台积电第二代3纳米N3E工艺代工制造）功耗降低了"
+      ],
+      "m": "口播稿夹带长括号插入语打断语流 '{match}'；拆成独立短句顺说"
+    },
+    {
+      "i": "sv-flat-ending-bye",
+      "sv": "a",
+      "l": [
+        "好了本期的视频到这里就全部结束了感谢大家观看我们下期再见拜拜"
+      ],
+      "m": "平淡收尾导致完播率跳水 '{match}'；最后一秒留争议提问引导评论区站队"
+    },
+    {
+      "i": "sv-abstract-number-unvisual",
+      "sv": "a",
+      "l": [
+        "它的存储容量高达5368709120字节"
+      ],
+      "m": "口播报长串精确位数听众无感 '{match}'；具象化为“够存一千部高清电影”"
+    },
+    {
+      "i": "sv-ai-tone-transition",
+      "sv": "r",
+      "l": [
+        "接下来让我们把目光聚焦到第二个核心板块",
+        "首先第一点至关重要，其次第二点也不容忽视"
+      ],
+      "m": "晚会主持腔/AI播音腔 '{match}'；用“更绝的是 / 还没完”自然转折"
+    },
+    {
+      "i": "sv-missing-broll-cue",
+      "sv": "a",
+      "l": [
+        "（全篇两千字纯大头口播无任何画面切换提示）"
+      ],
+      "m": "缺少视觉B-roll切镜锚点 '{match}'；每15秒标注实拍特写或数据动效卡"
+    },
+    {
+      "i": "sv-double-negative-ear",
+      "sv": "a",
+      "l": [
+        "并不是说不能不考虑这种并非毫无道理的可能性"
+      ],
+      "m": "听觉三重否定绕晕观众 '{match}'；口播一句只保留单层肯定或否定"
+    },
+    {
+      "i": "sv-fake-shock-clickbait",
+      "sv": "r",
+      "l": [
+        "千万别再喝水了！看完吓出一身冷汗赶紧转给相亲相爱一家人"
+      ],
+      "m": "低质恐吓营销号开场 '{match}'；用真实实验现象制造好奇缺口"
+    },
+    {
+      "i": "sv-jargon-unexplained-av",
+      "sv": "a",
+      "l": [
+        "直接把零拷贝环形缓冲区挂到内核态eBPF钩子上就搞定了"
+      ],
+      "m": "泛大众短视频连抛硬核术语无类比 '{match}'；先给生活化比喻再点专业名"
+    },
+    {
+      "i": "sv-three-things-no-payoff",
+      "sv": "a",
+      "l": [
+        "今天教你三招变富特别是第三招价值百万……（结尾根本没讲第三招）"
+      ],
+      "m": "钩子承诺与正片兑现脱节 '{match}'；确保开场预告的干货在后段真给足"
+    },
+    {
+      "i": "sv-monotone-rhythm-run",
+      "sv": "a",
+      "l": [
+        "它很快。它很稳。它很省。它很强。它很牛。"
+      ],
+      "m": "机械三字排比像机器人念稿 '{match}'；长短句错落制造重音停顿"
+    },
+    {
+      "i": "sv-begging-triple-combo",
+      "sv": "a",
+      "l": [
+        "求求大家一定要给我长按点赞投币收藏一键三连啊不然我就停更了"
+      ],
+      "m": "卖惨讨赞降低专业度 '{match}'；提供“评论区回关键词领清单”价值交换"
+    },
+    {
+      "i": "sv-passive-bei-spoken",
+      "sv": "a",
+      "l": [
+        "这个难题终于在昨天被我们的工程师团队给彻底攻克解决了"
+      ],
+      "m": "口语冗余被动句 '{match}'；改为“我们昨天终于啃下了这个难题”"
+    },
+    {
+      "i": "sv-en-youtube-slop",
+      "sv": "r",
+      "l": [
+        "Without further ado let's smash that like button and dive right in!"
+      ],
+      "m": "Cliché YouTube intro padding '{match}'; start the demonstration at 0:00"
+    },
+    {
+      "i": "sv-pronoun-confusion-audio",
+      "sv": "a",
+      "l": [
+        "小王告诉小李他觉得他的方案不如他的好"
+      ],
+      "m": "纯音频指代“他/她/它”混淆 '{match}'；在口播中直接复现人名或角色称呼"
+    },
+    {
+      "i": "sv-list-over-five",
+      "sv": "a",
+      "l": [
+        "今天一口气给大家盘点十七个底层方法第一条……第十七条"
+      ],
+      "m": "短视频单集要点过多记不住 '{match}'；60秒视频浓缩为1个核心认知+3个动作"
+    },
+    {
+      "i": "sv-quote-marks-unheard",
+      "sv": "a",
+      "l": [
+        "这就是所谓的“赋能”（听众听不见引号反讽）"
+      ],
+      "m": "依赖书面引号表达反讽 '{match}'；在口播中直接加上“说好听点叫赋能”"
+    },
+    {
+      "i": "sv-filler-uh-um-script",
+      "sv": "a",
+      "l": [
+        "那么这个呢其实也就是说咱们这个就是说呢"
+      ],
+      "m": "口头禅水词写入逐字稿 '{match}'；逐字稿保持干脆，留白处标停顿号"
+    },
+    {
+      "i": "sv-url-read-aloud",
+      "sv": "a",
+      "l": [
+        "请大家手动输入 https://github.com/org/project-name-v4 斜杠 releases"
+      ],
+      "m": "口播念长网址观众无法操作 '{match}'；改为“简介置顶直接领”或简短搜索词"
+    },
+    {
+      "i": "sv-time-sensitive-greeting",
+      "sv": "a",
+      "l": [
+        "大家晚上好今天是周三深夜十一点半"
+      ],
+      "m": "强绑定时间问候降低长尾推荐复看感 '{match}'；直接以话题开场四季常青"
+    },
+    {
+      "i": "sv-moral-elevation-tail",
+      "sv": "r",
+      "l": [
+        "希望每一个看到这里的你都能不忘初心砥砺前行拥抱美好明天"
+      ],
+      "m": "短视频结尾硬拔高升华 '{match}'；用一句犀利反问或实操口诀收尾"
+    }
+  ]
+}

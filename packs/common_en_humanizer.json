@@ -1,7 +1,309 @@
-{"pack_id":"common_en_humanizer","rules":[
-{"i":"en-ai-vocabulary-tells","k":"occurrence","sv":"b","mc":0,"p":"\\b(?:delve into|testament to|pivotal role|ever-evolving landscape|unlock the power|game-changing|at its core|seamless integration)\\b","m":"AI tell '{match}'; use plain words"},
-{"i":"en-not-x-but-y","k":"occurrence","sv":"r","mc":1,"h":["not about","not mean"],"p":"(?:It'?s not about [^.,;\\n]{2,40}[.,;]?\\s*It'?s about|This does not mean [^.,;\\n]{2,40}\\.\\s*It means)","m":"Contrast symmetry '{match}'; state directly"},
-{"i":"en-one-line-dramatic-closer","sv":"r","h":["again","matters","everything"],"p":"(?m)^(?:Read that again\\.|That distinction matters\\.|And that changes everything\\.)$","m":"Theatrical closer '{match}'; end with fact"},
-{"i":"en-em-dash-crutch","k":"occurrence","sv":"r","m1k":3.0,"p":"—","m":"Excessive em-dashes; use periods"},
-{"i":"en-formal-jargon-swap","k":"substitution","ex":["ec","fp"],"p":["\\butilize\\b","\\bfacilitate\\b","\\bleverage\\b"],"rp":"use / help","m":"Stiff phrase '{match}'"}
-]}
+{
+  "pack_id": "common_en_humanizer",
+  "rules": [
+    {
+      "i": "en-ai-vocabulary-tells",
+      "k": "occurrence",
+      "sv": "b",
+      "mc": 0,
+      "p": "\\b(?:delve into|testament to|pivotal role|ever-evolving landscape|unlock the power|game-changing|at its core|seamless integration)\\b",
+      "m": "AI tell '{match}'; use plain words"
+    },
+    {
+      "i": "en-not-x-but-y",
+      "k": "occurrence",
+      "sv": "r",
+      "mc": 1,
+      "h": [
+        "not about",
+        "not mean"
+      ],
+      "p": "(?:It'?s not about [^.,;\\n]{2,40}[.,;]?\\s*It'?s about|This does not mean [^.,;\\n]{2,40}\\.\\s*It means)",
+      "m": "Contrast symmetry '{match}'; state directly"
+    },
+    {
+      "i": "en-one-line-dramatic-closer",
+      "sv": "r",
+      "h": [
+        "again",
+        "matters",
+        "everything"
+      ],
+      "p": "(?m)^(?:Read that again\\.|That distinction matters\\.|And that changes everything\\.)$",
+      "m": "Theatrical closer '{match}'; end with fact"
+    },
+    {
+      "i": "en-em-dash-crutch",
+      "k": "occurrence",
+      "sv": "r",
+      "m1k": 3.0,
+      "p": "—",
+      "m": "Excessive em-dashes; use periods"
+    },
+    {
+      "i": "en-formal-jargon-swap",
+      "k": "substitution",
+      "ex": [
+        "ec",
+        "fp"
+      ],
+      "p": [
+        "\\butilize\\b",
+        "\\bfacilitate\\b",
+        "\\bleverage\\b"
+      ],
+      "rp": "use / help",
+      "m": "Stiff phrase '{match}'"
+    },
+    {
+      "i": "en-slop-tapestry",
+      "sv": "r",
+      "l": [
+        "rich tapestry",
+        "intricate tapestry",
+        "vibrant tapestry"
+      ],
+      "m": "AI metaphor '{match}'; name concrete components"
+    },
+    {
+      "i": "en-slop-beacon",
+      "sv": "r",
+      "l": [
+        "stands as a beacon",
+        "shining beacon of",
+        "serves as a testament"
+      ],
+      "m": "Puffery '{match}'; state measurable evidence"
+    },
+    {
+      "i": "en-slop-symphony",
+      "sv": "r",
+      "l": [
+        "symphony of innovation",
+        "harmonious blend of",
+        "orchestrating a new era"
+      ],
+      "m": "Hollow metaphor '{match}'; state mechanism"
+    },
+    {
+      "i": "en-slop-paradigm",
+      "sv": "r",
+      "l": [
+        "paradigm shift in how",
+        "redefining the landscape",
+        "reshaping the future of"
+      ],
+      "m": "Buzzword '{match}'; specify concrete delta"
+    },
+    {
+      "i": "en-slop-realm",
+      "sv": "r",
+      "l": [
+        "in the realm of modern",
+        "within the realm of",
+        "navigating the complexities of"
+      ],
+      "m": "Throat-clearing '{match}'; cut preamble"
+    },
+    {
+      "i": "en-slop-crucial-note",
+      "sv": "a",
+      "l": [
+        "it is important to note that",
+        "it is worth noting that",
+        "it bears mentioning that"
+      ],
+      "m": "Filler signpost '{match}'; state claim directly"
+    },
+    {
+      "i": "en-slop-needless-say",
+      "sv": "a",
+      "l": [
+        "needless to say,",
+        "it goes without saying that",
+        "as a matter of fact,"
+      ],
+      "m": "Redundant hedge '{match}'; delete prefix"
+    },
+    {
+      "i": "en-slop-in-order-to",
+      "sv": "a",
+      "l": [
+        "in order to effectively",
+        "for the purpose of achieving",
+        "with the aim of"
+      ],
+      "m": "Wordy preposition '{match}'; use 'to'"
+    },
+    {
+      "i": "en-slop-ability-to",
+      "sv": "a",
+      "l": [
+        "has the ability to",
+        "possesses the capability to",
+        "is able to seamlessly"
+      ],
+      "m": "Nominalized verb '{match}'; use 'can'"
+    },
+    {
+      "i": "en-slop-due-to-fact",
+      "sv": "a",
+      "l": [
+        "due to the fact that",
+        "owing to the fact that",
+        "in light of the fact that"
+      ],
+      "m": "Bloated conjunction '{match}'; use 'because'"
+    },
+    {
+      "i": "en-slop-foster-synergy",
+      "sv": "r",
+      "l": [
+        "fostering cross-functional synergy",
+        "driving holistic transformation",
+        "catalyzing innovation"
+      ],
+      "m": "Corporate AI slop '{match}'; name action"
+    },
+    {
+      "i": "en-slop-delving-deeper",
+      "sv": "b",
+      "l": [
+        "let us delve deeper into",
+        "as an ai language model",
+        "i cannot fulfill this request"
+      ],
+      "m": "AI persona/tell '{match}'; remove immediately"
+    },
+    {
+      "i": "en-slop-underscore",
+      "sv": "a",
+      "l": [
+        "underscores the importance of",
+        "highlights the critical need for",
+        "exemplifies the power of"
+      ],
+      "m": "Editorializing verb '{match}'; show data"
+    },
+    {
+      "i": "en-slop-multifaceted",
+      "sv": "a",
+      "l": [
+        "multifaceted nature of",
+        "nuanced interplay between",
+        "indelible mark on"
+      ],
+      "m": "Abstract filler '{match}'; state specifics"
+    },
+    {
+      "i": "en-slop-embark-journey",
+      "sv": "r",
+      "l": [
+        "embark on this journey",
+        "embarking on a transformative",
+        "paving the way for a brighter"
+      ],
+      "m": "Journey cliche '{match}'; state next step"
+    },
+    {
+      "i": "en-slop-treasure-trove",
+      "sv": "r",
+      "l": [
+        "a treasure trove of",
+        "goldmine of insights",
+        "plethora of opportunities"
+      ],
+      "m": "Hyperbolic noun '{match}'; give exact count"
+    },
+    {
+      "i": "en-slop-double-edged",
+      "sv": "a",
+      "l": [
+        "proves to be a double-edged sword",
+        "a quintessential example of",
+        "at the crossroads of"
+      ],
+      "m": "Tired idiom '{match}'; name trade-off"
+    },
+    {
+      "i": "en-slop-unprecedented",
+      "sv": "r",
+      "l": [
+        "at an unprecedented pace",
+        "in today's fast-paced world",
+        "in an increasingly interconnected world"
+      ],
+      "m": "Macro throat-clearing '{match}'; cut opener"
+    },
+    {
+      "i": "en-slop-empower-elevate",
+      "sv": "r",
+      "l": [
+        "empowering stakeholders to",
+        "elevating the user experience to new heights",
+        "supercharging your workflow"
+      ],
+      "m": "Hype participle '{match}'; state latency/time saved"
+    },
+    {
+      "i": "en-slop-in-conclusion",
+      "sv": "a",
+      "l": [
+        "in conclusion, it is clear that",
+        "to summarize the overarching",
+        "all things considered, it is evident"
+      ],
+      "m": "Formulaic recap '{match}'; end on final result"
+    },
+    {
+      "i": "en-slop-seamlessly-woven",
+      "sv": "r",
+      "l": [
+        "seamlessly woven into",
+        "effortlessly bridges the gap",
+        "meticulously crafted to"
+      ],
+      "m": "Adverbial AI tell '{match}'; describe how it works"
+    },
+    {
+      "i": "en-slop-holistic-ecosystem",
+      "sv": "r",
+      "l": [
+        "holistic end-to-end ecosystem",
+        "cutting-edge next-generation platform",
+        "revolutionary paradigm"
+      ],
+      "m": "Stacked buzzwords '{match}'; name architecture"
+    },
+    {
+      "i": "en-slop-poised-to",
+      "sv": "a",
+      "l": [
+        "is uniquely poised to",
+        "stands at the forefront of",
+        "spearheading the evolution"
+      ],
+      "m": "PR fluff '{match}'; cite benchmark"
+    },
+    {
+      "i": "en-slop-demystify",
+      "sv": "a",
+      "l": [
+        "demystifying the world of",
+        "unpacking the intricacies of",
+        "shedding light on the nuances"
+      ],
+      "m": "Blog cliche '{match}'; state topic plainly"
+    },
+    {
+      "i": "en-slop-furthermore-chain",
+      "sv": "a",
+      "l": [
+        "moreover, it is crucial to",
+        "furthermore, one must consider",
+        "additionally, it should be noted"
+      ],
+      "m": "Mechanical transition '{match}'; vary sentence start"
+    }
+  ]
+}

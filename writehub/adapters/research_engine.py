@@ -286,8 +286,9 @@ def compile_deep_research_dossier(
     for i, s in enumerate(norm, start=1):
         auths, tit, ven, yr, u = s.get("authors") or ["Anon"], str(s.get("title", "Untitled")).replace("{", "").replace("}", ""), str(s.get("venue", "Online")).replace("{", "").replace("}", ""), int(s.get("year") or 2026), str(s.get("url") or "")
         ent = "article" if s.get("source_type") == "academic_paper" else "misc"
+        tag_gb = "J" if s.get("source_type") == "academic_paper" else ("EB/OL" if u else "M")
         bib.append(f"@{ent}{{{s['cite_key']},\n  title={{{tit}}},\n  author={{{' and '.join(map(str, auths))}}},\n  journal={{{ven}}},\n  year={{{yr}}}" + (f",\n  url={{{u}}}" if u else "") + "\n}")
-        gb.append(f"[{i}] {', '.join(map(str, auths))}. {tit}[J/OL]. {ven}, {yr}." + (f" {u}." if u else ""))
+        gb.append(f"[{i}] {', '.join(map(str, auths))}. {tit}[{tag_gb}]. {ven}, {yr}." + (f" {u}." if u else ""))
     spec = _induce_standard_bus([f"{s['title']}\n\n{s['text']}" for s in norm if len(str(s.get("text", ""))) >= 30], domain_id=prof.domain_id, goal=goal, task_context={"topic": topic, "dossier": True})
     return {"schema_version": SCHEMA_VERSION, "dossier_id": f"dos_{hashlib.sha256((topic + prof.domain_id + str(len(norm))).encode()).hexdigest()[:12]}", "domain_id": prof.domain_id, "topic": topic, "providers_used": prov or ["offline_gap_plan"], "sources_count": len(norm), "sources": norm, "hop1_queries": h1, "hop2_queries": h2, "contradictions": cons, "coverage_matrix": cm, "coverage_ratio": round(sum(1 for r in cm if r["covered"]) / max(1, len(cm)), 3), "knowledge_gaps": gaps, "evidence_text": "\n".join(f"[{s['source_id']}] ({s['cite_key']}) {s['title']}: {s['snippet']} {s['url']}".strip() for s in norm), "bibtex": "\n\n".join(bib), "gbt7714": gb, "calibration_spec": spec}
 

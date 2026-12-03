@@ -653,7 +653,7 @@
       "import_path": "writehub.adapters.collab_bridge",
       "required_paths": ["writehub/adapters/collab_bridge.py"],
       "uses_slots": ["council_orchestrator"],
-      "capabilities": ["collab_bridge:probe", "collab_bridge:handoff", "collab_bridge:push"],
+      "capabilities": ["collab_bridge:probe", "collab_bridge:handoff", "collab_bridge:push", "collab_bridge:consensus"],
       "contracts": {
         "inputs": ["base_url", "audit_report", "draft_text"],
         "outputs": ["available", "handoff_contract", "blind_review_prompt"],
@@ -667,6 +667,60 @@
       },
       "upstream": { "name": "write-hub/collab_bridge", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 1500.0, "max_error_rate_pct": 5.0, "auto_action": "standalone_offline" }
+    },
+    {
+      "id": "cite_verifier",
+      "slot": "adapter",
+      "title": "5-Source Citation Verifier & Retraction Guard",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/cite_verifier/__init__.py",
+      "import_path": "writehub.adapters.cite_verifier",
+      "required_paths": [
+        "writehub/adapters/cite_verifier/__init__.py",
+        "writehub/adapters/cite_verifier/_parsers.py",
+        "writehub/adapters/cite_verifier/_providers.py"
+      ],
+      "uses_slots": ["citation_index"],
+      "capabilities": ["cite:verify"],
+      "contracts": {
+        "inputs": ["bib_or_tex", "prose_text", "allow_online", "custom_index"],
+        "outputs": ["passed", "entries", "corrected_bibtex", "gbt7714"],
+        "owned_tables": ["verified_citations"],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify cite_verifier --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify cite_verifier --json",
+        "rollback_cmd": "python -m writehub.cli module disable cite_verifier"
+      },
+      "upstream": { "name": "write-hub/cite_verifier", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 2500.0, "max_error_rate_pct": 5.0, "auto_action": "offline_syntax_only" }
+    },
+    {
+      "id": "wsc_bridge",
+      "slot": "adapter",
+      "title": "WebSearchCrawl & Local Vulkan NLI Sidecar Adapter",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/wsc_bridge.py",
+      "import_path": "writehub.adapters.wsc_bridge",
+      "required_paths": ["writehub/adapters/wsc_bridge.py"],
+      "uses_slots": ["search_crawl", "nli_verifier"],
+      "capabilities": ["wsc:probe", "wsc:claim_packs", "nli_entailment"],
+      "contracts": {
+        "inputs": ["claim", "evidence", "urls_or_queries"],
+        "outputs": ["status", "verdict", "claim_packs"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify wsc_bridge --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify wsc_bridge --json",
+        "rollback_cmd": "python -m writehub.cli module disable wsc_bridge"
+      },
+      "upstream": { "name": "write-hub/wsc_bridge", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 1000.0, "max_error_rate_pct": 5.0, "auto_action": "offline_deterministic_fallback" }
     },
     {
       "id": "auditor",

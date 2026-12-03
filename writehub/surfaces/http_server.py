@@ -52,6 +52,7 @@ _POST_MAP: Dict[str, Tuple[str, Optional[str]]] = {
     "/api/calibrate": ("writehub_calibrate", "calibrate"), "/api/recon": ("writehub_recon", "recon"),
     "/api/research": ("writehub_deep_research", "deep_research"), "/api/manuscript": ("writehub_manuscript", "manuscript"),
     "/api/modules": ("writehub_modules", "modules"), "/api/pipeline": ("writehub_pipeline", "pipeline"),
+    "/api/cite-check": ("writehub_cite_check", "cite_check"),
 }
 
 
@@ -177,7 +178,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             return
         if path == "/llms.txt":
             if not self._static(pub / "llms.txt", head_only=head_only):
-                self._send_bytes(f"# WriteHub v{__version__}\n32 domains, 16 plugins, 40 recipes, 30 MCP tools.\n".encode("utf-8"), "text/plain; charset=utf-8", head_only=head_only)
+                self._send_bytes(f"# WriteHub v{__version__}\n32 domains, 16 plugins, 40 recipes, 32 MCP tools.\n".encode("utf-8"), "text/plain; charset=utf-8", head_only=head_only)
             return
         if path == "/mcp":
             sid, prof = self.headers.get("Mcp-Session-Id") or f"wh-{uuid.uuid4().hex[:12]}", (qs.get("profile", ["full"])[0] or "full").lower()

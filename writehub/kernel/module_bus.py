@@ -28,8 +28,10 @@ _HANDLER_ROWS = (
     "renderer:srt|srt_captions|render_srt_captions;renderer:markdown_views|markdown_views|render_markdown_view;"
     "research_engine:recon|research_engine|recon_similar_content;research_engine:dossier|research_engine|compile_deep_research_dossier;"
     "collab_bridge:probe|collab_bridge|probe_collabhub;collab_bridge:handoff|collab_bridge|build_handoff_contract;"
-    "collab_bridge:push|collab_bridge|push_handoff_validation;surface:run_unified_audit|auditor|run_unified_audit;surface:run_batch|batch_runner|run_batch;"
-    "rewrite:prepare_checkpoint|rewrite_runner|prepare_rewrite_checkpoint;rewrite:commit_checkpoint|rewrite_runner|commit_rewrite_checkpoint;rewrite:local_sidecar|rewrite_runner|run_local_sidecar_rewrite"
+    "collab_bridge:push|collab_bridge|push_handoff_validation;collab_bridge:consensus|collab_bridge|dispatch_consensus_round;"
+    "surface:run_unified_audit|auditor|run_unified_audit;surface:run_batch|batch_runner|run_batch;"
+    "rewrite:prepare_checkpoint|rewrite_runner|prepare_rewrite_checkpoint;rewrite:commit_checkpoint|rewrite_runner|commit_rewrite_checkpoint;rewrite:local_sidecar|rewrite_runner|run_local_sidecar_rewrite;"
+    "cite:verify|cite_verifier|verify_bibliography;wsc:probe|wsc_bridge|probe_wsc_stack;wsc:claim_packs|wsc_bridge|fetch_claim_packs;nli_entailment|wsc_bridge|evaluate_nli_entailment"
 )
 _CAPABILITY_HANDLERS: Dict[str, Tuple[str, str]] = {r[0]: (r[1], r[2]) for ln in _HANDLER_ROWS.split(";") for r in (ln.split("|"),)}
 _MANIFEST_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}

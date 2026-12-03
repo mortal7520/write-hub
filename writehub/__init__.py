@@ -51,6 +51,8 @@ LEGACY_MODULE_MAP: Dict[str, str] = {
     "writehub.research_engine": "writehub.adapters.research_engine",
     "writehub.collab_bridge": "writehub.adapters.collab_bridge",
     "writehub.rewrite_runner": "writehub.adapters.rewrite_runner",
+    "writehub.cite_verifier": "writehub.adapters.cite_verifier",
+    "writehub.wsc_bridge": "writehub.adapters.wsc_bridge",
     "writehub.auditor": "writehub.surfaces.auditor",
     "writehub.pipeline": "writehub.surfaces.pipeline",
     "writehub.blueprints": "writehub.surfaces.blueprints",

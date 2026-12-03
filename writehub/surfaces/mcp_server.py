@@ -74,7 +74,7 @@ def dispatch_tool(
 
     dom = s("domain_id", "general_prose_biz")
     st = store if store is not None else (
-        WriteHubStore() if allow_default_store and name in ("writehub_polish", "writehub_learn_diff", "writehub_memory", "writehub_calibrate", "writehub_recon", "writehub_deep_research") else None
+        WriteHubStore() if allow_default_store and name in ("writehub_polish", "writehub_learn_diff", "writehub_memory", "writehub_calibrate", "writehub_recon", "writehub_deep_research", "writehub_cite_check") else None
     )
     if name == "writehub_doctor":
         pd = default_packs_dir()
@@ -252,6 +252,12 @@ def dispatch_tool(
             except Exception as exc:
                 _ = exc
         return dos
+    if name == "writehub_cite_check":
+        live = b("allow_online")
+        if (cv := load_optional_module("cite_verifier")) is None:
+            return detached_receipt("cite_verifier")
+        cidx = args.get("custom_index") if isinstance(args.get("custom_index"), Sequence) and not isinstance(args.get("custom_index"), str) else None
+        return cv.verify_bibliography(s("bib_or_tex"), prose_text=s("prose_text"), allow_online=live, custom_index=cidx, store=st)
     if name == "writehub_manuscript":
         pdir_raw, rfiles = args.get("project_dir"), args.get("files")
         pdir = _check_roots(str(pdir_raw), ov, "Manuscript project_dir outside allowed workspace roots.") if pdir_raw else None

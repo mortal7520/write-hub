@@ -11,7 +11,7 @@ MODULE_MANIFEST = {
     "id": "collab_bridge",
     "slot": "adapter",
     "version": "4.0.0",
-    "capabilities": ['collab_bridge:probe', 'collab_bridge:handoff', 'collab_bridge:push'],
+    "capabilities": ['collab_bridge:probe', 'collab_bridge:handoff', 'collab_bridge:push', 'collab_bridge:consensus'],
     "uses_slots": ['council_orchestrator'],
     "fallback": "standalone_offline",
 }
@@ -50,3 +50,27 @@ def push_handoff_validation(handoff_payload: Mapping[str, Any], *, base_url: str
         return {"submitted": False, "url": clean, "offline_fallback": True, "reason": str(exc)[:180], "payload_sha256": handoff_payload.get("payload_sha256", "")}
 def format_cross_family_blind_review_prompt(draft_text: str, domain_id: str) -> str:
     return f"[WriteHub Cross-Family Cold Review | Domain={domain_id}]\nJudge strictly from the draft (zero vanity score):\n1. Top momentum drops, unclear claims, or register mismatches.\n2. Concrete cuts quoting exact substrings.\n3. Any ungrounded numbers or superlatives.\n\n--- DRAFT START ---\n{draft_text.strip()[:4500]}\n--- DRAFT END ---\n"
+
+
+def dispatch_consensus_round(
+    variants: Sequence[str],
+    *,
+    topic: str = "",
+    domain_id: str = "general_prose_biz",
+    base_url: str = DEFAULT_COLLABHUB_URL,
+    timeout: float = 1.2,
+) -> Dict[str, Any]:
+    clean = base_url.rstrip("/")
+    try:
+        res = _http_json(
+            f"{clean}/api/consensus",
+            method="POST",
+            payload={"source": "writehub", "domain_id": domain_id, "topic": topic or f"arena:{domain_id}", "candidates": list(variants)[:8]},
+            timeout=timeout,
+        )
+        return {"dispatched": bool(res["ok"]), "status": res["status"], "response": res["body"]}
+    except Exception as exc:
+        return {"dispatched": False, "status": "standalone_offline", "reason": str(exc)[:160]}
+
+
+__all__ = ["MODULE_MANIFEST", "build_handoff_contract", "dispatch_consensus_round", "format_cross_family_blind_review_prompt", "probe_collabhub", "push_handoff_validation"]

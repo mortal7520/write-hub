@@ -110,7 +110,7 @@ class V2EnginesAndEvolutionTests(U.TestCase):
    self.IN("U+00B7", rhk("post-tool-use", {"tool_input": {"file_path": str(bf)}}, store=st)["message"])
    self.T(rhk("stop", {}, store=st)["ok"])
    hj = json.loads(rhud("json", store=st)); self.E((hj["version"], hj["plugins"], hj["recipes"]), ("4.0.0", 16, 40))
-  self.E((len(lmt("core")), len(lmt("studio")), len(lmt("full"))), (13, 22, 31))
+  self.E((len(lmt("core")), len(lmt("studio")), len(lmt("full"))), (13, 23, 32))
   srv = chs("127.0.0.1", 0, with_store=False); p = srv.server_address[1]; t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
   try:
    self.IN("WriteHub", _get(p, "/llms.txt")); self.E(json.loads(_get(p, "/api/recipes"))["count"], 40)

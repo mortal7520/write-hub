@@ -1,0 +1,144 @@
+"""5-source bibliographic verifier catching fabrication, hijacked DOIs, retractions & laundering."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+from ...kernel.contracts import SCHEMA_VERSION
+from ...kernel.store import WriteHubStore
+from ._parsers import (
+    content_tokens,
+    extract_prose_cite_contexts,
+    format_corrected_bibtex,
+    format_gbt7714,
+    normalize_doi,
+    parse_bibliography,
+)
+from ._providers import match_custom_index, resolve_entry_online
+
+MODULE_MANIFEST = {
+    "id": "cite_verifier",
+    "slot": "adapter",
+    "version": "4.0.0",
+    "capabilities": ["cite:verify"],
+    "uses_slots": ["citation_index"],
+    "fallback": "offline_syntax_only",
+}
+
+
+def _author_overlap(entry_authors: Sequence[str], ref_authors: Sequence[str]) -> bool:
+    if not entry_authors or not ref_authors:
+        return True
+    ea = {str(a).strip().lower().split()[-1] for a in entry_authors if str(a).strip()}
+    ra = {str(a).strip().lower().split()[-1] for a in ref_authors if str(a).strip()}
+    return bool(ea & ra)
+
+
+def _classify_against_record(
+    entry: Mapping[str, Any],
+    rec: Mapping[str, Any],
+    cite_contexts: Sequence[str],
+) -> tuple[str, List[str]]:
+    reasons: List[str] = []
+    if bool(rec.get("retracted", False)):
+        return "retracted", ["Work is flagged as retracted in scholarly retraction index."]
+    etoks = content_tokens(str(entry.get("title") or ""))
+    rtoks = content_tokens(str(rec.get("title") or ""))
+    title_ov = len(etoks & rtoks) / max(1, len(etoks | rtoks)) if (etoks and rtoks) else 1.0
+    edoi = normalize_doi(str(entry.get("doi") or ""))
+    rdoi = normalize_doi(str(rec.get("doi") or ""))
+    if edoi and rdoi and edoi == rdoi and title_ov < 0.35:
+        return "identifier_hijacked", [f"DOI {edoi} resolves to '{rec.get('title')}', not '{entry.get('title')}'."]
+    ey, ry = int(entry.get("year") or 0), int(rec.get("year") or 0)
+    if ey and ry and abs(ey - ry) >= 2:
+        reasons.append(f"Year mismatch: cited {ey} vs canonical {ry}.")
+    if not _author_overlap(entry.get("authors") or (), rec.get("authors") or ()):
+        reasons.append(f"Author mismatch: cited {entry.get('authors')} vs canonical {rec.get('authors')}.")
+    ev, rv = str(entry.get("venue") or "").strip().lower(), str(rec.get("venue") or "").strip().lower()
+    if ev and rv and ev != rv and not (ev in rv or rv in ev) and len(content_tokens(ev) & content_tokens(rv)) == 0:
+        if ey != ry or not edoi:
+            reasons.append(f"Venue mismatch: cited '{entry.get('venue')}' vs canonical '{rec.get('venue')}'.")
+    if reasons:
+        return "attribute_mismatch", reasons
+    ref_scope = content_tokens(f"{rec.get('title', '')} {rec.get('abstract', '')}")
+    if cite_contexts and len(ref_scope) >= 4:
+        for ctx_sent in cite_contexts:
+            ctoks = content_tokens(ctx_sent)
+            if len(ctoks) >= 4 and len(ctoks & ref_scope) == 0:
+                return "citation_laundering", [f"Citing claim '{ctx_sent[:80]}' shares zero domain overlap with source abstract."]
+    return "verified", []
+
+
+def verify_bibliography(
+    bib_or_tex: str,
+    *,
+    prose_text: str = "",
+    allow_online: bool = False,
+    custom_index: Optional[Sequence[Mapping[str, Any]]] = None,
+    store: Optional[WriteHubStore] = None,
+) -> Dict[str, Any]:
+    parsed = parse_bibliography(bib_or_tex)
+    prose_map = extract_prose_cite_contexts(prose_text)
+    db_path = store.db_path if store is not None else None
+    out_entries: List[Dict[str, Any]] = []
+    corrected_bib: List[str] = []
+    gbt_list: List[str] = []
+    blocking_verdicts = {"fabricated_not_found", "identifier_hijacked", "retracted", "attribute_mismatch", "citation_laundering"}
+
+    for idx, ent in enumerate(parsed, start=1):
+        ck = str(ent["cite_key"])
+        matched: Optional[Dict[str, Any]] = None
+        if custom_index is not None:
+            matched = match_custom_index(ent, custom_index)
+        elif allow_online:
+            matched = resolve_entry_online(ent, db_path=db_path)
+
+        merged_for_fmt = dict(ent)
+        if matched is not None:
+            verdict, notes = _classify_against_record(ent, matched, prose_map.get(ck, ()))
+            if verdict in ("verified", "citation_laundering") and matched.get("entry_type"):
+                merged_for_fmt["entry_type"] = matched["entry_type"]
+            if verdict == "verified":
+                for k in ("title", "year", "venue", "doi"):
+                    if matched.get(k):
+                        merged_for_fmt[k] = matched[k]
+                if matched.get("authors"):
+                    merged_for_fmt["authors"] = matched["authors"]
+        elif custom_index is not None or allow_online:
+            verdict, notes = "fabricated_not_found", ["Reference could not be located in configured bibliographic index."]
+        else:
+            verdict = "offline_syntax_only"
+            notes = [] if ent.get("title") and ent.get("year") else ["Missing title or publication year in offline entry."]
+
+        out_entries.append({
+            "cite_key": ck,
+            "verdict": verdict,
+            "entry_type": merged_for_fmt.get("entry_type", "journal"),
+            "title": ent.get("title", ""),
+            "doi": ent.get("doi", ""),
+            "year": ent.get("year", 0),
+            "notes": notes,
+            "canonical": matched,
+        })
+        corrected_bib.append(format_corrected_bibtex(merged_for_fmt))
+        gbt_list.append(format_gbt7714(idx, merged_for_fmt))
+
+    counts: Dict[str, int] = {}
+    for item in out_entries:
+        v = str(item["verdict"])
+        counts[v] = counts.get(v, 0) + 1
+    passed = not any(e["verdict"] in blocking_verdicts for e in out_entries)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "ok": True,
+        "passed": passed,
+        "mode": "custom_index" if custom_index is not None else ("online_5source" if allow_online else "offline_syntax"),
+        "entries_count": len(out_entries),
+        "verdict_counts": counts,
+        "entries": out_entries,
+        "corrected_bibtex": "\n\n".join(corrected_bib),
+        "gbt7714": gbt_list,
+    }
+
+
+__all__ = ["MODULE_MANIFEST", "parse_bibliography", "verify_bibliography"]

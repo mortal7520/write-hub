@@ -155,14 +155,26 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         else:
             non_lit_rules.append(r)
     lit_tuple = tuple(dict.fromkeys(x.lower() for x in pf_lits if x)) if len(pf_lits) >= 4 else ()
-    lit_index = tuple((k, tuple(v)) for k, v in lit_map.items())
+    keys_low = list(lit_map.keys())
+    expanded_map: Dict[str, Tuple[Any, ...]] = {}
+    for k1 in keys_low:
+        acc = list(lit_map[k1])
+        seen_ids = {id(x) for x in acc}
+        for k2 in keys_low:
+            if k2 != k1 and k2 in k1:
+                for rx_sub in lit_map[k2]:
+                    if id(rx_sub) not in seen_ids:
+                        seen_ids.add(id(rx_sub))
+                        acc.append(rx_sub)
+        expanded_map[k1] = tuple(acc)
+    pf_trie = compile_trie_regex(keys_low, flags=0) if len(keys_low) >= 4 else None
     return {
         "pack_id": str(raw.get("pack_id", path.stem)),
         "exempt_registers": frozenset(_REG.get(str(x), str(x)) for x in (raw.get("exempt_registers") or raw.get("ex") or ())),
         "rules": tuple(rules),
-        "_prefilter": None,
+        "_prefilter": pf_trie,
         "_lit_tuple": lit_tuple,
-        "_lit_index": lit_index,
+        "_lit_map": expanded_map,
         "_always_rules": tuple(non_lit_rules),
     }
 

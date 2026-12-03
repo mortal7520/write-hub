@@ -108,7 +108,26 @@ def _score_variant(text: str, *, domain_id: str, ledger: Any) -> Dict[str, Any]:
     }
 
 
-def rank_copy_variants(variants: Sequence[str], *, domain_id: str = "ecommerce_listing", evidence_text: str = "") -> Dict[str, Any]:
+JUDGE_PROFILES: Tuple[Tuple[str, Dict[str, float]], ...] = (
+    ("fact_prosecutor", {"fact_grounding": 0.55, "anti_slop_purity": 0.25, "low_defensiveness": 0.20}),
+    ("anti_slop_purist", {"anti_slop_purity": 0.60, "low_defensiveness": 0.25, "rhythm_burstiness": 0.15}),
+    ("cadence_director", {"rhythm_burstiness": 0.55, "hook_specificity": 0.25, "anti_slop_purity": 0.20}),
+    ("cold_scroll_reader", {"hook_specificity": 0.55, "fact_grounding": 0.25, "rhythm_burstiness": 0.20}),
+    ("skeptical_editor", {"low_defensiveness": 0.50, "fact_grounding": 0.30, "anti_slop_purity": 0.20}),
+)
+
+
+def _judge_score(dims: Mapping[str, float], weights: Mapping[str, float]) -> float:
+    return sum(float(dims.get(k, 0.0)) * w for k, w in weights.items())
+
+
+def rank_copy_variants(
+    variants: Sequence[str],
+    *,
+    domain_id: str = "ecommerce_listing",
+    evidence_text: str = "",
+    dispatch_collabhub: bool = False,
+) -> Dict[str, Any]:
     all_c = [str(v).strip() for v in variants if str(v).strip()]
     if len(all_c) < 2:
         raise ValueError("At least 2 non-empty copy variants are required for arena comparison.")
@@ -119,17 +138,23 @@ def rank_copy_variants(variants: Sequence[str], *, domain_id: str = "ecommerce_l
     wm, wins, pairs = [[0.0] * n for _ in range(n)], [0.0] * n, []
     for i in range(n):
         for j in range(i + 1, n):
-            sa, sb = scored[i]["composite_score"], scored[j]["composite_score"]
-            si = 1.0 / (1.0 + math.exp(-max(-10.0, min(10.0, (sa - sb) / 8.0))))
-            wm[i][j], wm[j][i] = si + 0.05, (1.0 - si) + 0.05
-            wi = i if sa >= sb else j
-            wins[i] += 1.0 if sa > sb else (0.5 if sa == sb else 0.0)
-            wins[j] += 1.0 if sb > sa else (0.5 if sa == sb else 0.0)
             da, db = scored[i]["dimensions"], scored[j]["dimensions"]
+            votes_i, votes_j = 0.0, 0.0
+            j_votes: Dict[str, str] = {}
+            for jid, wmap in JUDGE_PROFILES:
+                ja, jb = _judge_score(da, wmap), _judge_score(db, wmap)
+                p_ij = 1.0 / (1.0 + math.exp(-max(-10.0, min(10.0, (ja - jb) / 6.0))))
+                votes_i += p_ij
+                votes_j += 1.0 - p_ij
+                j_votes[jid] = scored[i]["label"] if ja > jb + 0.05 else (scored[j]["label"] if jb > ja + 0.05 else "tie")
+            wm[i][j], wm[j][i] = votes_i + 0.05, votes_j + 0.05
+            wi = i if votes_i >= votes_j else j
+            wins[i] += 1.0 if votes_i > votes_j else (0.5 if votes_i == votes_j else 0.0)
+            wins[j] += 1.0 if votes_j > votes_i else (0.5 if votes_i == votes_j else 0.0)
             td = sorted(((k, round(da[k] - db[k], 1)) for k in da), key=lambda kv: abs(kv[1]), reverse=True)[:2]
-            pairs.append((i, j, wi, f"{scored[wi]['label']} wins ({sa} vs {sb}): " + ", ".join(f"{k} delta={v:+.1f}" for k, v in td)))
+            pairs.append((i, j, wi, j_votes, f"{scored[wi]['label']} wins ({round(votes_i, 2)}-{round(votes_j, 2)} judges): " + ", ".join(f"{k} delta={v:+.1f}" for k, v in td)))
     pi = [1.0 / n] * n
-    for _ in range(25):
+    for _ in range(30):
         nxt = [sum(wm[i][j] for j in range(n) if j != i) / max(1e-12, sum((wm[i][j] + wm[j][i]) / (pi[i] + pi[j]) for j in range(n) if j != i)) for i in range(n)]
         tot = sum(nxt) or 1.0
         nxt = [v / tot for v in nxt]
@@ -137,11 +162,23 @@ def rank_copy_variants(variants: Sequence[str], *, domain_id: str = "ecommerce_l
             pi = nxt
             break
         pi = nxt
-    matches = [{"pair": [scored[i]["label"], scored[j]["label"]], "winner": scored[wi]["label"], "p_first_wins": round(pi[i] / (pi[i] + pi[j]), 3) if (pi[i] + pi[j]) > 0.0 else 0.5, "reasoning_chain": ch} for i, j, wi, ch in pairs]
+    matches = [{"pair": [scored[i]["label"], scored[j]["label"]], "winner": scored[wi]["label"], "p_first_wins": round(pi[i] / (pi[i] + pi[j]), 3) if (pi[i] + pi[j]) > 0.0 else 0.5, "judge_votes": jv, "reasoning_chain": ch} for i, j, wi, jv, ch in pairs]
     for i, item in enumerate(scored):
         item.update({"copeland_wins": wins[i], "bt_strength": round(pi[i], 4), "elo_estimate": round(1500.0 + (item["composite_score"] - 70.0) * 8.5, 1)})
     lb = sorted(scored, key=lambda x: (-x["bt_strength"], -x["composite_score"], -x["copeland_wins"], x["variant_index"]))
-    return {"schema_version": SCHEMA_VERSION, "domain_id": domain_id, "input_count": len(all_c), "truncated_count": max(0, len(all_c) - n), "winner_index": lb[0]["variant_index"], "winner_label": lb[0]["label"], "leaderboard": lb, "pairwise_matches": matches}
+    out: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION, "domain_id": domain_id, "input_count": len(all_c),
+        "truncated_count": max(0, len(all_c) - n), "judge_profiles": [j[0] for j in JUDGE_PROFILES],
+        "winner_index": lb[0]["variant_index"], "winner_label": lb[0]["label"],
+        "leaderboard": lb, "pairwise_matches": matches,
+    }
+    if dispatch_collabhub:
+        out["collabhub_consensus"] = invoke_capability(
+            "collab_bridge:consensus",
+            {"variants": cl, "domain_id": domain_id},
+            fallback_fn=lambda: {"dispatched": False, "status": "standalone_offline"},
+        )["result"]
+    return out
 
 
 def audit_funnel_completeness(text: str, domain_id: str = "ecommerce_listing", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:

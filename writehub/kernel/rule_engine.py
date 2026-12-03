@@ -140,18 +140,18 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
     if reg in pdata.get("exempt_registers", ()):
         return []
     sc_low = ir.masked_low or ir.masked.lower()
-    lidx = pdata.get("_lit_index")
-    if lidx is not None:
+    pf_trie = pdata.get("_prefilter")
+    lmap = pdata.get("_lit_map")
+    if pf_trie is not None and lmap:
         always = pdata.get("_always_rules", ())
         extra: List[Any] = []
         seen_r: set[int] = set()
-        for s_lit, r_list in lidx:
-            if s_lit in sc_low:
-                for rx_item in r_list:
-                    rid_obj = id(rx_item)
-                    if rid_obj not in seen_r:
-                        seen_r.add(rid_obj)
-                        extra.append(rx_item)
+        for m_pf in pf_trie.finditer(sc_low):
+            for rx_item in lmap.get(m_pf.group(0), ()):
+                rid_obj = id(rx_item)
+                if rid_obj not in seen_r:
+                    seen_r.add(rid_obj)
+                    extra.append(rx_item)
         target_rules = (*always, *extra) if extra else always
     else:
         target_rules = pdata.get("rules", ())

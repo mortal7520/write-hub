@@ -31,6 +31,7 @@ writehub_memory|Query or upsert governed FTS5/BM25 memories.||action:[list/searc
 writehub_revision_check|Enforce deletion budget, cut-log, stock tells & glossary.|before_text,after_text|before_text,after_text,domain_id,budget:[light/medium/heavy],cut_log:@o,glossary:@o
 writehub_calibrate|Induce/evaluate exemplar-calibrated dynamic rubric without fixed rules.||draft_text,domain_id,goal,audience,exemplars:@s,anti_exemplars:@s,calibration_spec:o,strict_calibration:b
 writehub_recon|Autonomously research similar exemplars, build recon queries & induce rubric.|topic|topic,domain_id,draft_text,sources:@o,anti_sources:@o,allow_live_web:b,max_results:i,goal,audience
+writehub_cite_check|Verify BibTeX/LaTeX references across 5 indexes, detect hijacked DOIs/retractions/laundering & emit GB/T 7714.|bib_or_tex|bib_or_tex,prose_text,allow_online:b,custom_index:@o
 writehub_batch|Batch audit/polish directory or in-memory documents.||directory,action:[audit/polish],domain_id,mode,pattern,in_place:b,confirm_write:b,documents:@o
 writehub_bench|Benchmark speed (>=100x) and modular health (<=400 LOC, 0 deps) vs v2.0.||iterations:i
 writehub_canon_check|Validate CanonIR consistency, knowledge floors & hygiene.|canon_ir|canon_ir:o,unit_texts:o,commits:@o
@@ -72,7 +73,7 @@ def _load_tools() -> List[Dict[str, Any]]:
 
 _MCP_TOOLS = _load_tools()
 _CORE_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:13])
-_STUDIO_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:22])
+_STUDIO_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:23])
 _MCP_RESOURCES = [
     {
         "uri": "ui://write-hub/studio.html",

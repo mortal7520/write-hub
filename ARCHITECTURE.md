@@ -7,7 +7,7 @@ Standalone zero-dependency Python >= 3.10 stdlib + ES2022 modular writing termin
 - **L2 Renderers (`writehub/renderers/`)**: Zero-dep Open Office XML (`OOXML`) `docx_native` (`gbt9704` / `academic` / `memo`), `svg_cards.py` (`1080x1440` `SVG`), WeChat 4-theme HTML, `SRT`, slides.
 - **L3 External Adapters (`writehub/adapters/`)**: `cite_verifier` (Crossref/OpenAlex/S2/arXiv/DBLP + `GB/T 7714`), `wsc_bridge` (`WebSearchCrawl` / `agent-reach`), `collab_bridge` (`CollabHub` `:5290` consensus), `typst_compiler`.
 - **L4 Surfaces (`writehub/surfaces/`)**: `CLI`, `HTTP` `:5292` (`canvas.js` + `gutter.js` + `/api/span-apply` + `<2ms` `/api/hook`), `MCP` `2025-11-25` (`32` tools + `40` prompts + `SEP-1865` UI), `pipeline.py`, `deriver.py` (`14` views), `bootstrap.py`, `inspector.py`, `TUI`.
-- **L5 Compat Facades (`writehub/*.py`)**: Thin `<= 40` LOC re-export shims preserving every v1-v3 public import (`tombstones`: `writehub/plugins.pyz`, `scripts/pack_pyz.py`).
+- **L5 Root Compat Loader (`writehub/__init__.py`)**: PEP 562 + `sys.meta_path` lazy compatibility shim preserving every v1-v3 `writehub.<module>` import (`tombstones`: `writehub/plugins.pyz` retired; optional archive outputs to `dist/plugins.pyz`).
 
 ## 5 Governance Pillars
 Audit (`wh arch-audit --strict`) | Eval (`wh eval --strict`) | Profile (`wh profile`) | Review (`wh review-pack`) | Upgrade (`wh upgrade-check`)

@@ -88,7 +88,7 @@ def bootstrap_from_corpus(
             calibrations_created += 1
 
         joined = "\n".join(samples[:10])
-        terms = Counter(segment_zh_compounds(joined))
+        terms = Counter(dict(segment_zh_compounds(joined)))
         en_terms = Counter(m.group(0) for m in re.finditer(r"\b[A-Z][A-Za-z0-9_-]{2,18}\b", joined))
         top_terms = [w for w, _ in terms.most_common(8)] + [w for w, _ in en_terms.most_common(6)]
         if top_terms:

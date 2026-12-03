@@ -37,6 +37,7 @@
     {
       "i": "acad-placeholder-ref",
       "sv": "b",
+      "mk": false,
       "l": [
         "\\cite{todo}",
         "\\cite{xxx}",
@@ -79,7 +80,7 @@
       "m": "Unquantified gain '{match}'; report delta and p-value/CI"
     },
     {
-      "i": "acad- colloquial-transition",
+      "i": "acad-colloquial-transition",
       "sv": "a",
       "l": [
         "on top of that,",
@@ -153,6 +154,7 @@
     {
       "i": "acad-raw-url-in-body",
       "sv": "a",
+      "mk": false,
       "l": [
         "https://arxiv.org/abs/",
         "http://arxiv.org/pdf/"
@@ -193,10 +195,8 @@
     {
       "i": "acad-unpaired-latin-abbrev",
       "sv": "a",
-      "l": [
-        "eg.",
-        "ie.",
-        "etal."
+      "p": [
+        "\\b(?:eg|ie|etal)\\."
       ],
       "m": "Malformed Latin abbreviation '{match}'; use 'e.g.,' / 'i.e.,' / 'et al.'"
     },

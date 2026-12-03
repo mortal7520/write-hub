@@ -24,7 +24,7 @@ _HANDLER_ROWS = (
     "compliance_guard:audit|compliance_guard|run_plugin_audit;conversion_engine:score|conversion_engine|score_conversion;"
     "degeneration_guard:audit|degeneration_guard|audit_degeneration;translationese_guard:audit|translationese_guard|audit_translationese;"
     "revision_guard:evaluate_pair|revision_guard|evaluate_revision_pair;span_lock:reconcile|span_lock|reconcile_span_edits;"
-    "script_bridge:lint|script_bridge|lint_script_bridge;xray_engine:analyze|xray_engine|analyze_readability_xray;"
+    "script_bridge:lint|script_bridge|lint_script_bridge;xray_engine:analyze|xray_engine|analyze_readability_xray;xray_engine:suggest_rewrites|xray_engine|suggest_span_rewrites;"
     "renderer:wechat|wechat_html|render_wechat_html;wechat_html:compat_audit|wechat_html|audit_wechat_html_compat;"
     "renderer:srt|srt_captions|render_srt_captions;renderer:markdown_views|markdown_views|render_markdown_view;"
     "renderer:docx|docx_native|render_docx_document;renderer:xhs_svg|svg_cards|render_xhs_svg_deck;renderer:typst_pdf|typst_compiler|render_typst_artifact;"
@@ -36,6 +36,12 @@ _HANDLER_ROWS = (
     "cite:verify|cite_verifier|verify_bibliography;wsc:probe|wsc_bridge|probe_wsc_stack;wsc:claim_packs|wsc_bridge|fetch_claim_packs;nli_entailment|wsc_bridge|evaluate_nli_entailment"
 )
 _CAPABILITY_HANDLERS: Dict[str, Tuple[str, str]] = {r[0]: (r[1], r[2]) for ln in _HANDLER_ROWS.split(";") for r in (ln.split("|"),)}
+_CAPABILITY_SLOTS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    "nli_entailment": ("nli_verifier", ("noop", "deterministic-5tuple")), "cite:verify": ("citation_index", ("noop",)),
+    "wsc:claim_packs": ("search_crawl", ("noop", "offline")), "research_engine:recon": ("search_crawl", ("noop",)),
+    "collab_bridge:consensus": ("council_orchestrator", ("noop", "local-panel")), "rewrite:local_sidecar": ("rewrite_llm", ("noop", "deterministic-polisher")),
+    "renderer:docx": ("docx_renderer", ("noop",)), "renderer:xhs_svg": ("visual_card_renderer", ("noop",)), "renderer:typst_pdf": ("pdf_typesetter", ("noop",)),
+}
 _MANIFEST_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _OVERRIDE_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _FAST_DEFAULT_MANIFEST: List[Any] = [0.0, None, {}, {}]
@@ -201,16 +207,14 @@ def _effective_slot_providers(manifest: Mapping[str, Any], home_dir: Optional[Pa
             out[sname] = os.environ.get(ek, "").strip() or str(ov["slots"].get(sname) or sdef.get("default_provider", "noop"))
     return out
 
+def get_slot_provider(slot_name: str, *, home_dir: Optional[Path] = None, repo_dir: Optional[Path] = None) -> str:
+    return _effective_slot_providers(_load_manifest_ref(repo_dir), home_dir).get(slot_name, "noop")
 def _write_override(hdir: Path, mutator: Callable[[Dict[str, Any]], None]) -> Path:
-    ov_path = hdir / "local" / "modules-override.json"
-    ov_path.parent.mkdir(parents=True, exist_ok=True)
-    cur = copy.deepcopy(_read_override_file(hdir))
-    mutator(cur)
+    ov_path = hdir / "local" / "modules-override.json"; ov_path.parent.mkdir(parents=True, exist_ok=True)
+    cur = copy.deepcopy(_read_override_file(hdir)); mutator(cur)
     ov_path.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with _BUS_LOCK:
-        _OVERRIDE_CACHE.clear()
-        _FAST_DEFAULT_OV[1] = 0.0
-        _FAST_SIG_CACHE[0] = 0.0
+        _OVERRIDE_CACHE.clear(); _FAST_DEFAULT_OV[1] = 0.0; _FAST_SIG_CACHE[0] = 0.0
     return ov_path
 
 def _append_changelog(home_dir: Optional[Path], action: str, target: str, value: Any, manifest_sha: str) -> Dict[str, Any]:
@@ -349,10 +353,7 @@ def verify_modules(module_id: Optional[str] = None, *, repo_dir: Optional[Path] 
 
 
 def detached_receipt(module_id: str, fallback_hint: str = "") -> Dict[str, Any]:
-    hint = fallback_hint or f"Run 'wh module enable {module_id}' or restore writehub module '{module_id}'."
-    return {"ok": False, "passed": False, "status": "module_detached", "module_id": module_id, "fallback_hint": hint}
-
-
+    return {"ok": False, "passed": False, "status": "module_detached", "module_id": module_id, "fallback_hint": fallback_hint or f"Run 'wh module enable {module_id}' or restore writehub module '{module_id}'."}
 def load_optional_module(module_id: str, *, home_dir: Optional[Path] = None) -> Optional[Any]:
     if not is_module_enabled(module_id, home_dir=home_dir):
         return None
@@ -361,15 +362,16 @@ def load_optional_module(module_id: str, *, home_dir: Optional[Path] = None) -> 
     if injected is not None and (canon_mod is None or injected is not canon_mod):
         return injected
     try:
-        mod = importlib.import_module(canon)
-        sys.modules.setdefault(alias_key, mod)
-        return mod
+        mod = importlib.import_module(canon); sys.modules.setdefault(alias_key, mod); return mod
     except ModuleNotFoundError:
         return None
 
 
 def invoke_capability(capability: str, payload: Mapping[str, Any], *, fallback_fn: Callable[[], Any], timeout_sec: float = 5.0) -> Dict[str, Any]:
     _ = timeout_sec
+    slot_rule = _CAPABILITY_SLOTS.get(capability)
+    if slot_rule is not None and get_slot_provider(slot_rule[0]) in slot_rule[1]:
+        return {"ok": True, "capability": capability, "provider": "slot_fallback", "used_fallback": True, "result": fallback_fn()}
     binding = _CAPABILITY_HANDLERS.get(capability)
     if binding is None:
         return {"ok": True, "capability": capability, "provider": "fallback", "used_fallback": True, "result": fallback_fn()}
@@ -386,7 +388,7 @@ def invoke_capability(capability: str, payload: Mapping[str, Any], *, fallback_f
 
 __all__ = [
     "ModuleDescriptor", "detached_receipt", "discover_slot_modules", "emit_status_receipt",
-    "invoke_capability", "is_module_enabled", "load_modules_manifest", "load_optional_module",
-    "override_state_signature", "register_capability_handler", "resolve_canonical_import",
-    "resolve_home_dir", "set_module_override", "swap_slot_provider", "verify_modules",
+    "get_slot_provider", "invoke_capability", "is_module_enabled", "load_modules_manifest",
+    "load_optional_module", "override_state_signature", "register_capability_handler",
+    "resolve_canonical_import", "resolve_home_dir", "set_module_override", "swap_slot_provider", "verify_modules",
 ]

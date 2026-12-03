@@ -6,12 +6,15 @@ import re
 from typing import Any, Dict, List, Set, Tuple
 
 _VER_MASK_RE = re.compile(r"\bv\d+(?:\.\d+)+\b|\b\d+\.\d+\.\d+(?:\.\d+)*\b", re.I)
-_SUBCLAUSE_SPLIT_RE = re.compile(r"[，；;。！？!?\n]+|(?<!\d),(?!\d)|(?<!\d)\.\s+")
+_SUBCLAUSE_SPLIT_RE = re.compile(
+    r"[，；;。！？!?\n]+|(?<!\d),(?!\d)|(?<!\d)\.\s+|\s+(?:and|while|whereas)\s+|(?:而|并且|同时)(?=[A-Za-z\u4e00-\u9fff])",
+    re.I,
+)
 QUANTITY_RE = re.compile(
     r"(?<![A-Za-z0-9_.])([¥$€£])?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\.\d)\s*(万|亿)?\s*"
     r"(%|ms|us|ns|s|sec|secs|min|mins|h|hr|hrs|hz|khz|mhz|ghz|kb|mb|gb|tb|pb|fps|qps|rps|bps|lufs|"
     r"cny|usd|rmb|eur|port|users?|active\s+users?|nodes?|runs?|scripts?|files?|modules?|tests?|items?|cards?|slides?|pages?|chapters?|endpoints?|bugs?|cases?|"
-    r"(?![A-Za-z])x|倍|毫秒|微秒|秒|分钟|小时|天|个月|年|元|美元|人|名|个节点|个文件|个脚本|个模块|个测试|项测试|项单测|张图|张卡片|项|页|章|篇|集|次|条|行|字)?(?![A-Za-z])",
+    r"x|倍|毫秒|微秒|秒|分钟|小时|天|个月|年|元|美元|人|名|个节点|个文件|个脚本|个模块|个测试|项测试|项单测|张图|张卡片|项|页|章|篇|集|次|条|行|字)?(?![A-Za-z])",
     re.I,
 )
 
@@ -46,9 +49,16 @@ _POS_OUTCOME_RE = re.compile(
     re.I,
 )
 _ZERO_SHIELD_RE = re.compile(r"(?:零|无|0\s*个?|zero|no)\s*(?:宕机|故障|错误|失败|崩溃|downtime|outage|failures?|errors?)", re.I)
+_DIR_UP_RE = re.compile(r"(?:上升|增加|暴涨|上涨|升至|提高|增长|飙升|\b(?:increased?|rose|risen|grew|grown|climbed)\b)", re.I)
+_DIR_DOWN_RE = re.compile(r"(?:下降|降低|缩减|降至|减少|下跌|压缩|\b(?:dropped?|decreased?|reduced?|fell|lowered|cut)\b)", re.I)
+_GENERIC_METRIC_WORDS = frozenset({
+    "latency", "throughput", "memory", "usage", "utilization", "ratio", "score", "time", "speed",
+    "延迟", "耗时", "占用率", "使用率", "命中率", "通过率", "失败率", "错误率", "吞吐", "吞吐量", "内存", "系统", "服务",
+})
 _SUBJ_STOP = frozenset({
-    "高达", "仅", "仅为", "升至", "降至", "达到", "突破", "实现", "保障", "导致", "served", "active",
-    "baseline", "measured", "only", "across", "with", "from", "dropped", "increased", "rate",
+    "高达", "仅", "仅为", "升至", "降至", "达到", "突破", "实现", "保障", "导致", "上升", "下降", "增加", "减少",
+    "served", "active", "baseline", "measured", "only", "across", "with", "from", "dropped", "increased", "rate",
+    "went", "achieving", "reduction", "speedup", "new",
 })
 
 
@@ -78,12 +88,22 @@ def detect_clause_polarity(clause: str) -> int:
     return 0
 
 
+def detect_clause_direction(clause: str) -> int:
+    has_up = bool(_DIR_UP_RE.search(clause))
+    has_dn = bool(_DIR_DOWN_RE.search(clause))
+    if has_up and not has_dn:
+        return 1
+    if has_dn and not has_up:
+        return -1
+    return 0
+
+
 def extract_subject_tokens(clause: str) -> Set[str]:
     cleaned = QUANTITY_RE.sub(" ", clause.lower())
     toks = re.findall(r"[a-z][a-z0-9_]{1,15}|[\u4e00-\u9fff]{2,4}", cleaned)
     out: Set[str] = set()
     for t in toks:
-        for sw in ("高达", "升至", "降至", "突破", "保障", "导致", "仅"):
+        for sw in ("高达", "升至", "降至", "上升", "下降", "增加", "减少", "突破", "保障", "导致", "仅"):
             if len(t) > 2 and t.endswith(sw):
                 t = t[: -len(sw)]
             if len(t) > 2 and t.startswith(sw):
@@ -101,7 +121,9 @@ def extract_5tuples(text: str) -> List[Dict[str, Any]]:
         if not sc:
             continue
         pol = detect_clause_polarity(sc)
+        direction = detect_clause_direction(sc)
         subj = extract_subject_tokens(sc)
+        entities = {w for w in subj if w not in _GENERIC_METRIC_WORDS}
         for m in QUANTITY_RE.finditer(sc):
             sym, ip, dp, mag, unit = m.group(1) or "", m.group(2), m.group(3) or "", m.group(4) or "", m.group(5) or ""
             raw_tok = m.group(0).strip()
@@ -116,8 +138,10 @@ def extract_5tuples(text: str) -> List[Dict[str, Any]]:
                 "raw": raw_tok,
                 "clause": sc,
                 "subjects": subj,
+                "entities": entities,
                 "metric": metric_hint,
                 "polarity": pol,
+                "direction": direction,
                 "value": c_val,
                 "unit": b_unit,
             })

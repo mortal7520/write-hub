@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import copy
-import json
-import os
-import sys
-import time
+import copy, importlib, json, os, sys, time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 from . import fast_core
 from .fast_core import default_packs_dir, repo_root
-from .module_bus import is_module_enabled, override_state_signature
+from .module_bus import is_module_enabled, override_state_signature, resolve_canonical_import
 
 SCHEMA_VERSION = "writehub_v3"
 DEFAULT_HOST = "127.0.0.1"
@@ -60,55 +56,28 @@ class _DictMixin:
 
 @dataclass
 class DomainProfile(_DictMixin):
-    domain_id: str
-    display_name: str
-    language: str
-    register: str
-    dialogue_min: float = 0.0
-    dialogue_max: float = 1.0
-    recommended_length_min: int = 200
-    recommended_length_max: int = 5000
-    default_packs: Tuple[str, ...] = ()
-    forbidden_cross_domain_terms: Tuple[str, ...] = ()
-    audience_rules: Tuple[str, ...] = ()
-    lead_track: str = "unified"
-    family: str = "general"
-
+    domain_id: str; display_name: str; language: str; register: str
+    dialogue_min: float = 0.0; dialogue_max: float = 1.0
+    recommended_length_min: int = 200; recommended_length_max: int = 5000
+    default_packs: Tuple[str, ...] = (); forbidden_cross_domain_terms: Tuple[str, ...] = ()
+    audience_rules: Tuple[str, ...] = (); lead_track: str = "unified"; family: str = "general"
 
 @dataclass
 class EvidenceFact(_DictMixin):
-    fact_id: str
-    kind: str
-    raw_value: str
-    normalized: str
-    context: str
-    source_label: str = "brief"
-
+    fact_id: str; kind: str; raw_value: str; normalized: str; context: str; source_label: str = "brief"
 
 @dataclass
 class EvidenceLedger(_DictMixin):
-    source_label: str
-    facts: List[EvidenceFact] = field(default_factory=list)
-    numbers: List[str] = field(default_factory=list)
-    currencies: List[str] = field(default_factory=list)
-    percentages: List[str] = field(default_factory=list)
-    versions: List[str] = field(default_factory=list)
-    dates: List[str] = field(default_factory=list)
-    urls: List[str] = field(default_factory=list)
+    source_label: str; facts: List[EvidenceFact] = field(default_factory=list)
+    numbers: List[str] = field(default_factory=list); currencies: List[str] = field(default_factory=list)
+    percentages: List[str] = field(default_factory=list); versions: List[str] = field(default_factory=list)
+    dates: List[str] = field(default_factory=list); urls: List[str] = field(default_factory=list)
     http_codes: List[str] = field(default_factory=list)
-
 
 @dataclass
 class RuleFinding(_DictMixin):
-    rule_id: str
-    pack: str
-    severity: str
-    line: int
-    message: str
-    excerpt: str = ""
-    suggestion: str = ""
-    protected_note: str = ""
-
+    rule_id: str; pack: str; severity: str; line: int; message: str
+    excerpt: str = ""; suggestion: str = ""; protected_note: str = ""
     def to_dict(self) -> Dict[str, Any]:
         return {"rule_id": self.rule_id, "pack": self.pack, "severity": self.severity, "line": self.line, "message": self.message, "excerpt": self.excerpt, "suggestion": self.suggestion, "protected_note": self.protected_note}
 
@@ -186,9 +155,10 @@ class TerminalAuditReport(_DictMixin):
     writer_surgical_brief: List[Dict[str, Any]] = field(default_factory=list)
     defensive_count: int = 0
     module_receipts: List[Dict[str, Any]] = field(default_factory=list)
+    span_rewrites: List[Dict[str, Any]] = field(default_factory=list)
 
     def _marshal_tuple(self) -> Tuple[Any, ...]:
-        return (self.schema_version, self.domain_id, self.passed, self.lint, self.firewall, self.evidence, self.plugins, self.need_unlocks, self.blocking_reasons, self.claim_graph, self.writer_surgical_brief, self.defensive_count, self.module_receipts)
+        return (self.schema_version, self.domain_id, self.passed, self.lint, self.firewall, self.evidence, self.plugins, self.need_unlocks, self.blocking_reasons, self.claim_graph, self.writer_surgical_brief, self.defensive_count, self.module_receipts, self.span_rewrites)
 
 
 _OVERLAY_MEM: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
@@ -289,6 +259,28 @@ def load_local_overlay(overlay_path: Optional[Path] = None) -> Dict[str, Any]:
     return copy.deepcopy(_load_overlay_ref(overlay_path))
 
 
+def _get_cached_plugin(spec: Mapping[str, Any]) -> Tuple[str, Optional[Callable[..., Any]]]:
+    mn, short_id = str(spec["module"]), str(spec["module"]).rsplit(".", 1)[-1]
+    fb, sig = tuple(str(x) for x in spec.get("fallback_funcs", ())), override_state_signature()
+    if not is_module_enabled(short_id):
+        return "", None
+    canon = resolve_canonical_import(short_id)
+    injected, canon_mod = sys.modules.get(mn), (sys.modules.get(canon) if canon else None)
+    if injected is not None and (canon_mod is None or injected is not canon_mod):
+        mod = injected
+    else:
+        if canon_mod is not None and (hit := fast_core._MOD_CACHE.get((mn, fb, id(canon_mod), sig))) is not None:
+            return hit
+        mod = importlib.import_module(canon or mn)
+        sys.modules.setdefault(mn, mod)
+    ep, fn = next(((n, c) for n in ("run_plugin_audit", *fb) if callable(c := getattr(mod, n, None))), ("", None))
+    with fast_core._LOCK:
+        fast_core._MOD_CACHE[(mn, fb, id(mod), sig)] = (ep, fn)
+        if len(fast_core._MOD_CACHE) > 128:
+            fast_core._MOD_CACHE.clear()
+    return ep, fn
+
+
 def discover_plugins() -> List[PluginCapability]:
     caps: List[PluginCapability] = []
     for sp in PEER_PLUGIN_SPECS:
@@ -298,7 +290,7 @@ def discover_plugins() -> List[PluginCapability]:
             caps.append(PluginCapability(mn, sp["owner"], sp["role"], False, error="module_detached"))
             continue
         try:
-            ep, fn = fast_core.get_cached_plugin(sp)
+            ep, fn = _get_cached_plugin(sp)
             caps.append(PluginCapability(mn, sp["owner"], sp["role"], fn is not None, entrypoint=ep, error="" if fn is not None else "module_detached"))
         except ModuleNotFoundError as exc:
             caps.append(PluginCapability(mn, sp["owner"], sp["role"], False, error="module_detached" if (exc.name and short_id in exc.name) else f"import_error:{exc}"))
@@ -333,7 +325,7 @@ def run_discovered_plugins(
             for sp in PEER_PLUGIN_SPECS:
                 short_id = sp["module"].rsplit(".", 1)[-1]
                 try:
-                    ep, fn = fast_core.get_cached_plugin(sp)
+                    ep, fn = _get_cached_plugin(sp)
                 except Exception as exc:
                     _ = exc
                     receipts.append({"module_id": short_id, "status": "DETACHED"})

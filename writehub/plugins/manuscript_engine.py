@@ -78,124 +78,143 @@ def _norm_reqs(reqs: Sequence[Any], loaded: Mapping[str, str]) -> List[Dict[str,
                     if not any(x["req_id"] == m.group(1) for x in its):
                         its.append({"req_id": m.group(1), "text": body.splitlines()[_ln(body, m.start()) - 1].strip()[:140], "keywords": []})
     return its
-def audit_manuscript_project(*, project_dir: Optional[str | Path] = None, files: Optional[Mapping[str, str]] = None, domain_id: str = "academic_paper", requirements: Sequence[Any] = (), glossary: Sequence[str] = ()) -> Dict[str, Any]:
-    loaded, fnds = _collect(project_dir, files), []
-    root = Path(project_dir).resolve() if project_dir else None
-    if not loaded:
-        return {"schema_version": SCHEMA_VERSION, "domain_id": domain_id, "files_count": 0, "passed": False, "findings": [mk_fnd("manuscript-empty-project", "blocking", 1, "No manuscript files loaded.", "", "Supply files or project_dir.")], "reference_graph": {}, "terminology_consistency": {}, "rtm": {}, "build_manifest": {"compilation_ready": False, "entrypoint": None}}
-    labels: Dict[str, str] = {}
-    bibs, ucit, refs, cits, mda, mdl, sdefs, acnt, dacr, tvars, cdens, ents = set(), set(), [], [], {}, [], {}, Counter(), set(), {}, [], []
-    for fn in sorted(loaded):
-        raw, low = loaded[fn], fn.lower()
-        nf, nl = _strip_fences(raw), _strip_fences(raw, inline=True)
-        ir = parse_doc(raw)
-        if "\\documentclass" in raw or fn.endswith(("main.tex", "README.md", "SPEC.md")):
-            ents.append(fn)
-        if low.endswith((".tex", ".bib")):
-            for m in _TEX_LBL.finditer(nf):
-                lb = m.group(1).strip()
-                if lb in labels:
-                    fnds.append(mk_fnd("manuscript-duplicate-label", "blocking", _ln(raw, m.start()), f"{fn}: Duplicate \\label{{{lb}}} (with {labels[lb]}).", lb, "Use unique labels."))
-                else:
-                    labels[lb] = fn
-            for m in _BIB_KEY.finditer(nf):
-                if (bk := (m.group(1) or m.group(2) or "").strip()):
-                    bibs.add(bk)
-            if low.endswith(".tex"):
-                for m in _TEX_REF.finditer(nf):
-                    refs.extend((fn, _ln(raw, m.start()), k.strip()) for k in m.group(1).split(",") if k.strip())
-                for m in _TEX_CIT.finditer(nf):
-                    for k in (x.strip() for x in m.group(1).split(",") if x.strip()):
-                        cits.append((fn, _ln(raw, m.start()), k)); ucit.add(k)
-                btex = Path(fn).parent.as_posix()
-                for m in _TEX_INC.finditer(nf):
-                    t = m.group(1).strip().replace("\\", "/")
-                    c = t if t.endswith(".tex") else f"{t}.tex"
-                    cands = [c.lstrip("./")]
-                    if btex not in ("", "."):
-                        parts = []
-                        for seg in f"{btex}/{c}".split("/"):
-                            if seg == ".." and parts: parts.pop()
-                            elif seg and seg not in (".", ".."): parts.append(seg)
-                        cands.append("/".join(parts))
-                    if not any(cr in loaded for cr in cands):
-                        fnds.append(mk_fnd("manuscript-missing-include", "blocking", _ln(raw, m.start()), f"{fn}: Missing \\input/{t}.", t, "Fix relative include path."))
-        if low.endswith(".typ"):
-            for m in _TYP_LBL.finditer(nf):
-                lb = m.group(1).strip()
-                if not lb.startswith(("http", "mailto")):
-                    labels.setdefault(lb, fn)
-            for m in _TYP_AT.finditer(nl):
-                tok = m.group(1).strip()
-                if tok.startswith(("sec-", "fig-", "tbl-", "eq-")):
-                    refs.append((fn, _ln(raw, m.start()), tok))
-                else:
-                    cits.append((fn, _ln(raw, m.start()), tok))
-                    ucit.add(tok)
-        if low.endswith((".md", ".mdx", ".qmd")):
-            anc = mda.setdefault(fn, set())
-            anc.update(s for hm in _MD_HD.finditer(nf) if (s := _slug(hm.group(1))))
-            anc.update((am.group(1) or am.group(2) or "").strip().lower() for am in _MD_ANC.finditer(nf) if (am.group(1) or am.group(2)))
-            bdir = Path(fn).parent.as_posix()
-            for lm in _MD_LNK.finditer(nl):
-                tp, fg = (lm.group(1) or "").strip().split("?", 1)[0], (lm.group(2) or "").lstrip("#").lower()
-                if tp.startswith(("http://", "https://", "mailto:", "tel:", "data:", "file:", "javascript:")):
-                    continue
-                if tp:
-                    parts: List[str] = []
-                    for seg in (Path(bdir, tp).as_posix() if bdir not in ("", ".") else tp.lstrip("./")).split("/"):
-                        if seg == ".." and parts: parts.pop()
-                        elif seg and seg not in (".", ".."): parts.append(seg)
-                    mdl.append((fn, _ln(raw, lm.start()), "/".join(parts), fg))
-                elif fg:
-                    mdl.append((fn, _ln(raw, lm.start()), fn, fg))
-        for pat in (_SYM_EN, _SYM_ZH):
-            for sm in pat.finditer(nf):
-                sdefs.setdefault(sm.group(1).strip(), []).append((fn, re.sub(r"\s+", " ", sm.group(2).strip().lower()), _ln(raw, sm.start())))
-        for am in _ACR.finditer(ir.masked):
-            if (ac := am.group(1)) not in _ACR_SKIP:
-                acnt[ac] += 1
-                win = ir.masked[max(0, am.start() - 48):min(len(ir.masked), am.end() + 48)]
-                if any(p in win for p in (f"({ac})", f"（{ac}）", f"{ac} (", f"{ac}（")):
-                    dacr.add(ac)
-        for tok in ir.latin_words:
-            if len(tok) >= 5 and any(c.isupper() for c in tok):
-                tvars.setdefault(tok.lower(), Counter())[tok] += 1
-        if not low.endswith((".bib", "spec.md")):
-            qc, ac = len(_QCLAIM.findall(ir.masked)), len(_ANCH.findall(raw))
-            cdens.append({"file": fn, "claims_or_metrics": qc, "anchors": ac, "ungrounded_ratio": round(qc / max(1, ac), 2)})
-            if qc >= 4 and ac == 0:
-                fnds.append(mk_fnd("manuscript-ungrounded-chapter", "review_required", 1, f"{fn}: {qc} assertions with 0 citations/tables.", fn, "Attach \\cite/[S#]/tables."))
-    for fn, ln, rk in refs:
-        if rk not in labels:
+def _norm_rel(base_dir: str, rel_target: str) -> str:
+    parts: List[str] = []
+    joined = f"{base_dir}/{rel_target}" if base_dir not in ("", ".") else rel_target.lstrip("./")
+    for seg in joined.split("/"):
+        if seg == ".." and parts:
+            parts.pop()
+        elif seg and seg not in (".", ".."):
+            parts.append(seg)
+    return "/".join(parts)
+
+
+def _scan_tex_bib(fn: str, raw: str, nf: str, low: str, loaded: Mapping[str, str], st: Dict[str, Any], fnds: List[Dict[str, Any]]) -> None:
+    for m in _TEX_LBL.finditer(nf):
+        lb = m.group(1).strip()
+        if lb in st["labels"]:
+            fnds.append(mk_fnd("manuscript-duplicate-label", "blocking", _ln(raw, m.start()), f"{fn}: Duplicate \\label{{{lb}}} (with {st['labels'][lb]}).", lb, "Use unique labels."))
+        else:
+            st["labels"][lb] = fn
+    for m in _BIB_KEY.finditer(nf):
+        if (bk := (m.group(1) or m.group(2) or "").strip()):
+            st["bibs"].add(bk)
+    if not low.endswith(".tex"):
+        return
+    for m in _TEX_REF.finditer(nf):
+        st["refs"].extend((fn, _ln(raw, m.start()), k.strip()) for k in m.group(1).split(",") if k.strip())
+    for m in _TEX_CIT.finditer(nf):
+        for k in (x.strip() for x in m.group(1).split(",") if x.strip()):
+            st["cits"].append((fn, _ln(raw, m.start()), k))
+            st["ucit"].add(k)
+    btex = Path(fn).parent.as_posix()
+    for m in _TEX_INC.finditer(nf):
+        t = m.group(1).strip().replace("\\", "/")
+        c = t if t.endswith(".tex") else f"{t}.tex"
+        cands = [c.lstrip("./")] + ([_norm_rel(btex, c)] if btex not in ("", ".") else [])
+        if not any(cr in loaded for cr in cands):
+            fnds.append(mk_fnd("manuscript-missing-include", "blocking", _ln(raw, m.start()), f"{fn}: Missing \\input/{t}.", t, "Fix relative include path."))
+
+
+def _scan_md_or_typ(fn: str, raw: str, nf: str, nl: str, low: str, st: Dict[str, Any]) -> None:
+    if low.endswith(".typ"):
+        for m in _TYP_LBL.finditer(nf):
+            lb = m.group(1).strip()
+            if not lb.startswith(("http", "mailto")):
+                st["labels"].setdefault(lb, fn)
+        for m in _TYP_AT.finditer(nl):
+            tok = m.group(1).strip()
+            if tok.startswith(("sec-", "fig-", "tbl-", "eq-")):
+                st["refs"].append((fn, _ln(raw, m.start()), tok))
+            else:
+                st["cits"].append((fn, _ln(raw, m.start()), tok))
+                st["ucit"].add(tok)
+        return
+    anc = st["mda"].setdefault(fn, set())
+    anc.update(s for hm in _MD_HD.finditer(nf) if (s := _slug(hm.group(1))))
+    anc.update((am.group(1) or am.group(2) or "").strip().lower() for am in _MD_ANC.finditer(nf) if (am.group(1) or am.group(2)))
+    bdir = Path(fn).parent.as_posix()
+    for lm in _MD_LNK.finditer(nl):
+        tp, fg = (lm.group(1) or "").strip().split("?", 1)[0], (lm.group(2) or "").lstrip("#").lower()
+        if tp.startswith(("http://", "https://", "mailto:", "tel:", "data:", "file:", "javascript:")):
+            continue
+        if tp:
+            st["mdl"].append((fn, _ln(raw, lm.start()), _norm_rel(bdir, tp), fg))
+        elif fg:
+            st["mdl"].append((fn, _ln(raw, lm.start()), fn, fg))
+
+
+def _scan_symbols_and_terms(fn: str, raw: str, nf: str, low: str, ir: Any, st: Dict[str, Any], fnds: List[Dict[str, Any]]) -> None:
+    for pat in (_SYM_EN, _SYM_ZH):
+        for sm in pat.finditer(nf):
+            st["sdefs"].setdefault(sm.group(1).strip(), []).append((fn, re.sub(r"\s+", " ", sm.group(2).strip().lower()), _ln(raw, sm.start())))
+    for am in _ACR.finditer(ir.masked):
+        if (ac := am.group(1)) not in _ACR_SKIP:
+            st["acnt"][ac] += 1
+            win = ir.masked[max(0, am.start() - 48) : min(len(ir.masked), am.end() + 48)]
+            if any(p in win for p in (f"({ac})", f"（{ac}）", f"{ac} (", f"{ac}（")):
+                st["dacr"].add(ac)
+    for tok in ir.latin_words:
+        if len(tok) >= 5 and any(c.isupper() for c in tok):
+            st["tvars"].setdefault(tok.lower(), Counter())[tok] += 1
+    if not low.endswith((".bib", "spec.md")):
+        qc, ac = len(_QCLAIM.findall(ir.masked)), len(_ANCH.findall(raw))
+        st["cdens"].append({"file": fn, "claims_or_metrics": qc, "anchors": ac, "ungrounded_ratio": round(qc / max(1, ac), 2)})
+        if qc >= 4 and ac == 0:
+            fnds.append(mk_fnd("manuscript-ungrounded-chapter", "review_required", 1, f"{fn}: {qc} assertions with 0 citations/tables.", fn, "Attach \\cite/[S#]/tables."))
+
+
+def _check_graph_and_terms(loaded: Mapping[str, str], root: Optional[Path], glossary: Sequence[str], st: Dict[str, Any], fnds: List[Dict[str, Any]]) -> Tuple[List[Any], List[Any], List[str]]:
+    for fn, ln, rk in st["refs"]:
+        if rk not in st["labels"]:
             fnds.append(mk_fnd("manuscript-dangling-ref", "blocking", ln, f"{fn}: Unresolved \\ref{{{rk}}}.", rk, "Define \\label."))
-    for fn, ln, ck in cits:
-        if ck not in bibs:
-            fnds.append(mk_fnd("manuscript-unresolved-cite", "blocking" if bibs else "review_required", ln, f"{fn}: Missing \\cite{{{ck}}}.", ck, "Add entry to .bib."))
-    for fn, ln, rp, fg in mdl:
+    for fn, ln, ck in st["cits"]:
+        if ck not in st["bibs"]:
+            fnds.append(mk_fnd("manuscript-unresolved-cite", "blocking" if st["bibs"] else "review_required", ln, f"{fn}: Missing \\cite{{{ck}}}.", ck, "Add entry to .bib."))
+    for fn, ln, rp, fg in st["mdl"]:
         exists_disk = bool(root is not None and rp and (cand := (root / rp).resolve()).is_relative_to(root) and cand.exists())
         if rp not in loaded and not exists_disk:
             fnds.append(mk_fnd("manuscript-broken-link", "blocking", ln, f"{fn}: Broken link '{rp}'.", rp, "Fix target path."))
-        elif fg and rp in mda and fg not in mda[rp]:
+        elif fg and rp in st["mda"] and fg not in st["mda"][rp]:
             fnds.append(mk_fnd("manuscript-broken-anchor", "review_required", ln, f"{fn}: Missing '#{fg}' in {rp}.", f"{rp}#{fg}", "Align heading slug."))
     sconfs = []
-    for sym, dfs in sdefs.items():
+    for sym, dfs in st["sdefs"].items():
         dist = {(" ".join(re.sub(r"^(?:the|a|an)\s+", "", m).split()[:2]) if m.isascii() else m[:6]): (f, m, l) for f, m, l in dfs}
         if len(dist) >= 2:
             vs = list(dist.values())
             sconfs.append({"symbol": sym, "definitions": [{"file": f, "line": l, "meaning": m} for f, m, l in vs]})
             fnds.append(mk_fnd("manuscript-symbol-collision", "review_required", vs[1][2], f"Math symbol ${sym}$ redefined across files.", sym, "Use unique symbols in notation table."))
     drifts = []
-    for lk, cnts in tvars.items():
+    for lk, cnts in st["tvars"].items():
         if len(cnts) >= 2 and sum(cnts.values()) >= 3:
             vs = [k for k, _ in cnts.most_common()]
             if (not glossary or any(g.lower() == lk and any(v != g for v in vs) for g in glossary)) and (len({v for v in vs if not (v.istitle() and cnts[v] == 1)}) >= 2 or glossary):
                 drifts.append({"term": lk, "variants": dict(cnts)})
                 fnds.append(mk_fnd("manuscript-terminology-drift", "advisory", 1, f"Inconsistent term casing: {dict(cnts)}.", lk, "Standardize in glossary."))
-    _xp = lambda a: any(p in b for b in loaded.values() for p in (f"({a})", f"（{a}）", f"{a} (", f"{a}（", f"(`{a}`)", f"（`{a}`）", f"`{a}` (", f"`{a}`（"))
-    uacr = [a for a, n in acnt.items() if n >= 3 and a not in dacr and not _xp(a)]
+    xp = lambda a: any(p in b for b in loaded.values() for p in (f"({a})", f"（{a}）", f"{a} (", f"{a}（", f"(`{a}`)", f"（`{a}`）", f"`{a}` (", f"`{a}`（"))
+    uacr = [a for a, n in st["acnt"].items() if n >= 3 and a not in st["dacr"] and not xp(a)]
     for a in uacr[:5]:
-        fnds.append(mk_fnd("manuscript-undefined-acronym", "advisory", 1, f"Acronym '{a}' ({acnt[a]}x) lacks first-use expansion.", a, f"Define 'Full ({a})'."))
+        fnds.append(mk_fnd("manuscript-undefined-acronym", "advisory", 1, f"Acronym '{a}' ({st['acnt'][a]}x) lacks first-use expansion.", a, f"Define 'Full ({a})'."))
+    return sconfs, drifts, uacr
+
+
+def audit_manuscript_project(*, project_dir: Optional[str | Path] = None, files: Optional[Mapping[str, str]] = None, domain_id: str = "academic_paper", requirements: Sequence[Any] = (), glossary: Sequence[str] = ()) -> Dict[str, Any]:
+    loaded, fnds = _collect(project_dir, files), []
+    root = Path(project_dir).resolve() if project_dir else None
+    if not loaded:
+        return {"schema_version": SCHEMA_VERSION, "domain_id": domain_id, "files_count": 0, "passed": False, "findings": [mk_fnd("manuscript-empty-project", "blocking", 1, "No manuscript files loaded.", "", "Supply files or project_dir.")], "reference_graph": {}, "terminology_consistency": {}, "rtm": {}, "build_manifest": {"compilation_ready": False, "entrypoint": None}}
+    st: Dict[str, Any] = {"labels": {}, "bibs": set(), "ucit": set(), "refs": [], "cits": [], "mda": {}, "mdl": [], "sdefs": {}, "acnt": Counter(), "dacr": set(), "tvars": {}, "cdens": [], "ents": []}
+    for fn in sorted(loaded):
+        raw, low = loaded[fn], fn.lower()
+        nf, nl, ir = _strip_fences(raw), _strip_fences(raw, inline=True), parse_doc(raw)
+        if "\\documentclass" in raw or fn.endswith(("main.tex", "README.md", "SPEC.md")):
+            st["ents"].append(fn)
+        if low.endswith((".tex", ".bib")):
+            _scan_tex_bib(fn, raw, nf, low, loaded, st, fnds)
+        elif low.endswith((".typ", ".md", ".mdx", ".qmd")):
+            _scan_md_or_typ(fn, raw, nf, nl, low, st)
+        _scan_symbols_and_terms(fn, raw, nf, low, ir, st, fnds)
+    sconfs, drifts, uacr = _check_graph_and_terms(loaded, root, glossary, st, fnds)
     rlist, rtm = _norm_reqs(requirements, loaded), []
     for rq in rlist:
         rpat = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(rq['req_id'])}(?![A-Za-z0-9_-])", re.I)
@@ -205,7 +224,7 @@ def audit_manuscript_project(*, project_dir: Optional[str | Path] = None, files:
             fnds.append(mk_fnd("manuscript-rtm-gap", "blocking" if requirements else "review_required", 1, f"{rq['req_id']} lacks chapter coverage.", rq["req_id"], "Cover requirement in manuscript."))
     tools = {t: bool(shutil.which(t)) for t in ("xelatex", "pdflatex", "latexmk", "pandoc")} if any(f.lower().endswith(".tex") for f in loaded) else {"pandoc": bool(shutil.which("pandoc"))}
     blk = any(f["severity"] == "blocking" for f in fnds)
-    return {"schema_version": SCHEMA_VERSION, "domain_id": domain_id, "files_count": len(loaded), "files": sorted(loaded), "passed": not blk, "findings": fnds, "reference_graph": {"labels_count": len(labels), "bib_keys_count": len(bibs), "dangling_refs": sum(1 for f in fnds if f["rule_id"] == "manuscript-dangling-ref"), "unresolved_cites": sum(1 for f in fnds if f["rule_id"] == "manuscript-unresolved-cite"), "orphan_bib_keys": sorted(bibs - ucit)[:20], "broken_links": sum(1 for f in fnds if f["rule_id"] == "manuscript-broken-link")}, "terminology_consistency": {"symbol_conflicts": sconfs, "casing_drifts": drifts[:10], "undefined_acronyms": uacr[:10]}, "chapter_assertion_density": cdens, "rtm": {"requirements_count": len(rlist), "covered_count": sum(1 for r in rtm if r["covered"]), "coverage_ratio": round(sum(1 for r in rtm if r["covered"]) / max(1, len(rlist)), 3) if rlist else 1.0, "rows": rtm}, "build_manifest": {"entrypoint": ents[0] if ents else sorted(loaded)[0], "available_compilers": tools, "compilation_ready": not blk}}
+    return {"schema_version": SCHEMA_VERSION, "domain_id": domain_id, "files_count": len(loaded), "files": sorted(loaded), "passed": not blk, "findings": fnds, "reference_graph": {"labels_count": len(st["labels"]), "bib_keys_count": len(st["bibs"]), "dangling_refs": sum(1 for f in fnds if f["rule_id"] == "manuscript-dangling-ref"), "unresolved_cites": sum(1 for f in fnds if f["rule_id"] == "manuscript-unresolved-cite"), "orphan_bib_keys": sorted(st["bibs"] - st["ucit"])[:20], "broken_links": sum(1 for f in fnds if f["rule_id"] == "manuscript-broken-link")}, "terminology_consistency": {"symbol_conflicts": sconfs, "casing_drifts": drifts[:10], "undefined_acronyms": uacr[:10]}, "chapter_assertion_density": st["cdens"], "rtm": {"requirements_count": len(rlist), "covered_count": sum(1 for r in rtm if r["covered"]), "coverage_ratio": round(sum(1 for r in rtm if r["covered"]) / max(1, len(rlist)), 3) if rlist else 1.0, "rows": rtm}, "build_manifest": {"entrypoint": st["ents"][0] if st["ents"] else sorted(loaded)[0], "available_compilers": tools, "compilation_ready": not blk}}
 def audit_manuscript_unit(text: str, domain_id: str = "academic_paper", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx = context or {}
     mfiles, pdir, reqs = ctx.get("manuscript_files"), ctx.get("project_dir"), ctx.get("requirements") or ()

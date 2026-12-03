@@ -58,9 +58,11 @@ def render_typst_artifact(
     title: str,
     sections: Sequence[Dict[str, Any]],
     paragraphs: Sequence[str],
+    *,
+    compile_pdf: bool = True,
 ) -> DerivedArtifact:
     typ_src = build_typst_source(title, sections, paragraphs)
-    typst_bin = shutil.which("typst")
+    typst_bin = shutil.which("typst") if compile_pdf else None
     if typst_bin:
         try:
             with tempfile.TemporaryDirectory() as tmp:

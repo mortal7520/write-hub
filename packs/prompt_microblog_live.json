@@ -91,6 +91,7 @@
     {
       "i": "pmb-microblog-link-only",
       "sv": "a",
+      "mk": false,
       "l": [
         "我刚写了一篇新文章大家快点进去看吧：https://"
       ],

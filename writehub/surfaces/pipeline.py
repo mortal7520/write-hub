@@ -140,7 +140,7 @@ def run_writing_pipeline(
 
 
 def register_pipeline_cli(sub: Any, emit_fn: Callable[..., None]) -> None:
-    p_run = sub.add_parser("run", help="Unified writing/refactor/polish/commit pipeline with PUA checkpoints")
+    p_run = sub.add_parser("run", aliases=["pipeline"], help="Unified writing/refactor/polish/commit pipeline with PUA checkpoints")
     p_run.add_argument("file", nargs="?")
     p_run.add_argument("--text", default=None)
     p_run.add_argument("--action", choices=["draft", "refactor", "polish", "audit", "commit"], default="refactor")

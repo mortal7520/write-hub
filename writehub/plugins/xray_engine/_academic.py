@@ -59,7 +59,7 @@ def audit_academic_and_rebuttal(ir: DocumentIR, dom: str) -> Tuple[List[Dict[str
             if any(n not in num_defs for n in nums):
                 fnds.append(_f("acad-dangling-numeric-citation", "blocking", ir.line_at(cm.start(), "raw"), f"Citation {cm.group(0)} missing from References.", cm.group(0), "Align numeric refs."))
                 break
-    if (mp := _PH_CITE_RE.search(ir.masked)):
+    if (mp := _PH_CITE_RE.search(raw)):
         fnds.append(_f("acad-placeholder-citation", "blocking", ir.line_at(mp.start(), "raw"), f"Placeholder citation '{mp.group(0)}'.", mp.group(0), "Supply real citation key."))
     for lbl, pat in (("Figure", _FIG_CITE_RE), ("Table", _TBL_CITE_RE)):
         seen: List[int] = []

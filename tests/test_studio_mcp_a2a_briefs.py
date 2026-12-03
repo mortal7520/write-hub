@@ -13,7 +13,9 @@ from writehub.registry import list_domains as ld, route_task as rt
 from writehub.sanitize_audit import audit_repo_sanitization as ars
 from scripts.sync_clients import _backup_file, apply_sync, build_mcp_entry, build_rule_block, upsert_codex_toml_mcp, upsert_marked_block
 _tc = lambda mid, n, a, **kw: rpc({"jsonrpc": "2.0", "id": mid, "method": "tools/call", "params": {"name": n, "arguments": a}}, **kw)
-_post = lambda p, e, b: json.loads(ur.urlopen(ur.Request(f"http://127.0.0.1:{p}{e}", json.dumps(b).encode(), {"Content-Type": "application/json"}, method="POST"), timeout=4.0).read().decode())
+def _post(p: int, e: str, b: dict) -> dict:
+ with ur.urlopen(ur.Request(f"http://127.0.0.1:{p}{e}", json.dumps(b).encode(), {"Content-Type": "application/json"}, method="POST"), timeout=4.0) as resp:
+  return json.loads(resp.read().decode())
 class StudioMcpA2aBriefTests(U.TestCase):
  T, F, E, IN, NI = U.TestCase.assertTrue, U.TestCase.assertFalse, U.TestCase.assertEqual, U.TestCase.assertIn, U.TestCase.assertNotIn
  def test_01_domains_and_plugins(self):

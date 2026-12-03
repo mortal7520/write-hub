@@ -87,6 +87,7 @@
     {
       "i": "wx-external-link-dead",
       "sv": "a",
+      "mk": false,
       "l": [
         "详情请直接点击文中的蓝色超链接https://跳转外部网站（个人号正文外链不可点）"
       ],
@@ -221,7 +222,7 @@
       "m": "标题堆叠多重书名号方括号感叹号 '{match}'；保持干净利落的单层标点"
     },
     {
-      "i": "wx-plagiarized-ai- cadence",
+      "i": "wx-plagiarized-ai-cadence",
       "sv": "r",
       "l": [
         "它不仅仅是一款工具，更是一种全新的生活方式；它不仅仅改变了效率，更重塑了未来"

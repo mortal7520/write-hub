@@ -23,6 +23,8 @@ _CLAUSE_SPLIT_RE = re.compile(r"[。！？!?；;\n]+|(?<!\d)\.\s+")
 _SIGNAL_RE = re.compile(r"(?:\d|[¥$元秒天%]|小时|版本|ms|v\d|http\s*\d{3}|通过|支持|内置|零依赖|最[大小高快强低])", re.I)
 _HEDGE_RE = re.compile(r"(?:可能|或许|估计|大概|通常|倾向于|建议|个人觉得|\b(?:might|maybe|likely|estimate|suggest|recommend|probably)\b)", re.I)
 _RATIO_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|\bslower\b|提速|加速|倍率|提升|缩减|降至|dropped)", re.I)
+_SPEEDUP_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|提速|加速)", re.I)
+_DELTA_PCT_CUE_RE = re.compile(r"(?:\breduction\b|\bdecrease\b|\bincrease\b|\bdrop(?:ped)?\b|\bcut\b|\bgrowth\b|下降|降低|缩减|减少|提升|增长|降幅|增幅)", re.I)
 
 
 def _fallback_ledger(source_text: str) -> EvidenceLedger:
@@ -64,55 +66,112 @@ def _split_atomic_claims(text: str, ir: Any = None, *, light: bool = False) -> L
     return claims
 
 
-def _derive_ratios(tuples: List[Dict[str, Any]]) -> List[float]:
+def _derive_arithmetic(tuples: List[Dict[str, Any]]) -> Tuple[List[float], List[float], List[float]]:
     by_unit: Dict[str, List[float]] = {}
     for t in tuples:
         u = str(t["unit"])
         if u not in ("", "x", "%") and float(t["value"]) > 0.0:
             by_unit.setdefault(u, []).append(float(t["value"]))
-    ratios: List[float] = []
-    for vals in by_unit.values():
+    any_ratios: List[float] = []
+    speedup_ratios: List[float] = []
+    delta_pcts: List[float] = []
+    for u, vals in by_unit.items():
         if len(vals) >= 2:
             for i in range(len(vals)):
                 for j in range(i + 1, len(vals)):
-                    hi, lo = max(vals[i], vals[j]), min(vals[i], vals[j])
+                    a, b = vals[i], vals[j]
+                    hi, lo = max(a, b), min(a, b)
                     if lo > 1e-9:
-                        ratios.append(hi / lo)
-    return ratios
+                        any_ratios.append(hi / lo)
+                    if a > 1e-9:
+                        delta_pcts.append(abs(b - a) / a * 100.0)
+                        if u == "ms":
+                            if b < a:
+                                speedup_ratios.append(a / b)
+                        elif b > a:
+                            speedup_ratios.append(b / a)
+    return any_ratios, speedup_ratios, delta_pcts
 
 
-def _match_tuple(ct: Dict[str, Any], ev_tuples: List[Tuple[str, Dict[str, Any]]], derived_ratios: List[float], has_ratio_cue: bool) -> Tuple[str, List[str], str]:
-    c_val, c_unit, c_pol, c_subj = float(ct["value"]), str(ct["unit"]), int(ct["polarity"]), set(ct["subjects"])
+def _pol_or_dir_inverted(ct: Dict[str, Any], et: Dict[str, Any]) -> Optional[str]:
+    c_pol, e_pol = int(ct.get("polarity", 0)), int(et.get("polarity", 0))
+    if c_pol != 0 and e_pol != 0 and c_pol != e_pol:
+        return f"polarity_inverted on {ct['raw']}: draft={c_pol:+d} vs evidence={e_pol:+d}"
+    c_dir, e_dir = int(ct.get("direction", 0)), int(et.get("direction", 0))
+    if c_dir != 0 and e_dir != 0 and c_dir != e_dir:
+        return f"direction_inverted on {ct['raw']}: draft={c_dir:+d} vs evidence={e_dir:+d}"
+    return None
+
+
+def _match_tuple(
+    ct: Dict[str, Any],
+    ev_tuples: List[Tuple[str, Dict[str, Any]]],
+    arith: Tuple[List[float], List[float], List[float]],
+    claim_text: str,
+) -> Tuple[str, List[str], str]:
+    c_val, c_unit, c_subj = float(ct["value"]), str(ct["unit"]), set(ct["subjects"])
+    c_ent = set(ct.get("entities") or ())
+    any_ratios, speedup_ratios, delta_pcts = arith
+    has_ratio_cue = bool(_RATIO_CUE_RE.search(claim_text))
+    wants_speedup = bool(_SPEEDUP_CUE_RE.search(claim_text))
+    has_delta_cue = bool(_DELTA_PCT_CUE_RE.search(claim_text))
     same_unit = [(fid, et) for fid, et in ev_tuples if (et["unit"] == c_unit or (not c_unit and not et["unit"]) or (not et["unit"] and c_unit == "users") or (not c_unit and et["unit"] == "users"))]
+    if c_ent and same_unit and any(et.get("entities") for _, et in same_unit):
+        ent_matches = [(fid, et, len(c_ent & set(et.get("entities") or ()))) for fid, et in same_unit if (c_ent & set(et.get("entities") or ()))]
+        if ent_matches:
+            ent_matches.sort(key=lambda x: -x[2])
+            top_ov = ent_matches[0][2]
+            top_ent = [(fid, et) for fid, et, ov in ent_matches if ov == top_ov]
+            exact_ent_val = [fid for fid, et in top_ent if values_close(c_val, float(et["value"]))]
+            if exact_ent_val:
+                for fid, et in top_ent:
+                    if values_close(c_val, float(et["value"])) and (inv := _pol_or_dir_inverted(ct, et)):
+                        return ("contradicted", [], inv)
+                return ("supported", exact_ent_val, "")
+            if not (c_unit == "%" and has_delta_cue and any(values_close(c_val, dp, rel_tol=0.025) for dp in delta_pcts)):
+                best_fid, best_et = top_ent[0]
+                swapped = any(values_close(c_val, float(et["value"])) for _, et in same_unit)
+                tag = "entity_metric_swapped" if swapped else "value_mismatch"
+                return ("contradicted", [], f"{tag}: '{ct['clause'][:40]}' has {ct['raw']}, evidence has {best_et['raw']}")
+
     if c_subj and same_unit:
         subj_matches = [(fid, et, len(c_subj & set(et["subjects"]))) for fid, et in same_unit if (c_subj & set(et["subjects"]))]
         if subj_matches:
             subj_matches.sort(key=lambda x: -x[2])
-            exact_subj_val = [fid for fid, et, _ in subj_matches if values_close(c_val, float(et["value"]))]
+            top_ov = subj_matches[0][2]
+            top_subj = [(fid, et) for fid, et, ov in subj_matches if ov == top_ov]
+            exact_subj_val = [fid for fid, et in top_subj if values_close(c_val, float(et["value"]))]
             if exact_subj_val:
-                for fid, et, _ in subj_matches:
-                    if values_close(c_val, float(et["value"])) and c_pol != 0 and int(et["polarity"]) != 0 and c_pol != int(et["polarity"]):
-                        return ("contradicted", [], f"polarity_inverted on {ct['raw']}: draft={c_pol:+d} vs evidence={et['polarity']:+d}")
+                for fid, et in top_subj:
+                    if values_close(c_val, float(et["value"])) and (inv := _pol_or_dir_inverted(ct, et)):
+                        return ("contradicted", [], inv)
                 return ("supported", exact_subj_val, "")
-            best_fid, best_et, _ = subj_matches[0]
-            swapped = any(values_close(c_val, float(et["value"])) for _, et in same_unit)
-            tag = "entity_metric_swapped" if swapped else "value_mismatch"
-            return ("contradicted", [], f"{tag}: '{ct['clause'][:40]}' has {ct['raw']}, evidence has {best_et['raw']}")
+            if not (c_unit == "%" and has_delta_cue and any(values_close(c_val, dp, rel_tol=0.025) for dp in delta_pcts)):
+                best_fid, best_et = top_subj[0]
+                swapped = any(values_close(c_val, float(et["value"])) for _, et in same_unit)
+                tag = "entity_metric_swapped" if swapped else "value_mismatch"
+                return ("contradicted", [], f"{tag}: '{ct['clause'][:40]}' has {ct['raw']}, evidence has {best_et['raw']}")
 
     val_matches = [(fid, et) for fid, et in same_unit if values_close(c_val, float(et["value"]))]
     if not val_matches and not c_unit:
         val_matches = [(fid, et) for fid, et in ev_tuples if values_close(c_val, float(et["value"])) and et["unit"] in ("", "items", "users", "tests", "modules")]
     if val_matches:
         for fid, et in val_matches:
-            if c_pol != 0 and int(et["polarity"]) != 0 and c_pol != int(et["polarity"]):
-                return ("contradicted", [], f"polarity_inverted on {ct['raw']}: draft={c_pol:+d} vs evidence={et['polarity']:+d}")
+            if (inv := _pol_or_dir_inverted(ct, et)):
+                return ("contradicted", [], inv)
         return ("supported", [fid for fid, _ in val_matches], "")
 
-    if c_unit == "x" and (has_ratio_cue or derived_ratios):
-        if any(values_close(c_val, r, rel_tol=0.03) for r in derived_ratios):
+    if c_unit == "x" and (has_ratio_cue or any_ratios):
+        valid_pool = speedup_ratios if wants_speedup else any_ratios
+        if any(values_close(c_val, r, rel_tol=0.03) for r in valid_pool):
             return ("supported", [ev_tuples[0][0]] if ev_tuples else ["DERIVED"], "")
-        if derived_ratios:
-            return ("contradicted", [], f"arithmetic_mismatch: claimed {c_val:g}x vs derived {derived_ratios[0]:.2g}x")
+        if any_ratios:
+            return ("contradicted", [], f"arithmetic_or_direction_mismatch: claimed {c_val:g}x speedup vs evidence")
+
+    if c_unit == "%" and has_delta_cue and delta_pcts:
+        if any(values_close(c_val, dp, rel_tol=0.025) for dp in delta_pcts):
+            return ("supported", [ev_tuples[0][0]] if ev_tuples else ["DERIVED"], "")
+        return ("contradicted", [], f"delta_pct_mismatch: claimed {c_val:g}% vs derived {delta_pcts[0]:.2g}%")
 
     if c_unit and same_unit:
         exp_vals = ", ".join(dict.fromkeys(et["raw"] for _, et in same_unit[:3]))
@@ -154,19 +213,20 @@ def build_claim_evidence_graph(
         fid_by_raw = {f.raw_value: f.fact_id for f in ledger.facts}
         for et in extract_5tuples(evidence_text):
             fid = next((v for k, v in fid_by_raw.items() if et["raw"] in k or k in et["raw"]), ledger.facts[0].fact_id if ledger.facts else "EV-001")
-            sig = (fid, float(et["value"]), str(et["unit"]))
+            sig = (str(et["clause"]), float(et["value"]), str(et["unit"]))
             if sig not in seen_ev:
                 seen_ev.add(sig)
                 ev_tuples.append((fid, et))
-    for f in ledger.facts:
-        for et in extract_5tuples(f"{f.context}" if f.raw_value in f.context else f"{f.raw_value} {f.context}"):
-            sig = (f.fact_id, float(et["value"]), str(et["unit"]))
-            if sig not in seen_ev:
-                seen_ev.add(sig)
-                ev_tuples.append((f.fact_id, et))
+    else:
+        for f in ledger.facts:
+            for et in extract_5tuples(f"{f.context}" if f.raw_value in f.context else f"{f.raw_value} {f.context}"):
+                sig = (str(et["clause"]), float(et["value"]), str(et["unit"]))
+                if sig not in seen_ev:
+                    seen_ev.add(sig)
+                    ev_tuples.append((f.fact_id, et))
 
     all_ev_only = [et for _, et in ev_tuples]
-    global_ratios = _derive_ratios(all_ev_only)
+    global_arith = _derive_arithmetic(all_ev_only)
     nodes, edges, matched_fids = [], [], set()
     sup = con = unv = hdg = 0
 
@@ -176,12 +236,11 @@ def build_claim_evidence_graph(
         conflict = ""
         st = "unverified"
         if ctups:
-            local_ratios = global_ratios or _derive_ratios(ctups)
-            has_rc = bool(_RATIO_CUE_RE.search(c["text"]))
+            local_arith = global_arith if global_arith[0] else _derive_arithmetic(ctups)
             statuses: List[str] = []
             unm: List[str] = []
             for ct in ctups:
-                t_st, fids, msg = _match_tuple(ct, ev_tuples, local_ratios, has_rc)
+                t_st, fids, msg = _match_tuple(ct, ev_tuples, local_arith, c["text"])
                 statuses.append(t_st)
                 if t_st == "supported":
                     real_fids = [x for x in fids if x != "DERIVED"]
@@ -219,10 +278,12 @@ def build_claim_evidence_graph(
                 {"claim": c["text"], "evidence": evidence_text[:2000]},
                 fallback_fn=lambda: {"status": "unavailable"},
             )["result"]
-            if isinstance(nli, dict) and nli.get("label") == "entailment":
-                st, unv, sup, conflict = "supported", max(0, unv - 1), sup + 1, ""
-            elif isinstance(nli, dict) and nli.get("label") == "contradiction":
-                st, unv, con, conflict = "contradicted", max(0, unv - 1), con + 1, str(nli.get("reason", "local_nli_contradiction"))
+            if isinstance(nli, dict):
+                nli_v = str(nli.get("verdict") or nli.get("label") or "").lower()
+                if nli_v in ("entailed", "entailment"):
+                    st, unv, sup, conflict = "supported", max(0, unv - 1), sup + 1, ""
+                elif nli_v in ("contradicted", "contradiction"):
+                    st, unv, con, conflict = "contradicted", max(0, unv - 1), con + 1, str(nli.get("reason", "local_nli_contradiction"))
 
         nodes.append({
             "claim_id": c["claim_id"], "line": c["line"], "text": c["text"], "status": st,

@@ -5,13 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import urllib.parse
 import urllib.request
 import uuid
 from typing import Any, Dict, Mapping, Optional, Sequence
 
-from ..kernel.module_bus import invoke_capability
 from ..kernel.polisher_core import _mask_and_extract, _restore_masked, polish_text, verify_invariants_preserved
 from ..kernel.store import WriteHubStore
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 MODULE_MANIFEST = {
     "id": "rewrite_runner",
@@ -130,7 +132,12 @@ def commit_rewrite_checkpoint(
 def run_local_sidecar_rewrite(text: str, *, domain_id: str = "general_prose_biz") -> Dict[str, Any]:
     det = polish_text(text, domain_id=domain_id, mode="full")
     base_clean = det["polished_text"]
-    sidecar_url = os.environ.get("WRITEHUB_LLAMA_URL", "http://127.0.0.1:8081/v1/chat/completions").strip()
+    raw_url = os.environ.get("WRITEHUB_LLAMA_URL", "http://127.0.0.1:8081").strip().rstrip("/")
+    base_url = raw_url[:-20] if raw_url.endswith("/v1/chat/completions") else raw_url
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in _LOOPBACK_HOSTS:
+        return {"ok": True, "provider": "deterministic_fallback", "invariants_verified": det["invariants_verified"], "polished_text": base_clean, "applied_fixes": det["applied_fixes"]}
+    endpoint = f"{base_url}/v1/chat/completions"
     masked, reg_list, _, nonce = _mask_and_extract(base_clean)
     payload = {
         "messages": [
@@ -141,7 +148,7 @@ def run_local_sidecar_rewrite(text: str, *, domain_id: str = "general_prose_biz"
         "max_tokens": min(2048, max(256, len(masked) * 2)),
     }
     try:
-        req = urllib.request.Request(sidecar_url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=2.5) as resp:
             body = json.loads(resp.read().decode("utf-8"))
         cand_masked = str(body["choices"][0]["message"]["content"]).strip()
@@ -150,11 +157,6 @@ def run_local_sidecar_rewrite(text: str, *, domain_id: str = "general_prose_biz"
             return {"ok": True, "provider": "local_llama_sidecar", "invariants_verified": True, "polished_text": restored, "applied_fixes": det["applied_fixes"] + ["local-sidecar-refactor"]}
     except Exception as exc:
         _ = exc
-    wsc_call = invoke_capability("wsc:local_rewrite", {"text": base_clean, "domain_id": domain_id}, fallback_fn=lambda: None)
-    if not wsc_call["used_fallback"] and isinstance(wsc_call["result"], Mapping) and wsc_call["result"].get("polished_text"):
-        cand = str(wsc_call["result"]["polished_text"])
-        if verify_invariants_preserved(text, cand)["passed"]:
-            return {"ok": True, "provider": "wsc_bridge", "invariants_verified": True, "polished_text": cand, "applied_fixes": det["applied_fixes"] + ["wsc-sidecar-refactor"]}
     return {"ok": True, "provider": "deterministic_fallback", "invariants_verified": det["invariants_verified"], "polished_text": base_clean, "applied_fixes": det["applied_fixes"]}
 
 

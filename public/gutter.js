@@ -28,9 +28,9 @@
       const card = document.createElement("div");
       card.className = "finding-item";
       const start = Number(rw.start ?? rw.offset ?? 0);
-      const orig = String(rw.original || rw.match || "");
+      const orig = String(rw.before ?? rw.original ?? rw.match ?? "");
       const end = Number(rw.end ?? (start + orig.length));
-      const repl = String(rw.replacement ?? rw.suggestion ?? "");
+      const repl = String(rw.after ?? rw.replacement ?? rw.suggestion ?? "");
       card.innerHTML =
         '<div class="finding-head"><span>[span-fix] ' + esc(rw.rule_id || rw.category || "edit-" + idx) + "</span></div>" +
         '<div class="finding-msg">' + esc(orig || sourceText.slice(start, end)) + " -&gt; " + esc(repl || "(trim)") + "</div>";
@@ -59,16 +59,17 @@
     mods.forEach((m) => {
       const card = document.createElement("div");
       const st = String(m.state || "READY");
+      const slot = String(m.slot || m.layer || "module");
       card.className = "recipe-card mod-card " + (st === "READY" ? "mod-ok" : "mod-det");
       card.innerHTML =
-        '<div class="rcm">' + esc((m.layer || "module") + " | " + st) + "</div>" +
+        '<div class="rcm">' + esc(slot + " | " + st) + "</div>" +
         '<div class="rct">' + esc(m.id || m.module_id || "") + "</div>" +
-        '<div class="rcd">' + esc(m.slot || "core") + "</div>";
-      if (!m.required && typeof onToggle === "function") {
+        '<div class="rcd">' + esc(m.title || slot) + "</div>";
+      if (m.detachable !== false && typeof onToggle === "function") {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "b bs cmt";
-        b.textContent = st === "READY" ? "Detach Hint" : "Enable Hint";
+        b.textContent = st === "READY" ? "Disable" : "Enable";
         b.onclick = () => onToggle(m);
         card.appendChild(b);
       }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib
 import json
 import os
 import time
@@ -213,8 +214,8 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._json(emit_status_receipt(), head_only=head_only)
             return
         if path == "/api/eval":
-            from evals.run_evals import run_all_evals
-            self._json(run_all_evals(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
+            ev_mod = importlib.import_module("evals.run_evals")
+            self._json(ev_mod.run_all_evals(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
             return
         if path in ("/api/arch-audit", "/api/profile", "/api/review-pack", "/api/upgrade-check"):
             insp = load_optional_module("inspector")

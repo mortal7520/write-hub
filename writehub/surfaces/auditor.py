@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from ..kernel.contracts import (
     EvidenceLedger,
     PEER_PLUGIN_SPECS,
+    RuleFinding,
     SCHEMA_VERSION,
     TerminalAuditReport,
     _load_overlay_ref,
@@ -166,6 +167,14 @@ def run_unified_audit(
         if requirements:
             plugin_ctx["requirements"] = list(requirements)
         plugin_summaries, plugin_findings = run_discovered_plugins(text, domain_id, plugin_ctx)
+        vg_call = invoke_capability("vitality_guard:audit", {"text": text, "domain_id": domain_id, "context": plugin_ctx}, fallback_fn=lambda: None)
+        receipts.append({"module_id": "vitality_guard", "status": "DETACHED" if vg_call["used_fallback"] else "READY"})
+        if isinstance(vg_call["result"], Mapping):
+            for vf in vg_call["result"].get("findings") or ():
+                if isinstance(vf, Mapping):
+                    plugin_findings.append(RuleFinding(str(vf.get("rule_id", "vitality")), "vitality_guard", str(vf.get("severity", "advisory")), int(vf.get("line", 1) or 1), str(vf.get("message", "")), str(vf.get("excerpt", "")), str(vf.get("suggestion", ""))))
+        rw_call = invoke_capability("xray_engine:suggest_rewrites", {"text": text, "domain_id": domain_id, "doc_ir": ir}, fallback_fn=lambda: [])
+        span_rws = list(rw_call["result"]) if isinstance(rw_call["result"], list) else []
         blocking_reasons = _collect_blocking(lint_rep, fw_rep, ev_rep, plugin_summaries, plugin_findings)
         lint_dict = lint_rep.to_dict()
         pf_dicts = [pf.to_dict() for pf in plugin_findings]
@@ -188,6 +197,7 @@ def run_unified_audit(
             writer_surgical_brief=surgical_brief,
             defensive_count=defensive_cnt,
             module_receipts=receipts,
+            span_rewrites=span_rws,
         )
 
     if can_memo:

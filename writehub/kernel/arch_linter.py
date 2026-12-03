@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -22,6 +23,8 @@ SURFACE_EXPOSURE_MATRIX: Dict[str, Dict[str, bool]] = {
 }
 
 _FORBIDDEN_LIC_PREFIXES = ("G" + "PL", "AG" + "PL", "LG" + "PL", "SS" + "PL")
+_SQL_STMT_RE = re.compile(r"^\s*(?:SELECT|INSERT|UPDATE|DELETE)\b[\s\S]*?\b(?:FROM|INTO|UPDATE)\s+[A-Za-z_][A-Za-z0-9_]*", re.I)
+_RULE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_:-]*$")
 _SLOTS = ("plugins", "renderers", "adapters", "surfaces")
 _KNOWN_TABLES = (
     "audit_runs", "evidence_ledgers", "learned_diff_rules", "handoff_receipts",
@@ -135,6 +138,34 @@ def _audit_manifest(root: Path, violations: List[Dict[str, Any]]) -> None:
         lic = str((m.get("upstream") or {}).get("license", "")).upper()
         if any(lic.startswith(pfx) or f"-{pfx}" in lic for pfx in _FORBIDDEN_LIC_PREFIXES):
             violations.append({"code": "forbidden-license", "file": "modules.json", "line": 1, "detail": f"{mid}: {lic}"})
+        ep_rel = str(m.get("entrypoint") or "")
+        contracts = m.get("contracts") if isinstance(m.get("contracts"), Mapping) else {}
+        ep_path = root / ep_rel if ep_rel else None
+        if ep_path is not None and ep_path.exists():
+            py_targets = sorted(ep_path.parent.rglob("*.py")) if ep_path.name == "__init__.py" else ([ep_path] if ep_path.is_file() else [])
+            sqls: List[str] = []
+            for p_sql in py_targets:
+                try:
+                    t_sql = ast.parse(p_sql.read_text(encoding="utf-8"))
+                    sqls.extend(n.value for n in ast.walk(t_sql) if isinstance(n, ast.Constant) and isinstance(n.value, str) and _SQL_STMT_RE.match(n.value))
+                except SyntaxError:
+                    continue
+            if sqls:
+                own_res = verify_table_ownership(owned_tables=contracts.get("owned_tables") or (), read_grants=contracts.get("read_grants") or (), sql_statements=sqls)
+                for ov_v in own_res["violations"]:
+                    violations.append({**ov_v, "file": ep_rel, "line": 1, "module": mid})
+    pdir = root / "packs"
+    if pdir.is_dir():
+        for pf in sorted(pdir.glob("*.json")):
+            try:
+                pdata = json.loads(pf.read_text(encoding="utf-8"))
+            except Exception as exc:
+                violations.append({"code": "invalid-pack-json", "file": f"packs/{pf.name}", "line": 1, "detail": str(exc)})
+                continue
+            for r in pdata.get("rules") or ():
+                rid = str(r[0]) if isinstance(r, list) and r else (str(r.get("i") or r.get("id") or "") if isinstance(r, Mapping) else "")
+                if rid and not _RULE_ID_RE.match(rid):
+                    violations.append({"code": "malformed-rule-id", "file": f"packs/{pf.name}", "line": 1, "detail": rid})
     for subdir in _SLOTS:
         sdir = root / "writehub" / subdir
         if not sdir.is_dir():
@@ -175,8 +206,9 @@ def audit_architecture(repo_root_dir: Optional[Path] = None, *, strict: bool = T
             src_unit = (fp.stem if len(rel_parts) == 3 else rel_parts[2]) if src_layer in ("kernel", *_SLOTS) else ""
             for node in ast.walk(tree):
                 if isinstance(node, ast.ExceptHandler):
-                    if node.type is None or (len(node.body) == 1 and isinstance(node.body[0], ast.Pass)):
-                        violations.append({"code": "silent-bare-except", "file": rel, "line": node.lineno, "detail": "Bare except or silent pass"})
+                    is_ellipsis = len(node.body) == 1 and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant) and node.body[0].value.value is Ellipsis
+                    if node.type is None or (len(node.body) == 1 and isinstance(node.body[0], ast.Pass)) or is_ellipsis:
+                        violations.append({"code": "silent-bare-except", "file": rel, "line": node.lineno, "detail": "Bare except or silent pass/ellipsis"})
                 elif isinstance(node, ast.FormattedValue) and sys.version_info >= (3, 12):
                     seg = ast.get_source_segment(src, node) or ""
                     if "\\" in seg:
@@ -194,7 +226,10 @@ def audit_architecture(repo_root_dir: Optional[Path] = None, *, strict: bool = T
                 elif isinstance(node, ast.Call):
                     fn_name = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
                     if fn_name in ("import_module", "__import__") and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                        _check_import_edge(rel, src_layer, src_unit, node.args[0].value, node.lineno, violations)
+                        raw_t = node.args[0].value
+                        lvl = len(raw_t) - len(raw_t.lstrip("."))
+                        resolved = _resolve_import_target(rel_parts, raw_t.lstrip(".") or None, lvl) if lvl > 0 else raw_t
+                        _check_import_edge(rel, src_layer, src_unit, resolved, node.lineno, violations)
     _audit_manifest(root, violations)
     if root == repo_root().resolve() and (root / "writehub" / "surfaces" / "_mcp_schemas.py").is_file():
         mcp_txt = (root / "writehub" / "surfaces" / "_mcp_schemas.py").read_text(encoding="utf-8")

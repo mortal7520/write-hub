@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..kernel.contracts import DerivedArtifact, EvidenceLedger
 from ..kernel.fast_core import strip_frontmatter
-from ..kernel.module_bus import invoke_capability, load_optional_module
+from ..kernel.module_bus import get_slot_provider, invoke_capability, load_optional_module
 
 MODULE_MANIFEST = {
     "id": "deriver",
@@ -100,13 +100,29 @@ def derive_multi_views(
             receipts.append({"target": t, "module_id": "srt_captions", "status": "READY"})
             art = rmod.render_srt_captions(rt, ps)
         elif t == "docx":
-            rmod = load_optional_module("docx_native")
-            if rmod is None:
+            dprov = get_slot_provider("docx_renderer")
+            if dprov == "noop":
                 receipts.append({"target": t, "module_id": "docx_native", "status": "DETACHED"})
                 continue
-            receipts.append({"target": t, "module_id": "docx_native", "status": "READY"})
-            art = rmod.render_docx_document(rt, secs, style=docx_style)
+            if dprov == "markdown_views":
+                rmod = load_optional_module("markdown_views")
+                if rmod is None:
+                    receipts.append({"target": t, "module_id": "markdown_views", "status": "DETACHED"})
+                    continue
+                receipts.append({"target": t, "module_id": "markdown_views", "status": "READY"})
+                art = rmod.render_markdown_view("general_prose", rt, secs, ps, ledger=ledger)
+            else:
+                rmod = load_optional_module("docx_native")
+                if rmod is None:
+                    receipts.append({"target": t, "module_id": "docx_native", "status": "DETACHED"})
+                    continue
+                receipts.append({"target": t, "module_id": "docx_native", "status": "READY"})
+                art = rmod.render_docx_document(rt, secs, style=docx_style)
         elif t == "xhs_svg":
+            vprov = get_slot_provider("visual_card_renderer")
+            if vprov == "noop":
+                receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
+                continue
             rmod = load_optional_module("svg_cards")
             if rmod is None:
                 receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
@@ -114,12 +130,16 @@ def derive_multi_views(
             receipts.append({"target": t, "module_id": "svg_cards", "status": "READY"})
             art = rmod.render_xhs_svg_deck(rt, secs, ps)
         elif t == "typst_pdf":
+            pprov = get_slot_provider("pdf_typesetter")
+            if pprov == "noop":
+                receipts.append({"target": t, "module_id": "typst_compiler", "status": "DETACHED"})
+                continue
             rmod = load_optional_module("typst_compiler")
             if rmod is None:
                 receipts.append({"target": t, "module_id": "typst_compiler", "status": "DETACHED"})
                 continue
             receipts.append({"target": t, "module_id": "typst_compiler", "status": "READY"})
-            art = rmod.render_typst_artifact(rt, secs, ps)
+            art = rmod.render_typst_artifact(rt, secs, ps, compile_pdf=(pprov != "source-only"))
         else:
             rmod = load_optional_module("markdown_views")
             if rmod is None:

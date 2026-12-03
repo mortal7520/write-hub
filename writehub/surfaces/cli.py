@@ -13,15 +13,8 @@ from typing import Any, Dict, Optional, Sequence
 
 from ..kernel.contracts import SCHEMA_VERSION, default_packs_dir, discover_plugins, load_local_overlay, repo_root
 from ..kernel.fast_core import run_benchmark
-from ..kernel.module_bus import (
-    detached_receipt,
-    discover_slot_modules,
-    emit_status_receipt,
-    load_optional_module,
-    set_module_override,
-    swap_slot_provider,
-    verify_modules,
-)
+from ..kernel.module_bus import detached_receipt, discover_slot_modules, emit_status_receipt, load_optional_module
+from ..kernel.module_bus import set_module_override, swap_slot_provider, verify_modules
 from ..kernel.polisher_core import compose_everyday_blueprint, polish_text
 from ..kernel.registry import compile_context_matrix, get_domain, list_domains, route_task
 from ..kernel.rule_engine import lint_text
@@ -346,12 +339,12 @@ def build_parser() -> argparse.ArgumentParser:
         ("recon", "Research similar exemplars & induce rubric", lambda a: _opt_call("research_engine", "recon_similar_content", {"topic_or_prompt": a.topic, "domain_id": a.domain, "sources": _rsrcs(a.source), "allow_live_web": a.live, "max_results": a.max, "goal": a.goal or ""}, a), "--topic=REQ", "--domain", "--source=+", "--live=!", "--max=int:8", "--goal=", "J"),
         ("research", "Multi-hop deep research dossier & BibTeX", lambda a: _opt_call("research_engine", "compile_deep_research_dossier", {"topic": a.topic, "domain_id": a.domain, "sources": _rsrcs(a.source), "draft_text": _rfile(a.draft), "max_hops": a.hops, "allow_live_web": a.live, "goal": a.goal or ""}, a), "--topic=REQ", "--domain", "--draft", "--source=+", "--hops=int:2", "--live=!", "--goal=", "J"),
         ("manuscript", "Multi-file LaTeX/MD cross-ref, symbol & RTM audit", lambda a: _opt_call("manuscript_engine", "audit_manuscript_project", {"project_dir": a.project_dir or ".", "domain_id": a.domain, "requirements": a.req or (), "glossary": a.glossary or ()}, a), "project_dir=?", "--domain=academic_paper", "--req=+", "--glossary=+", "FB", "J"),
-        ("cite-check", "Verify BibTeX/LaTeX citations & retractions", lambda a: _opt_call("cite_verifier", "verify_bibliography", {"bib_or_tex": _rtxt(a.file, a.text), "prose_text": _rfile(a.prose) if a.prose else "", "allow_online": a.online}, a), "file=?", "--text", "--prose", "--online=!", "FB", "J"),
+        ("cite-check", "Verify BibTeX/LaTeX citations & retractions", lambda a: _opt_call("cite_verifier", "verify_bibliography", {"bib_or_tex": _rtxt(a.file, a.text), "prose_text": _rfile(a.prose) if a.prose else "", "allow_online": bool((a.online or a.verify_online) and not a.offline), "store": WriteHubStore() if ((a.online or a.verify_online) and not a.offline) else None}, a), "file=?", "--text", "--prose", "--online=!", "--verify-online=!", "--offline=!", "FB", "J"),
         ("hook", "Execute fail-open hook", lambda a: (print(msg) if (msg := str(run_hook(a.event).get("message", "") or "").strip()) else None) or 0, "event=[session-start/post-tool-use/stop]"),
         ("hud", "Render TrueColor StatusLine/HUD", lambda a: print(render_hud(a.format)) or 0, "--format=[statusline/json/plain]statusline"),
     )
     for name, ht, fn, *opts in specs:
-        sp = sub.add_parser(name, help=ht)
+        sp = sub.add_parser(name, aliases=(["context-matrix"] if name == "context" else []), help=ht)
         for o in opts:
             _add_opt(sp, o)
         sp.set_defaults(func=fn)

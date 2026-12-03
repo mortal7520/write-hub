@@ -145,11 +145,6 @@ def run_editorial_council(text: str, domain_id: str = "general_prose_biz", conte
         mets.update({"panel_reviewers": pan["reviewers_count"], "panel_mean_score": pan["mean_score"], "quote_verified_count": pan["quote_verified_count"]})
     if eco:
         mets["eco_cross_family"] = eco["cross_family"]
-    if not ctx.get("_fast_audit"):
-        vg = invoke_capability("vitality_guard:audit", {"text": text, "domain_id": domain_id, "context": ctx}, fallback_fn=lambda: None)["result"]
-        if isinstance(vg, Mapping):
-            fnds.extend(vg.get("findings") or ())
-            mets["vitality_score"] = vg.get("vitality_score", 100.0)
     return {"schema_version": SCHEMA_VERSION, "plugin": "editorial_council", "passed": not any(f["severity"] == "blocking" for f in fnds), "rubric": rub, "need_tags": nts, "panel_report": pan, "eco_report": eco, "elo_rankings": elo, "diagnosis": diagnose_revision_tier(fnds, mets), "metrics": mets, "findings": fnds}
 def run_plugin_audit(text: str, domain_id: str, context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     return run_editorial_council(text, domain_id=domain_id, context=context)

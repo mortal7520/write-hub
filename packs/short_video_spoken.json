@@ -209,6 +209,7 @@
     {
       "i": "sv-url-read-aloud",
       "sv": "a",
+      "mk": false,
       "l": [
         "请大家手动输入 https://github.com/org/project-name-v4 斜杠 releases"
       ],

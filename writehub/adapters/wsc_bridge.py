@@ -43,6 +43,8 @@ def _is_loopback(url: str) -> bool:
 
 def probe_wsc_stack(*, sidecar_url: str = "") -> Dict[str, Any]:
     target = (sidecar_url or os.environ.get("WRITEHUB_LLAMA_URL") or DEFAULT_LLAMA_SIDECAR).rstrip("/")
+    if target.endswith("/v1/chat/completions"):
+        target = target[:-20]
     clis = {k: bool(_find_cli(k)) for k in ("agent-reach", "crawl", "defuddle")}
     sidecar_live = False
     if _is_loopback(target):
@@ -106,6 +108,8 @@ def evaluate_nli_entailment(
     timeout: float = 0.8,
 ) -> Dict[str, Any]:
     target = (sidecar_url or os.environ.get("WRITEHUB_LLAMA_URL") or DEFAULT_LLAMA_SIDECAR).rstrip("/")
+    if target.endswith("/v1/chat/completions"):
+        target = target[:-20]
     if not _is_loopback(target):
         return {"status": "rejected_non_loopback", "verdict": "neutral"}
     payload = {

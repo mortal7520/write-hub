@@ -106,8 +106,8 @@ _LITERAL_SWAPS: Tuple[Tuple[str, str, str, str], ...] = (
 
 _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("formal", "let's delve", re.compile(r"\bLet's delve into[ \t]+", re.I), "", "stripped-en-meta-opener"),
-    ("balanced", "worth noting", re.compile(r"\bIt is (?:worth noting|important to note) that[ \t]+", re.I), "", "stripped-en-worth-noting"),
-    ("balanced", "in conclusion", re.compile(r"\b(?:In conclusion,|Ultimately,|To summarize,)[ \t]+", re.I), "", "stripped-en-conclusion-prefix"),
+    ("balanced", "note", re.compile(r"\bIt is (?:worth noting|important to note) that[ \t]+", re.I), "", "stripped-en-worth-noting"),
+    ("balanced", "", re.compile(r"\b(?:In conclusion,|Ultimately,|To summarize,)[ \t]+", re.I), "", "stripped-en-conclusion-prefix"),
     ("balanced", "delve into", re.compile(r"\bLet's delve into[ \t]+", re.I), "", "stripped-en-lets-delve"),
     ("balanced", "seamlessly", re.compile(r"(?:[ \t]+\bseamlessly(?=[ \t]*[.,;:!?])|\bseamlessly[ \t]+)", re.I), "", "trimmed-en-slop-adverb"),
     ("balanced", "effortlessly", re.compile(r"(?:[ \t]+\beffortlessly(?=[ \t]*[.,;:!?])|\beffortlessly[ \t]+)", re.I), "", "trimmed-en-effortlessly"),
@@ -146,7 +146,7 @@ _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("full", "subsequent to", re.compile(r"\bsubsequent to\b", re.I), _case_to("after", "After"), "tightened-en-subsequent-to"),
     ("full", "in the event that", re.compile(r"\bin the event that\b", re.I), _case_to("if", "If"), "tightened-en-in-event"),
     ("full", "in the near future", re.compile(r"\bin the near future\b", re.I), "soon", "tightened-en-near-future"),
-    ("full", "with regard to", re.compile(r"\bwith (?:regard|respect) to\b", re.I), _case_to("regarding", "Regarding"), "tightened-en-with-regard"),
+    ("full", "with ", re.compile(r"\bwith (?:regard|respect) to\b", re.I), _case_to("regarding", "Regarding"), "tightened-en-with-regard"),
     ("full", "in terms of", re.compile(r"\bin terms of\b", re.I), _case_to("for", "For"), "tightened-en-in-terms-of"),
     ("full", "a large number of", re.compile(r"\ba large number of\b", re.I), _case_to("many", "Many"), "tightened-en-large-number"),
     ("full", "a majority of", re.compile(r"\ba majority of\b", re.I), _case_to("most", "Most"), "tightened-en-majority"),
@@ -171,7 +171,7 @@ _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("full", "fast-paced world", re.compile(r"\bin today's fast-paced world,[ \t]*", re.I), "", "de-slopped-en-fast-paced"),
     ("full", "needless to say", re.compile(r"\bneedless to say,[ \t]*", re.I), "", "de-slopped-en-needless"),
     ("full", "goes without saying", re.compile(r"\bit goes without saying that[ \t]+", re.I), "", "de-slopped-en-goes-without"),
-    ("full", "proves beyond", re.compile(r"\bproves? beyond (?:a shadow of a )?doubt\b", re.I), "demonstrates empirically", "calibrated-scholarly-proves-beyond"),
+    ("full", "beyond", re.compile(r"\bproves? beyond (?:a shadow of a )?doubt\b", re.I), "demonstrates empirically", "calibrated-scholarly-proves-beyond"),
     ("full", "irrefutably proves", re.compile(r"\birrefutably proves?\b", re.I), "demonstrates", "calibrated-scholarly-irrefutably"),
     ("full", "undeniably shows", re.compile(r"\bundeniably shows?\b", re.I), "shows", "calibrated-scholarly-undeniably"),
     ("full", "completely solves", re.compile(r"\bcompletely solves\b", re.I), "addresses", "calibrated-scholarly-solves"),

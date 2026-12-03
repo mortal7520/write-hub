@@ -29,25 +29,27 @@ def _f1(tp: int, fp: int, fn: int) -> Tuple[float, float, float]:
     return (round(prec, 4), round(rec, 4), round(f1, 4))
 
 
+def _tally_binary(counts: List[int], want_bad: bool, got_bad: bool) -> None:
+    if want_bad:
+        counts[0 if got_bad else 2] += 1
+    elif got_bad:
+        counts[1] += 1
+
+
 def _eval_slop_style() -> Dict[str, Any]:
     data = json.loads((_FIXTURES_DIR / "slop_and_style_gold.json").read_text(encoding="utf-8"))
-    tp = fp = fn = formal_tot = formal_fp = 0
+    cm = [0, 0, 0]
+    formal_tot = formal_fp = 0
     for c in data["cases"]:
         rep = run_unified_audit(c["text"], c["domain_id"])
-        flagged = (not rep.passed) or len(rep.lint.get("findings", ())) > 0 or len(rep.lint.get("plugin_findings", ())) > 0
-        if c["expect_flagged"]:
+        sig_hits = [f for f in (*rep.lint.get("findings", ()), *rep.lint.get("plugin_findings", ())) if f.get("severity") in ("blocking", "review_required")]
+        flagged = (not rep.passed) or len(sig_hits) > 0
+        _tally_binary(cm, bool(c["expect_flagged"]), flagged)
+        if not c["expect_flagged"] and c.get("formal"):
+            formal_tot += 1
             if flagged:
-                tp += 1
-            else:
-                fn += 1
-        else:
-            if flagged and not rep.passed:
-                fp += 1
-            if c.get("formal"):
-                formal_tot += 1
-                if not rep.passed:
-                    formal_fp += 1
-    prec, rec, f1 = _f1(tp, fp, fn)
+                formal_fp += 1
+    prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     fpr = round(formal_fp / max(1, formal_tot), 4)
     return {"passed": f1 >= 0.90 and fpr <= 0.05, "precision": prec, "recall": rec, "f1": f1, "formal_fpr": fpr}
 
@@ -56,19 +58,11 @@ def _eval_claim_factuality() -> Dict[str, Any]:
     from writehub.plugins.claim_graph import build_claim_evidence_graph
 
     data = json.loads((_FIXTURES_DIR / "claim_factuality_gold.json").read_text(encoding="utf-8"))
-    tp = fp = fn = 0
+    cm = [0, 0, 0]
     for c in data["cases"]:
         res = build_claim_evidence_graph(c["draft"], c["evidence"], strict_provenance=True)
-        got_bad = not res["passed"]
-        want_bad = not c["expect_passed"]
-        if want_bad:
-            if got_bad:
-                tp += 1
-            else:
-                fn += 1
-        elif got_bad:
-            fp += 1
-    prec, rec, f1 = _f1(tp, fp, fn)
+        _tally_binary(cm, not c["expect_passed"], not res["passed"])
+    prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
 
 
@@ -96,23 +90,15 @@ def _fallback_cite_check(bib: str, index: List[Mapping[str, Any]]) -> bool:
 def _eval_citation_hallucination() -> Dict[str, Any]:
     data = json.loads((_FIXTURES_DIR / "citation_hallucination_gold.json").read_text(encoding="utf-8"))
     cv = load_optional_module("cite_verifier")
-    tp = fp = fn = 0
+    cm = [0, 0, 0]
     for c in data["cases"]:
         if cv is not None and hasattr(cv, "verify_bibliography"):
             rep = cv.verify_bibliography(c["bib"], custom_index=data["index"])
             healthy = bool(rep["entries"] and rep["entries"][0]["verdict"] == "verified")
         else:
             healthy = _fallback_cite_check(c["bib"], data["index"])
-        want_bad = not c["expect_healthy"]
-        got_bad = not healthy
-        if want_bad:
-            if got_bad:
-                tp += 1
-            else:
-                fn += 1
-        elif got_bad:
-            fp += 1
-    prec, rec, f1 = _f1(tp, fp, fn)
+        _tally_binary(cm, not c["expect_healthy"], not healthy)
+    prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
 
 

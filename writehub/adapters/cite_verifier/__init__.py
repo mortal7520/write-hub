@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ...kernel.contracts import SCHEMA_VERSION
+from ...kernel.module_bus import get_slot_provider
 from ...kernel.store import WriteHubStore
 from ._parsers import (
     content_tokens,
@@ -79,7 +80,8 @@ def verify_bibliography(
 ) -> Dict[str, Any]:
     parsed = parse_bibliography(bib_or_tex)
     prose_map = extract_prose_cite_contexts(prose_text)
-    db_path = store.db_path if store is not None else None
+    slot_prov = get_slot_provider("citation_index")
+    eff_online = bool(allow_online and slot_prov not in ("noop",))
     out_entries: List[Dict[str, Any]] = []
     corrected_bib: List[str] = []
     gbt_list: List[str] = []
@@ -88,10 +90,10 @@ def verify_bibliography(
     for idx, ent in enumerate(parsed, start=1):
         ck = str(ent["cite_key"])
         matched: Optional[Dict[str, Any]] = None
-        if custom_index is not None:
+        if custom_index is not None and slot_prov != "noop":
             matched = match_custom_index(ent, custom_index)
-        elif allow_online:
-            matched = resolve_entry_online(ent, db_path=db_path)
+        elif eff_online:
+            matched = resolve_entry_online(ent, store=store)
 
         merged_for_fmt = dict(ent)
         if matched is not None:
@@ -104,7 +106,7 @@ def verify_bibliography(
                         merged_for_fmt[k] = matched[k]
                 if matched.get("authors"):
                     merged_for_fmt["authors"] = matched["authors"]
-        elif custom_index is not None or allow_online:
+        elif (custom_index is not None and slot_prov != "noop") or eff_online:
             verdict, notes = "fabricated_not_found", ["Reference could not be located in configured bibliographic index."]
         else:
             verdict = "offline_syntax_only"

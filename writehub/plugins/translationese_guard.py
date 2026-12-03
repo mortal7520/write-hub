@@ -31,7 +31,7 @@ def audit_translationese(text: str, domain_id: str = "general_prose_biz", contex
     is_frm = prof.register in _FORMAL_REGS
     hz = int(ir.metrics.get("hanzi_count", len(ir.hanzi)))
     scale = max(1.0, hz / 1000.0)
-    ln = lambda pos: ir.line_at(max(0, pos), "clean")
+    ln = lambda pos: ir.line_at(max(0, pos), "body")
     de_n = nom_n = 0
     if clean.count("的") >= 2:
         for m in _DE_CHAIN_RE.finditer(clean):

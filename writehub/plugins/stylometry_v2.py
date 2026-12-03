@@ -92,11 +92,108 @@ def classify_diagnosis(findings: Sequence[Mapping[str, Any]], metrics: Mapping[s
     coll = int(metrics.get("sentence_count", 0)) >= 8 and ((float(metrics.get("sentence_cv", 1.0)) < 0.22 and int(metrics.get("uniform_length_runs", 0)) >= 2) or (int(metrics.get("uniform_length_runs", 0)) >= 3 and bool(metrics.get("reflection_tail_detected", False))))
     t, a = ("A_REBUILD", "Pacing collapse or AI cadence cluster; rebuild rhythm.") if (blk >= 2 or (blk >= 1 and (coll or rev >= 2)) or (rev >= 3 and coll)) else (("B_PROTECT_VOICE_TRIM", "Voice holds; trim syntactic bloat.") if (blk >= 1 or rev >= 1) else (("C_MICRO_EDIT", "Minor friction; isolated line edits.") if adv >= 1 else ("PASS", "Cadence passes calibration.")))
     return {"diagnosis": t, "recommended_action": a, "register": register, "counts": {"blocking": blk, "review_required": rev, "advisory": adv}}
+def _is_de_compound(p: str, nxt: str) -> bool:
+    cand = p + "地"
+    return bool(
+        nxt in _DE_FOLLOW or p.endswith(_DE_STOP) or cand in _COMPOUND_DE or cand[-2:] in _COMPOUND_DE
+        or any(cand.endswith(s) for s in _DE_SFX) or (len(p) == 1 and p in "雪沙草湿高洼平空林山战领荒盐泥石绿红黑")
+    )
+
+
+def _analyze_zh_cadence(
+    ir: Any, reg: str, strict: bool, fa: bool, is_fic: bool, is_spk: bool, is_frm: bool,
+    last_p: str, out_r: float, out_s: int, out_st: str, metrics: Dict[str, Any], findings: List[Dict[str, Any]],
+) -> None:
+    sl = get_clean_sentence_lengths(ir, is_en=False)
+    ur, ms, ur_r = _uruns(sl, min_len=10 if (is_fic or is_spk or reg == "social_cards") else 6, tol=2)
+    cb, nd = ir.clean_body, ir.non_dialogue_body
+    cd = round((sum(cb.count(c) for c in "，,;；、") + max(len(sl), 1)) / max(1, len(sl)), 2)
+    mat = 0.0 if fa else _mattr(ir.hanzi, 100, 25, False)
+    s1k = max(1.0, len(ir.hanzi) / 1000.0)
+    pre = [(i, m) for i, ln in enumerate(nd.splitlines(), 1) if len(ln) >= 17 and "的" in ln for m in _PRE_MOD_RE.finditer(ln)] if ((not fa or is_fic) and "的" in nd) else []
+    nest = [] if fa else ([m for ln in nd.splitlines() if len(ln) >= 13 and ln.count("的") >= 2 for m in _NEST_DE_RE.finditer(ln)] if nd.count("的") >= 2 else [])
+    de_h = [(ir.line_at(m.start(), "nondiag"), m.group(0)) for m in _DE_ADV_RE.finditer(nd) if not _is_de_compound(m.group(1), m.group(2))] if ((not fa or is_fic) and "地" in nd) else []
+    conj = list(_CONJ_RE.finditer(nd)) if ((not fa or not is_frm) and _CONJ_RE.search(nd)) else []
+    pad = list(_PAD_RE.finditer(nd)) if ((not fa or not is_frm) and _PAD_RE.search(nd)) else []
+    nom = [] if fa else (list(_NOM_SUBJ_RE.finditer(nd)) if "的" in nd else [])
+    hq = list(_HQ_RE.finditer(nd)) if ((not fa or is_fic) and "一" in nd) else []
+    con = list(_ZH_CON_RE.finditer(cb)) if ("而是" in cb or "不如说" in cb or "更是" in cb) else []
+    part_n = len(_PART_RE.findall(cb)) if (not fa or reg in ("nonfiction_column", "social_cards")) else 0
+    refl = False if is_frm else bool(_ZH_REFL_RE.search(last_p))
+    de_1k, c_1k, p_1k, hq_1k, pt_1k = round(len(de_h) / s1k, 2), round(len(conj) / s1k, 2), round(len(pad) / s1k, 2), round(len(hq) / s1k, 2), round(part_n / s1k, 2)
+    metrics.update({"uniform_length_runs": ur, "max_uniform_streak": ms, "uniform_sentence_ratio": ur_r, "clause_density": cd, "bigram_mattr": mat, "modifier_stacking_count": len(pre), "nested_modifier_count": len(nest), "de_adverb_count": len(de_h), "de_adverb_per_1k": de_1k, "conjunction_stacking_per_1k": c_1k, "disyllabic_padding_per_1k": p_1k, "nominalization_subject_count": len(nom), "discourse_particle_per_1k": pt_1k, "contrast_cluster_count": len(con), "half_quantifier_per_1k": hq_1k, "reflection_tail_detected": refl, "outline_monotony_ratio": out_r})
+    _append_zh_findings(ir, reg, strict, is_fic, is_spk, is_frm, sl, ur, ms, ur_r, mat, pre, de_h, de_1k, conj, c_1k, pad, p_1k, hq, hq_1k, pt_1k, out_s, out_st, con, refl, last_p, metrics, findings)
+
+
+def _append_zh_findings(
+    ir: Any, reg: str, strict: bool, is_fic: bool, is_spk: bool, is_frm: bool,
+    sl: Sequence[int], ur: int, ms: int, ur_r: float, mat: float, pre: List[Any], de_h: List[Any], de_1k: float,
+    conj: List[Any], c_1k: float, pad: List[Any], p_1k: float, hq: List[Any], hq_1k: float, pt_1k: float,
+    out_s: int, out_st: str, con: List[Any], refl: bool, last_p: str, metrics: Mapping[str, Any], findings: List[Dict[str, Any]],
+) -> None:
+    if len(ir.hanzi) >= 180 and len(sl) >= 6 and not is_spk:
+        if (float(metrics["sentence_cv"]) < 0.24 and ur >= 2) or ms >= 6 or (ur_r >= 0.48 and ur >= 1):
+            findings.append(_fd("stylometry-flat-sentence-rhythm", "blocking" if strict and (ur >= 3 or ms >= 8) else "review_required", 1, f"Uniform cadence (cv={metrics['sentence_cv']}, runs={ur}, streak={ms}).", sug="Vary beat length."))
+        if 0.0 < mat < 0.78 and len(ir.hanzi) >= 400:
+            findings.append(_fd("stylometry-low-bigram-mattr", "advisory", 1, f"Repetitive Chinese phrasing (mattr={mat}).", sug="Vary transitional stems."))
+        if is_fic and len(pre) >= 4:
+            findings.append(_fd("stylometry-modifier-stacking", "blocking" if (strict or (len(ir.hanzi) >= 1200 and len(pre) >= 8)) else "review_required", pre[0][0], f"Stacked modifiers ({len(pre)} hits).", pre[0][1].group(0), "Split into clauses."))
+        if is_fic and de_1k > 7.5 and len(de_h) >= 3:
+            findings.append(_fd("stylometry-de-adverb-bloat", "advisory", de_h[0][0], f"Heavy '地' adverbs ({len(de_h)}, {de_1k}/1k).", de_h[0][1], "Use direct body verbs."))
+        if not is_frm and c_1k > 9.0 and len(conj) >= 4:
+            findings.append(_fd("stylometry-conjunction-stacking", "review_required" if c_1k > 13.0 else "advisory", ir.line_at(conj[0].start(), "nondiag"), f"Connector stacking ({c_1k}/1k).", conj[0].group(0), "Drop logical glue."))
+        if not is_frm and p_1k > 5.0 and len(pad) >= 3:
+            findings.append(_fd("stylometry-disyllabic-padding", "advisory", ir.line_at(pad[0].start(), "nondiag"), f"Disyllabic padding ({p_1k}/1k).", pad[0].group(0), "Use direct active verbs."))
+        if is_fic and hq_1k > 4.5 and len(hq) >= 3:
+            findings.append(_fd("stylometry-half-quantifier-cliche", "advisory", ir.line_at(hq[0].start(), "nondiag"), f"Half-quantifier cluster ({hq_1k}/1k).", hq[0].group(0), "Show concrete sensory detail."))
+        if reg in ("nonfiction_column", "social_cards") and len(ir.hanzi) >= 300 and pt_1k == 0.0:
+            findings.append(_fd("stylometry-flat-particle-deficit", "advisory", 1, "No spoken particles across >=300 Hanzi.", sug="Add natural cadence at turns."))
+        if out_s >= 4 and not is_frm:
+            findings.append(_fd("qud-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary paragraph entries."))
+    if len(con) >= 2 and not is_spk:
+        findings.append(_fd("stylometry-contrast-symmetry-cluster", "blocking" if (len(con) >= 4 or (strict and len(con) >= 3)) else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast templates clustered ({len(con)}).", con[0].group(0), "Assert directly."))
+    if refl and len(ir.hanzi) >= 180:
+        findings.append(_fd("qud-unearned-reflection-tail", "review_required" if is_fic else "advisory", ir.line_at(max(0, ir.clean_body.rfind(last_p)), "clean"), "Closing falls into moral reflection.", last_p[:80], "End on concrete object."))
+
+
+def _analyze_en_cadence(
+    text: str, ir: Any, fa: bool, is_frm: bool, last_p: str, out_r: float, out_s: int, out_st: str,
+    metrics: Dict[str, Any], findings: List[Dict[str, Any]],
+) -> None:
+    sl = get_clean_sentence_lengths(ir, is_en=True)
+    ur, _, _ = _uruns(sl, min_len=5, tol=3)
+    mat = 0.0 if fa else _mattr(ir.latin_words, 80, 20, True)
+    s1k = max(1.0, len(ir.latin_words) / 1000.0)
+    pas = [] if (fa and is_frm) else list(_EN_PAS_RE.finditer(ir.clean_body))
+    nom_c = 0 if (fa and is_frm) else sum(1 for w in ir.latin_words if len(w) >= 9 and w.isalpha() and w.lower().endswith(("tion", "sion", "ment", "ness", "ance", "ence")))
+    con = list(_EN_CON_RE.finditer(ir.clean_body))
+    cli = [] if (fa and is_frm) else list(_EN_CLI_RE.finditer(ir.clean_body))
+    pr, n1k = round(len(pas) / max(1, len(sl)), 3), round(nom_c / s1k, 2)
+    refl = False if (fa or is_frm) else bool(_EN_REFL_RE.search(last_p))
+    metrics.update({"uniform_length_runs": ur, "bigram_mattr": mat, "passive_ratio": pr, "nominalization_per_1k": n1k, "contrast_cluster_count": len(con), "en_ai_cliche_count": len(cli), "reflection_tail_detected": refl, "outline_monotony_ratio": out_r})
+    if len(ir.latin_words) >= 120 and len(sl) >= 6:
+        if float(metrics["sentence_cv"]) < 0.24 and ur >= 2:
+            findings.append(_fd("stylometry-en-flat-rhythm", "review_required", 1, f"Uniform English cadence (cv={metrics['sentence_cv']}).", sug="Mix short verdicts & proof lines."))
+        if pr > 0.38 and not is_frm:
+            findings.append(_fd("stylometry-en-passive-overload", "advisory", ir.line_at(pas[0].start(), "clean"), f"High passive ratio ({pr}).", pas[0].group(0), "Use active verbs."))
+        if n1k > 35.0 and nom_c >= 5 and not is_frm:
+            m_nom = _EN_NOM_RE.search(ir.clean_body)
+            findings.append(_fd("stylometry-en-nominalization-heavy", "advisory", ir.line_at(m_nom.start(), "clean") if m_nom else 1, f"Heavy nominalizations ({n1k}/1k).", m_nom.group(0) if m_nom else "", "Use concrete verbs."))
+        if out_s >= 4 and not is_frm:
+            findings.append(_fd("qud-en-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary entry points."))
+    if len(con) >= 2:
+        findings.append(_fd("stylometry-en-contrast-cluster", "blocking" if len(con) >= 4 else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast frames clustered ({len(con)}).", con[0].group(0), "State direct claims."))
+    if cli and not is_frm:
+        findings.append(_fd("stylometry-en-ai-cliche", "review_required" if len(cli) >= 2 else "advisory", ir.line_at(cli[0].start(), "clean"), f"English AI cliche ({len(cli)} hits).", cli[0].group(0), "Use observable facts."))
+    if refl and len(ir.latin_words) >= 120:
+        findings.append(_fd("qud-en-reflection-tail", "advisory", len(text.splitlines()), "Generic wrap-up moral.", last_p[:80], "Close on concrete metric."))
+
+
 def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     prof, ctx = get_domain(domain_id), context or {}
     ir = get_ir(text, ctx)
     reg, strict, amod, fa = str(ctx.get("register") or prof.register), bool(ctx.get("strict_stylometry", False)), str(ctx.get("author_model", "")).strip().lower(), bool(ctx.get("_fast_audit"))
-    bm = ctx.get("metrics") if (isinstance(ctx.get("metrics"), dict) or isinstance(ctx.get("metrics"), Mapping)) else ir.metrics
+    bm = ctx.get("metrics") if isinstance(ctx.get("metrics"), Mapping) else ir.metrics
     is_en = prof.language == "en" or (len(ir.hanzi) < 20 and len(ir.latin_words) > len(ir.hanzi) * 2)
     is_fic, is_spk = reg in ("fiction_angst", "fiction_cold"), reg in ("script_av", "spoken_video", "live_conversational")
     is_frm = reg in ("en_clinical", "formal_prose", "academic_scholarly", "academic_zh", "legal_normative", "official_document", "clinical_health", "patent_claims", "pedagogical_clear", "dev_docs", "financial_analytical")
@@ -111,78 +208,9 @@ def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", conte
     last_p = ir.paragraphs[-1] if ir.paragraphs else ""
     out_r, out_s, out_st = (0.0, 0, "") if (fa and is_frm) else _monotony(ir.paragraphs)
     if not is_en:
-        sl = get_clean_sentence_lengths(ir, is_en=False)
-        ur, ms, ur_r = _uruns(sl, min_len=10 if (is_fic or is_spk or reg == "social_cards") else 6, tol=2)
-        cb, nd = ir.clean_body, ir.non_dialogue_body
-        cc_tot = sum(cb.count(c) for c in "，,;；、") + max(len(sl), 1)
-        cd = round(cc_tot / max(1, len(sl)), 2)
-        mat = 0.0 if fa else _mattr(ir.hanzi, 100, 25, False)
-        s1k = max(1.0, len(ir.hanzi) / 1000.0)
-        pre = [(i, m) for i, ln in enumerate(nd.splitlines(), 1) if len(ln) >= 17 and "的" in ln for m in _PRE_MOD_RE.finditer(ln)] if ((not fa or is_fic) and "的" in nd) else []
-        nest = [] if fa else ([m for ln in nd.splitlines() if len(ln) >= 13 and ln.count("的") >= 2 for m in _NEST_DE_RE.finditer(ln)] if nd.count("的") >= 2 else [])
-        de_h = [(ir.line_at(m.start(), "nondiag"), m.group(0)) for m in _DE_ADV_RE.finditer(nd) if not ((p := m.group(1)) and (m.group(2) in _DE_FOLLOW or p.endswith(_DE_STOP) or (p + "地") in _COMPOUND_DE or (p + "地")[-2:] in _COMPOUND_DE or any((p + "地").endswith(s) for s in _DE_SFX) or (len(p) == 1 and p in "雪沙草湿高洼平空林山战领荒盐泥石绿红黑")))] if ((not fa or is_fic) and "地" in nd) else []
-        conj = list(_CONJ_RE.finditer(nd)) if ((not fa or not is_frm) and any(w in nd for w in ("因此", "所以", "然而", "此外", "综上所述", "总而言之", "值得注意", "不仅如此", "与此同时", "换言之", "换句话说", "另一方面", "事实上"))) else []
-        pad = list(_PAD_RE.finditer(nd)) if ((not fa or not is_frm) and any(w in nd for w in ("进行", "加以", "予以", "做出", "开展", "实施", "展开"))) else []
-        nom = [] if fa else (list(_NOM_SUBJ_RE.finditer(nd)) if ("的" in nd and any(w in nd for w in ("使", "让", "令", "导致", "促使", "迫使", "意味着", "表明"))) else [])
-        hq = list(_HQ_RE.finditer(nd)) if ((not fa or is_fic) and "一" in nd and any(c in nd for c in "丝抹缕片种股阵团")) else []
-        con = list(_ZH_CON_RE.finditer(cb)) if ("而是" in cb or "不如说" in cb or "更是" in cb) else []
-        part_n = len(_PART_RE.findall(cb)) if ((not fa or reg in ("nonfiction_column", "social_cards")) and any(c in cb for c in "呢吧啊嘛呀罢呗咯哦哇嘞")) else 0
-        refl = False if is_frm else bool(_ZH_REFL_RE.search(last_p))
-        de_1k, c_1k, p_1k, hq_1k, pt_1k = round(len(de_h) / s1k, 2), round(len(conj) / s1k, 2), round(len(pad) / s1k, 2), round(len(hq) / s1k, 2), round(part_n / s1k, 2)
-        metrics.update({"uniform_length_runs": ur, "max_uniform_streak": ms, "uniform_sentence_ratio": ur_r, "clause_density": cd, "bigram_mattr": mat, "modifier_stacking_count": len(pre), "nested_modifier_count": len(nest), "de_adverb_count": len(de_h), "de_adverb_per_1k": de_1k, "conjunction_stacking_per_1k": c_1k, "disyllabic_padding_per_1k": p_1k, "nominalization_subject_count": len(nom), "discourse_particle_per_1k": pt_1k, "contrast_cluster_count": len(con), "half_quantifier_per_1k": hq_1k, "reflection_tail_detected": refl, "outline_monotony_ratio": out_r})
-        if len(ir.hanzi) >= 180 and len(sl) >= 6 and not is_spk:
-            if (float(metrics["sentence_cv"]) < 0.24 and ur >= 2) or ms >= 6 or (ur_r >= 0.48 and ur >= 1):
-                findings.append(_fd("stylometry-flat-sentence-rhythm", "blocking" if strict and (ur >= 3 or ms >= 8) else "review_required", 1, f"Uniform cadence (cv={metrics['sentence_cv']}, runs={ur}, streak={ms}).", sug="Vary beat length."))
-            if 0.0 < mat < 0.78 and len(ir.hanzi) >= 400:
-                findings.append(_fd("stylometry-low-bigram-mattr", "advisory", 1, f"Repetitive Chinese phrasing (mattr={mat}).", sug="Vary transitional stems."))
-            if is_fic and len(pre) >= 4:
-                findings.append(_fd("stylometry-modifier-stacking", "blocking" if (strict or (len(ir.hanzi) >= 1200 and len(pre) >= 8)) else "review_required", pre[0][0], f"Stacked modifiers ({len(pre)} hits).", pre[0][1].group(0), "Split into clauses."))
-            if is_fic and de_1k > 7.5 and len(de_h) >= 3:
-                findings.append(_fd("stylometry-de-adverb-bloat", "advisory", de_h[0][0], f"Heavy '地' adverbs ({len(de_h)}, {de_1k}/1k).", de_h[0][1], "Use direct body verbs."))
-            if not is_frm and c_1k > 9.0 and len(conj) >= 4:
-                findings.append(_fd("stylometry-conjunction-stacking", "review_required" if c_1k > 13.0 else "advisory", ir.line_at(conj[0].start(), "nondiag"), f"Connector stacking ({c_1k}/1k).", conj[0].group(0), "Drop logical glue."))
-            if not is_frm and p_1k > 5.0 and len(pad) >= 3:
-                findings.append(_fd("stylometry-disyllabic-padding", "advisory", ir.line_at(pad[0].start(), "nondiag"), f"Disyllabic padding ({p_1k}/1k).", pad[0].group(0), "Use direct active verbs."))
-            if is_fic and hq_1k > 4.5 and len(hq) >= 3:
-                findings.append(_fd("stylometry-half-quantifier-cliche", "advisory", ir.line_at(hq[0].start(), "nondiag"), f"Half-quantifier cluster ({hq_1k}/1k).", hq[0].group(0), "Show concrete sensory detail."))
-            if reg in ("nonfiction_column", "social_cards") and len(ir.hanzi) >= 300 and pt_1k == 0.0:
-                findings.append(_fd("stylometry-flat-particle-deficit", "advisory", 1, "No spoken particles across >=300 Hanzi.", sug="Add natural cadence at turns."))
-            if out_s >= 4 and not is_frm:
-                findings.append(_fd("qud-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary paragraph entries."))
-        if len(con) >= 2 and not is_spk:
-            findings.append(_fd("stylometry-contrast-symmetry-cluster", "blocking" if (len(con) >= 4 or (strict and len(con) >= 3)) else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast templates clustered ({len(con)}).", con[0].group(0), "Assert directly."))
-        if refl and len(ir.hanzi) >= 180:
-            findings.append(_fd("qud-unearned-reflection-tail", "review_required" if is_fic else "advisory", ir.line_at(max(0, ir.clean_body.rfind(last_p)), "clean"), "Closing falls into moral reflection.", last_p[:80], "End on concrete object."))
+        _analyze_zh_cadence(ir, reg, strict, fa, is_fic, is_spk, is_frm, last_p, out_r, out_s, out_st, metrics, findings)
     else:
-        sl = get_clean_sentence_lengths(ir, is_en=True)
-        ur, _, _ = _uruns(sl, min_len=5, tol=3)
-        mat = 0.0 if fa else _mattr(ir.latin_words, 80, 20, True)
-        s1k = max(1.0, len(ir.latin_words) / 1000.0)
-        cb_low = ir.masked_low or ir.clean_body.lower()
-        pas = [] if (fa and is_frm) else (list(_EN_PAS_RE.finditer(ir.clean_body)) if any(k in cb_low for k in ("is ", "is\n", "are ", "are\n", "was ", "was\n", "were ", "were\n", "be ", "been ", "being ")) else [])
-        nom_c = 0 if (fa and is_frm) else sum(1 for w in ir.latin_words if len(w) >= 9 and w.isalpha() and w.lower().endswith(("tion", "sion", "ment", "ness", "ance", "ence")))
-        con = list(_EN_CON_RE.finditer(ir.clean_body)) if ("not " in cb_low or "not\n" in cb_low or "more than" in cb_low or "it's" in cb_low or "it is" in cb_low) else []
-        cli = [] if (fa and is_frm) else (list(_EN_CLI_RE.finditer(ir.clean_body)) if any(k in cb_low for k in ("delve", "tapestry", "testament", "game-changer", "seamlessly", "elevate", "unlock", "fast-paced", "robust", "revolutionize", "leverage")) else [])
-        pr = round(len(pas) / max(1, len(sl)), 3)
-        n1k = round(nom_c / s1k, 2)
-        refl = False if (fa and is_frm) else (bool(_EN_REFL_RE.search(last_p)) and not is_frm)
-        metrics.update({"uniform_length_runs": ur, "bigram_mattr": mat, "passive_ratio": pr, "nominalization_per_1k": n1k, "contrast_cluster_count": len(con), "en_ai_cliche_count": len(cli), "reflection_tail_detected": refl, "outline_monotony_ratio": out_r})
-        if len(ir.latin_words) >= 120 and len(sl) >= 6:
-            if float(metrics["sentence_cv"]) < 0.24 and ur >= 2:
-                findings.append(_fd("stylometry-en-flat-rhythm", "review_required", 1, f"Uniform English cadence (cv={metrics['sentence_cv']}).", sug="Mix short verdicts & proof lines."))
-            if pr > 0.38 and not is_frm:
-                findings.append(_fd("stylometry-en-passive-overload", "advisory", ir.line_at(pas[0].start(), "clean"), f"High passive ratio ({pr}).", pas[0].group(0), "Use active verbs."))
-            if n1k > 35.0 and nom_c >= 5 and not is_frm:
-                m_nom = _EN_NOM_RE.search(ir.clean_body)
-                findings.append(_fd("stylometry-en-nominalization-heavy", "advisory", ir.line_at(m_nom.start(), "clean") if m_nom else 1, f"Heavy nominalizations ({n1k}/1k).", m_nom.group(0) if m_nom else "", "Use concrete verbs."))
-            if out_s >= 4 and not is_frm:
-                findings.append(_fd("qud-en-outline-monotony", "review_required", 1, f"Repeated opener '{out_st}' x{out_s}.", out_st, "Vary entry points."))
-        if len(con) >= 2:
-            findings.append(_fd("stylometry-en-contrast-cluster", "blocking" if len(con) >= 4 else "review_required", ir.line_at(con[0].start(), "clean"), f"Contrast frames clustered ({len(con)}).", con[0].group(0), "State direct claims."))
-        if cli and not is_frm:
-            findings.append(_fd("stylometry-en-ai-cliche", "review_required" if len(cli) >= 2 else "advisory", ir.line_at(cli[0].start(), "clean"), f"English AI cliche ({len(cli)} hits).", cli[0].group(0), "Use observable facts."))
-        if refl and len(ir.latin_words) >= 120:
-            findings.append(_fd("qud-en-reflection-tail", "advisory", len(text.splitlines()), "Generic wrap-up moral.", last_p[:80], "Close on concrete metric."))
+        _analyze_en_cadence(text, ir, fa, is_frm, last_p, out_r, out_s, out_st, metrics, findings)
     if amod:
         mp = MODEL_PROFILES.get(amod, MODEL_PROFILES["generic"])
         metrics["model_calibration"] = {"author_model": amod if amod in MODEL_PROFILES else "generic", "watch_axes": list(mp["watch_axes"]), "elevated_signals": {ax: metrics.get(ax) for ax in mp["watch_axes"] if metrics.get(ax) not in (None, 0, 0.0, False)}, "calibration_hint": mp["calibration_hint"]}

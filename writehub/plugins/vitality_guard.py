@@ -67,7 +67,7 @@ def audit_domain_vitality(
                 mk_fnd(
                     "novel-bureaucratic-outline-prose",
                     "review_required",
-                    ir.line_at(m_op.start(), "clean"),
+                    ir.line_at(m_op.start(), "body"),
                     f"大纲汇报腔 '{m_op.group(0)}' 磨平了网文张力与人味（像按 checklist 凑的标准作文）。",
                     m_op.group(0),
                     "删掉概括性总结，直接写人物动作、利益筹码碰撞或带潜台词的对话。",
@@ -112,7 +112,7 @@ def audit_domain_vitality(
                 mk_fnd(
                     "zh-idle-leadin-colon-list",
                     sev,
-                    ir.line_at(m_a3.start(), "clean"),
+                    ir.line_at(m_a3.start(), "body"),
                     f"空转引导句接冒号列表 '{m_a3.group(0).splitlines()[0]}'（实测 AI 频率为人类 9.4 倍）。",
                     m_a3.group(0).splitlines()[0][:60],
                     "删掉空转预告句直接陈述；短消息或故事体改回连贯自然段落。",
@@ -169,7 +169,7 @@ def audit_domain_vitality(
                     mk_fnd(
                         "vague-claim-burying-numbers",
                         "advisory",
-                        ir.line_at(m_vg.start(), "clean"),
+                        ir.line_at(m_vg.start(), "body"),
                         f"空泛拔高词 '{m_vg.group(0)}' 缺乏具体量化锚点支撑。",
                         m_vg.group(0),
                         "直接把延迟、吞吐、工时变化或具体交付件数写到前面，无数字则平实陈述做了什么。",

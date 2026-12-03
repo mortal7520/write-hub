@@ -135,110 +135,101 @@ def _rmeta(r: Mapping[str, Any]) -> Tuple[str, str, str, str, str]:
     rid = str(r.get("id", "rule"))
     sv = r.get("_sv") or (sv0 if (sv0 := str(r.get("severity", "advisory")).lower()) in ("blocking", "review_required", "advisory") else "advisory")
     return rid, sv, str(r.get("message", rid)), str(r.get("suggestion", "")), str(r.get("protected_note", ""))
+def _select_pack_rules(pdata: Mapping[str, Any], sc_low: str) -> Sequence[Any]:
+    pf_trie, lmap = pdata.get("_prefilter"), pdata.get("_lit_map")
+    if pf_trie is None or not lmap:
+        return pdata.get("rules", ())
+    always, extra, seen_r = pdata.get("_always_rules", ()), [], set()
+    for m_pf in pf_trie.finditer(sc_low):
+        for rx_item in lmap.get(m_pf.group(0), ()):
+            if (rid_obj := id(rx_item)) not in seen_r:
+                seen_r.add(rid_obj)
+                extra.append(rx_item)
+    return (*always, *extra) if extra else always
+
+
+def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc_low: str, m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
+    kind = r.get("_k") or str(r.get("kind", "existence")).lower()
+    mk = r.get("_mk")
+    sc = ir.non_dialogue_body if r.get("_md") else (ir.masked if (mk if mk is not None else bool(r.get("mask_code", True))) else ir.raw)
+    hay_low = sc_low if sc is ir.masked else None
+    if (hs := r.get("_hints")):
+        if hay_low is None:
+            hay_low = sc.lower()
+        if not any(h in hay_low for h in hs):
+            return
+    if kind in ("existence", "substitution", "occurrence") and (l1 := r.get("_lit1")):
+        if r["_flags"] & re.I:
+            if hay_low is None:
+                hay_low = sc.lower()
+            if r.get("_lit1_low", "") not in hay_low:
+                return
+        elif l1 not in sc:
+            return
+    comp, pure_lits = r.get("_compiled", ()), r.get("_pure_lits", ())
+    if kind in ("existence", "substitution") and pure_lits:
+        rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
+        hay = (hay_low or sc.lower()) if (r["_flags"] & re.I) else sc
+        for orig_lit, low_lit in pure_lits:
+            needle = low_lit if (r["_flags"] & re.I) else orig_lit
+            if (pos := hay.find(needle)) != -1:
+                rid, sv, msg, sug, pn = meta or _rmeta(r)
+                meta = (rid, sv, msg, sug, pn)
+                matched = sc[pos : pos + len(needle)]
+                fnds.append(RuleFinding(rid, pid, sv, ir.line_at(pos, "raw"), msg.format(match=matched, replacement=r.get("replacement", "")), matched[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
+                if (rep := rep + 1) >= mx:
+                    break
+    elif kind in ("existence", "substitution"):
+        rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
+        for pat in comp:
+            for hit in pat.finditer(sc):
+                rid, sv, msg, sug, pn = meta or _rmeta(r)
+                meta = (rid, sv, msg, sug, pn)
+                fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hit.start(), "raw"), msg.format(match=hit.group(0), replacement=r.get("replacement", "")), hit.group(0)[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
+                if (rep := rep + 1) >= mx:
+                    return
+    elif kind == "occurrence":
+        hits = [hit for pat in comp for hit in pat.finditer(sc)]
+        p1k, mc, m1k = round(len(hits) / scale, 2), r.get("max_count"), r.get("max_per_1k")
+        if (mc is not None and len(hits) > int(mc)) or (m1k is not None and p1k > float(m1k)):
+            rid, sv, msg, sug, pn = _rmeta(r)
+            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hits[0].start() if hits else 0, "raw"), f"{msg} (count={len(hits)}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group(0) for h in hits[:4]))[:80], sug, pn))
+    elif kind == "conditional" and (tr := r.get("_trig_re")) and (rq := r.get("_req_re")) and (mt := tr.search(sc)) and not rq.search(ir.raw):
+        rid, sv, msg, sug, pn = _rmeta(r)
+        fnds.append(RuleFinding(rid, pid, sv, ir.line_at(mt.start(), "raw"), msg, mt.group(0)[:80], sug, pn))
+    elif kind == "repetition":
+        pl, mr, run, prev = int(r.get("prefix_chars", 6)), int(r.get("max_consecutive_openers", 2)), 1, ""
+        for idx, ln in enumerate((l for l in ir.paragraphs if len(l) >= 8), start=1):
+            if (pf := re.sub(r"[\s“\"「]", "", ln)[:pl]) and pf == prev:
+                if (run := run + 1) > mr:
+                    rid, sv, msg, sug, _ = _rmeta(r)
+                    fnds.append(RuleFinding(rid, pid, sv, idx, f"{msg} (repeated '{pf}' x{run})", ln[:60], sug))
+                    break
+            else:
+                run, prev = 1, pf
+    elif kind == "metric" and (mnm := str(r.get("metric", ""))) in m and m["char_count"] >= int(r.get("min_chars_before_check", 0)):
+        val, mn, mx = float(m[mnm]), r.get("min_value"), r.get("max_value")
+        if mn is not None and val < float(mn):
+            rid, sv, msg, sug, _ = _rmeta(r)
+            fnds.append(RuleFinding(rid, pid, sv, 1, f"{msg} ({mnm}={val} < {mn})", suggestion=sug))
+        if mx is not None and val > float(mx):
+            rid, sv, msg, sug, _ = _rmeta(r)
+            fnds.append(RuleFinding(rid, pid, sv, 1, f"{msg} ({mnm}={val} > {mx})", suggestion=sug))
+
+
 def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[RuleFinding]:
     pid = str(pdata.get("pack_id", "custom"))
     if reg in pdata.get("exempt_registers", ()):
         return []
     sc_low = ir.masked_low or ir.masked.lower()
-    pf_trie = pdata.get("_prefilter")
-    lmap = pdata.get("_lit_map")
-    if pf_trie is not None and lmap:
-        always = pdata.get("_always_rules", ())
-        extra: List[Any] = []
-        seen_r: set[int] = set()
-        for m_pf in pf_trie.finditer(sc_low):
-            for rx_item in lmap.get(m_pf.group(0), ()):
-                rid_obj = id(rx_item)
-                if rid_obj not in seen_r:
-                    seen_r.add(rid_obj)
-                    extra.append(rx_item)
-        target_rules = (*always, *extra) if extra else always
-    else:
-        target_rules = pdata.get("rules", ())
+    target_rules = _select_pack_rules(pdata, sc_low)
     if not target_rules:
         return []
     fnds, m = [], ir.metrics
     scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
     for r in target_rules:
-        if reg in r.get("_exempt", ()):
-            continue
-        kind = r.get("_k") or str(r.get("kind", "existence")).lower()
-        mk = r.get("_mk")
-        sc = ir.non_dialogue_body if r.get("_md") else (ir.masked if (mk if mk is not None else bool(r.get("mask_code", True))) else ir.raw)
-        if (hs := r.get("_hints")):
-            if sc is ir.masked:
-                if sc_low is None:
-                    sc_low = sc.lower()
-                if not any(h in sc_low for h in hs):
-                    continue
-            elif not any(h in sc.lower() for h in hs):
-                continue
-        if kind in ("existence", "substitution", "occurrence") and (l1 := r.get("_lit1")):
-            if r["_flags"] & re.I:
-                if sc is ir.masked:
-                    if sc_low is None:
-                        sc_low = sc.lower()
-                    if r.get("_lit1_low", "") not in sc_low:
-                        continue
-                elif r.get("_lit1_low", "") not in sc.lower():
-                    continue
-            elif l1 not in sc:
-                continue
-        comp = r.get("_compiled", ())
-        pure_lits = r.get("_pure_lits", ())
-        if kind in ("existence", "substitution") and pure_lits:
-            rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
-            hay = sc_low if (r["_flags"] & re.I and sc is ir.masked) else (sc.lower() if (r["_flags"] & re.I) else sc)
-            for orig_lit, low_lit in pure_lits:
-                needle = low_lit if (r["_flags"] & re.I) else orig_lit
-                pos = hay.find(needle)
-                if pos != -1:
-                    if meta is None:
-                        meta = _rmeta(r)
-                    rid, sv, msg, sug, pn = meta
-                    matched = sc[pos : pos + len(needle)]
-                    fnds.append(RuleFinding(rid, pid, sv, ir.line_at(pos, "raw"), msg.format(match=matched, replacement=r.get("replacement", "")), matched[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
-                    if (rep := rep + 1) >= mx:
-                        break
-        elif kind in ("existence", "substitution"):
-            rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
-            for pat in comp:
-                for hit in pat.finditer(sc):
-                    if meta is None:
-                        meta = _rmeta(r)
-                    rid, sv, msg, sug, pn = meta
-                    fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hit.start(), "raw"), msg.format(match=hit.group(0), replacement=r.get("replacement", "")), hit.group(0)[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
-                    if (rep := rep + 1) >= mx:
-                        break
-                if rep >= mx:
-                    break
-        elif kind == "occurrence":
-            hits = [hit for pat in comp for hit in pat.finditer(sc)]
-            p1k, mc, m1k = round(len(hits) / scale, 2), r.get("max_count"), r.get("max_per_1k")
-            if (mc is not None and len(hits) > int(mc)) or (m1k is not None and p1k > float(m1k)):
-                rid, sv, msg, sug, pn = _rmeta(r)
-                fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hits[0].start() if hits else 0, "raw"), f"{msg} (count={len(hits)}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group(0) for h in hits[:4]))[:80], sug, pn))
-        elif kind == "conditional" and (tr := r.get("_trig_re")) and (rq := r.get("_req_re")) and (mt := tr.search(sc)) and not rq.search(ir.raw):
-            rid, sv, msg, sug, pn = _rmeta(r)
-            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(mt.start(), "raw"), msg, mt.group(0)[:80], sug, pn))
-        elif kind == "repetition":
-            pl, mr, run, prev = int(r.get("prefix_chars", 6)), int(r.get("max_consecutive_openers", 2)), 1, ""
-            for idx, ln in enumerate((l for l in ir.paragraphs if len(l) >= 8), start=1):
-                if (pf := re.sub(r"[\s“\"「]", "", ln)[:pl]) and pf == prev:
-                    if (run := run + 1) > mr:
-                        rid, sv, msg, sug, _ = _rmeta(r)
-                        fnds.append(RuleFinding(rid, pid, sv, idx, f"{msg} (repeated '{pf}' x{run})", ln[:60], sug))
-                        break
-                else:
-                    run, prev = 1, pf
-        elif kind == "metric" and (mnm := str(r.get("metric", ""))) in m and m["char_count"] >= int(r.get("min_chars_before_check", 0)):
-            val, mn, mx = float(m[mnm]), r.get("min_value"), r.get("max_value")
-            if mn is not None and val < float(mn):
-                rid, sv, msg, sug, _ = _rmeta(r)
-                fnds.append(RuleFinding(rid, pid, sv, 1, f"{msg} ({mnm}={val} < {mn})", suggestion=sug))
-            if mx is not None and val > float(mx):
-                rid, sv, msg, sug, _ = _rmeta(r)
-                fnds.append(RuleFinding(rid, pid, sv, 1, f"{msg} ({mnm}={val} > {mx})", suggestion=sug))
+        if reg not in r.get("_exempt", ()):
+            _eval_pack_rule(r, pid, ir, sc_low, m, scale, fnds)
     return fnds
 def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, extra_packs: Sequence[str] = (), overlay: Optional[Mapping[str, Any]] = None, ban_middle_dot: bool = True, doc_ir: Optional[DocumentIR] = None, pack_memo: Optional[Dict[Tuple[str, ...], Tuple[Dict[str, Any], ...]]] = None) -> LintReport:
     prof, ov = get_domain(domain_id), (overlay if overlay is not None else _load_overlay_ref())

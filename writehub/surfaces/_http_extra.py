@@ -7,7 +7,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from .. import __version__
 from ..kernel.contracts import discover_plugins, load_local_overlay, repo_root
-from ..kernel.module_bus import invoke_capability, load_optional_module
+from ..kernel.module_bus import emit_status_receipt, invoke_capability, load_optional_module, set_module_override, swap_slot_provider, verify_modules
 from ..kernel.registry import list_domains, route_task
 from ..kernel.rule_engine import lint_text
 from ..kernel.store import WriteHubStore
@@ -47,6 +47,16 @@ def handle_extra_post(path: str, body: Mapping[str, Any], store: Optional[WriteH
         tags = blk + vit
         msg = f"[WriteHub v{__version__} Gate] {Path(fp_name).name} ({dom}): {', '.join(tags)}" if tags else ""
         return {"ok": True, "event": ev, "domain_id": dom, "blocking": blk, "vitality_hints": vit, "message": msg}
+
+    if path == "/api/modules":
+        act = str(body.get("action") or "status").strip().lower()
+        if act in ("enable", "disable"):
+            return set_module_override(str(body.get("module_id") or ""), enabled=(act == "enable"))
+        if act == "swap":
+            return swap_slot_provider(str(body.get("slot") or ""), str(body.get("provider_id") or ""))
+        if act == "verify":
+            return verify_modules(body.get("module_id"))
+        return emit_status_receipt()
 
     if path == "/api/span-apply":
         sl = load_optional_module("span_lock")

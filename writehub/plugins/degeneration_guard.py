@@ -28,8 +28,45 @@ _CHAP_RE = re.compile(r"^\s*(?:#{1,6}\s*)?第\s*[零〇一二三四五六七八�
 _DIAG_LN_RE = re.compile(r"^\s*(?:[“\"「『]|[^：:\n]{1,12}[：:]\s*[“\"「])")
 _PINYIN_RE = re.compile(r"(?:身ti|亲wen|大tui|小tui|胸kou|胸bu|屁gu|杀si|杀ren|自sha|死wang|尸ti|血xing|暴li|诈pian)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:sha人|sha死|si亡|shi体|xue腥|qin吻|shen体|qiang奸)(?=[\u4e00-\u9fff，,。！？!?\s]|$)")
 _PINYIN_FAST_TRIE = compile_trie_regex("身ti|亲wen|大tui|小tui|胸kou|胸bu|屁gu|杀si|杀ren|自sha|死wang|尸ti|血xing|暴li|诈pian|sha人|sha死|si亡|shi体|xue腥|qin吻|shen体|qiang奸".split("|"), flags=0)
-_END_RE = re.compile(r"[。！？!?\.…\"”’'」』）】\)\]`*_~—\-]$")
+_END_RE = re.compile(r"[。！？!?\.…\"”’'」』）】\)\}\]\`*_~—\-]$")
 _SEG12_RE = re.compile(r"[^。！？!?;\n]{12,}")
+def _check_loops_and_meta(ir: Any, clean: str, lines: List[str], domain_id: str, findings: List[Dict[str, Any]]) -> None:
+    has_q, has_tab = any(q in clean for q in ('"', '“', '”', '「', '」', '『', '』')), "\t" in clean
+    seen: Dict[str, Tuple[int, int]] = {}
+    for m in _SEG12_RE.finditer(clean):
+        nq = (QUOTE_STRIP_RE.sub("", m.group(0)) if has_q else m.group(0)).strip()
+        k = "".join(nq.split()) if has_tab else nq.replace(" ", "")
+        if len(k) >= 12:
+            cnt, fp = seen.get(k, (0, m.start()))
+            seen[k] = (cnt + 1, fp)
+            if cnt + 1 == 3:
+                findings.append(mk_fnd("degen-verbatim-loop", "blocking", ir.line_at(fp, "body"), "Verbatim sentence loop detected (>=3 occurrences).", nq[:60], "Deduplicate stuck loop and advance prose."))
+                break
+    prev = ""
+    for idx, raw_ln in enumerate(lines, start=1):
+        st = (QUOTE_STRIP_RE.sub("", raw_ln) if has_q else raw_ln).strip() if len(raw_ln) >= 8 else ""
+        if not st or st[0] in "#|-*":
+            prev = ""
+            continue
+        nm = "".join(st.split()) if has_tab else st.replace(" ", "")
+        if len(nm) >= 8 and nm == prev:
+            findings.append(mk_fnd("degen-adjacent-duplicate-line", "blocking", idx, "Identical consecutive non-dialogue lines detected.", st[:60], "Remove duplicate line."))
+            break
+        prev = nm
+    if _PINYIN_FAST_TRIE is not None and _PINYIN_FAST_TRIE.search(clean) is not None and (mp := _PINYIN_RE.search(clean)):
+        findings.append(mk_fnd("degen-censored-pinyin", "review_required", ir.line_at(mp.start(), "body"), "Censored Hanzi+pinyin substitution artifact detected.", mp.group(0), "Replace obscured pinyin with natural wording."))
+    if domain_id in ("novel_male", "novel_female", "drama_vertical"):
+        if (m1 := _META1_RE.search(clean)):
+            findings.append(mk_fnd("degen-meta-tier1-leak", "blocking", ir.line_at(m1.start(), "body"), f"Outline scaffolding term '{m1.group(0)}' leaked into story.", m1.group(0), "Strip outline scaffolding labels."))
+        elif not _BOOK_CTX_RE.search(clean):
+            for m2 in _META2_RE.finditer(clean):
+                ln_no = ir.line_at(m2.start(), "body")
+                lt = lines[min(len(lines) - 1, clean.count("\n", 0, max(0, m2.start())))] if lines else ""
+                if not (_CHAP_RE.match(lt) or _REAL_ROLE_RE.search(lt)):
+                    findings.append(mk_fnd("degen-meta-tier2-leak", "advisory", ln_no, f"Meta-narrative term '{m2.group(0)}' may break immersion.", lt.strip()[:60], "Use concrete character names."))
+                    break
+
+
 def audit_degeneration(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ir = get_ir(text, context)
     findings: List[Dict[str, Any]] = []
@@ -39,56 +76,18 @@ def audit_degeneration(text: str, domain_id: str = "general_prose_biz", context:
     clean = ir.masked_body
     cl_low = ir.masked_low or clean.lower()
     if ("<" in clean or "oaicite" in cl_low or "†source】" in clean or "[citation:" in cl_low) and _TRACE_RE.search(text) and (mt := _TRACE_RE.search(clean)):
-        findings.append(mk_fnd("degen-reasoning-trace-leak", "blocking", ir.line_at(mt.start(), "clean"), "Internal reasoning tag or residual citation leaked.", mt.group(0)[:60], "Remove scratchpad tags and search-engine artifacts."))
+        findings.append(mk_fnd("degen-reasoning-trace-leak", "blocking", ir.line_at(mt.start(), "body"), "Internal reasoning tag or residual citation leaked.", mt.group(0)[:60], "Remove scratchpad tags and search-engine artifacts."))
     if ("\ufffd" in clean or "as an ai" in cl_low or "cannot" in cl_low or "can't" in cl_low or "unable" in cl_low) and (mh := _REF_HARD_RE.search(clean)):
-        findings.append(mk_fnd("degen-refusal-or-corruption", "blocking", ir.line_at(mh.start(), "clean"), "Corrupted glyph or raw assistant refusal leaked.", mh.group(0)[:60], "Regenerate cleanly without meta-refusal."))
+        findings.append(mk_fnd("degen-refusal-or-corruption", "blocking", ir.line_at(mh.start(), "body"), "Corrupted glyph or raw assistant refusal leaked.", mh.group(0)[:60], "Regenerate cleanly without meta-refusal."))
     lines = clean.splitlines()
     if ("模型" in clean or "助手" in clean or "机器人" in clean or "无法" in clean or "不能" in clean) and (mz := _REF_ZH_RE.search(clean)):
-        ln_no = ir.line_at(mz.start(), "clean")
-        ln_txt = lines[ln_no - 1] if ln_no <= len(lines) else ""
+        ln_no = ir.line_at(mz.start(), "body")
+        ln_txt = lines[min(len(lines) - 1, clean.count("\n", 0, max(0, mz.start())))] if lines else ""
         if not (_DIAG_LN_RE.match(ln_txt) and _BOOK_CTX_RE.search(clean)):
             findings.append(mk_fnd("degen-zh-ai-self-reference", "blocking", ln_no, "Chinese AI self-reference or refusal leaked.", mz.group(0)[:60], "Delete meta-assistant commentary."))
     if ("省略" in clean or "略去" in clean or "略过" in clean or "待" in clean or "未完待续" in clean or "to" + "do" in cl_low or "tb" + "d" in cl_low) and (ms := _STUB_RE.search(clean)):
-        findings.append(mk_fnd("degen-placeholder-stub", "blocking", ir.line_at(ms.start(), "clean"), "Unfinished placeholder or omission stub found.", ms.group(0)[:60], "Fill prose or move [NEED: ...] out of copy."))
-    has_q, has_tab = any(q in clean for q in ('"', '“', '”', '「', '」', '『', '』')), "\t" in clean
-    seen: Dict[str, Tuple[int, int]] = {}
-    for m in _SEG12_RE.finditer(clean):
-        seg = m.group(0)
-        nq = (QUOTE_STRIP_RE.sub("", seg) if has_q else seg).strip()
-        k = ("".join(nq.split()) if has_tab else (nq.replace(" ", "") if " " in nq else nq))
-        if len(k) < 12:
-            continue
-        cnt, fp = seen.get(k, (0, m.start()))
-        seen[k] = (cnt + 1, fp)
-        if cnt + 1 == 3:
-            findings.append(mk_fnd("degen-verbatim-loop", "blocking", ir.line_at(fp, "clean"), "Verbatim sentence loop detected (>=3 occurrences).", nq[:60], "Deduplicate stuck loop and advance prose."))
-            break
-    prev = ""
-    for idx, raw_ln in enumerate(lines, start=1):
-        if len(raw_ln) < 8:
-            prev = ""
-            continue
-        st = (QUOTE_STRIP_RE.sub("", raw_ln) if has_q else raw_ln).strip()
-        if not st or st[0] in "#|-*":
-            prev = ""
-            continue
-        nm = "".join(st.split()) if has_tab else (st.replace(" ", "") if " " in st else st)
-        if len(nm) >= 8 and nm == prev:
-            findings.append(mk_fnd("degen-adjacent-duplicate-line", "blocking", idx, "Identical consecutive non-dialogue lines detected.", st[:60], "Remove duplicate line."))
-            break
-        prev = nm
-    if _PINYIN_FAST_TRIE is not None and _PINYIN_FAST_TRIE.search(clean) is not None and (mp := _PINYIN_RE.search(clean)):
-        findings.append(mk_fnd("degen-censored-pinyin", "review_required", ir.line_at(mp.start(), "clean"), "Censored Hanzi+pinyin substitution artifact detected.", mp.group(0), "Replace obscured pinyin with natural wording."))
-    if domain_id in ("novel_male", "novel_female", "drama_vertical"):
-        if (m1 := _META1_RE.search(clean)):
-            findings.append(mk_fnd("degen-meta-tier1-leak", "blocking", ir.line_at(m1.start(), "clean"), f"Outline scaffolding term '{m1.group(0)}' leaked into story.", m1.group(0), "Strip outline scaffolding labels."))
-        elif not _BOOK_CTX_RE.search(clean):
-            for m2 in _META2_RE.finditer(clean):
-                ln_no = ir.line_at(m2.start(), "clean")
-                lt = lines[ln_no - 1] if ln_no <= len(lines) else ""
-                if not (_CHAP_RE.match(lt) or _REAL_ROLE_RE.search(lt)):
-                    findings.append(mk_fnd("degen-meta-tier2-leak", "advisory", ln_no, f"Meta-narrative term '{m2.group(0)}' may break immersion.", lt.strip()[:60], "Use concrete character names."))
-                    break
+        findings.append(mk_fnd("degen-placeholder-stub", "blocking", ir.line_at(ms.start(), "body"), "Unfinished placeholder or omission stub found.", ms.group(0)[:60], "Fill prose or move [NEED: ...] out of copy."))
+    _check_loops_and_meta(ir, clean, lines, domain_id, findings)
     tail = text.rstrip()
     last_r = tail[tail.rfind("\n") + 1:].strip() if tail else ""
     if (len(clean) - clean.count(" ") - clean.count("\n")) >= 80 and last_r and not last_r.startswith(("#", "|", "-", "*", ">", "[", "`")) and not _END_RE.search(last_r) and domain_id not in ("xhs_cards", "short_video_script", "drama_vertical", "everyday_writing"):

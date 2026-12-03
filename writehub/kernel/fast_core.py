@@ -8,13 +8,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from ._bench import V2_BASELINE, measure_repo_bytes, run_benchmark
-from ._pack_compiler import _auto_hints, compile_trie_regex, extract_literal_terms, load_pack_cached
+from ._pack_compiler import _auto_hints, compile_trie_regex, extract_literal_terms, load_pack_cached, load_packs_snapshot
 from .tokenizer import sentence_beat_lengths
 
+V2_BASELINE: Dict[str, Any] = {
+    "commit": "908b65591e9b1aa84a838558f5b29478d9d3b5d6",
+    "total_repo_bytes": 777560, "writehub_pkg_bytes": 471635, "public_bytes": 83308, "packs_bytes": 32230,
+    "audit_ms": 12.253, "lint_ms": 2.745, "polish_ms": 2.996, "cli_per_doc_ms": 134.14,
+}
+
+
+def measure_repo_bytes(root: Optional[Path] = None) -> Dict[str, Any]:
+    return importlib.import_module("writehub.kernel._bench").measure_repo_bytes(root)
+def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
+    return importlib.import_module("writehub.kernel._bench").run_benchmark(iterations=iterations)
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-
-
 def repo_root() -> Path:
     return _REPO_ROOT
 
@@ -179,23 +187,11 @@ def get_clean_sentence_lengths(ir: "DocumentIR", *, is_en: bool) -> Tuple[int, .
 
 @dataclass(frozen=True)
 class DocumentIR:
-    raw: str
-    masked: str
-    _rnl: Optional[Tuple[int, ...]]
-    masked_body: str
-    paragraphs: Tuple[str, ...]
-    clean_body: str
-    _cnl: Optional[Tuple[int, ...]]
-    non_dialogue_body: str
-    _nnl: Optional[Tuple[int, ...]]
-    hanzi: Sequence[str]
-    latin_words: Tuple[str, ...]
-    metrics: Dict[str, Any]
-    _ld: Optional[float] = None
-    _ce: Optional[float] = None
-    masked_low: str = ""
-    _sl_zh: Optional[Tuple[int, ...]] = None
-    _sl_en: Optional[Tuple[int, ...]] = None
+    raw: str; masked: str; _rnl: Optional[Tuple[int, ...]]; masked_body: str; paragraphs: Tuple[str, ...]
+    clean_body: str; _cnl: Optional[Tuple[int, ...]]; non_dialogue_body: str; _nnl: Optional[Tuple[int, ...]]
+    hanzi: Sequence[str]; latin_words: Tuple[str, ...]; metrics: Dict[str, Any]
+    _ld: Optional[float] = None; _ce: Optional[float] = None; masked_low: str = ""
+    _sl_zh: Optional[Tuple[int, ...]] = None; _sl_en: Optional[Tuple[int, ...]] = None
 
     @property
     def raw_nl(self) -> Tuple[int, ...]:
@@ -231,7 +227,10 @@ class DocumentIR:
         return float(self._ce)
 
     def line_at(self, pos: int, which: str = "raw") -> int:
-        nl = self.raw_nl if which == "raw" else (self.clean_nl if which == "clean" else self.non_diag_nl)
+        if which == "body":
+            fm_off = len(self.raw_nl) - self.masked_body.count("\n")
+            return fm_off + self.masked_body.count("\n", 0, max(0, pos)) + 1
+        nl = self.raw_nl if which in ("raw", "nondiag") else self.clean_nl
         return bisect.bisect_right(nl, max(0, pos)) + 1
 
 
@@ -250,7 +249,7 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     mb = strip_frontmatter(mk)
     prs = tuple([st for ln in mb.splitlines() if (st := ln.strip()) and st[0] != "#"])
     cb = "\n".join(prs)
-    nd = cb if not any(q in cb for q in ('"', '“', '”', '「', '」', '『', '』')) else "\n".join(QUOTE_STRIP_RE.sub("", ln) for ln in prs)
+    nd = mk if not any(q in mk for q in ('"', '“', '”', '「', '」', '『', '』')) else QUOTE_STRIP_RE.sub(_bnl, mk)
     hz, lw = "".join(HANZI_RUN_RE.findall(cb)), tuple(LATIN_WORD_RE.findall(cb))
     if mk == text:
         mets = _metrics_from_clean(cb, prs, len(hz), len(lw))
@@ -274,36 +273,28 @@ def get_ir(text: str, context: Optional[Mapping[str, Any]] = None) -> DocumentIR
     return parse_doc(text)
 
 
+_SNAPSHOT_EPOCHS: set[Tuple[int, str]] = set()
+
+
 def get_compiled_pack(path: Path) -> Dict[str, Any]:
+    pdir = path.parent
+    if pdir == (_REPO_ROOT / "packs") and os.environ.get("WRITEHUB_NO_CACHE") != "1":
+        skey = (_EPOCH, str(pdir))
+        if skey not in _SNAPSHOT_EPOCHS:
+            with _LOCK:
+                if skey not in _SNAPSHOT_EPOCHS:
+                    snap = load_packs_snapshot(pdir)
+                    for fp in pdir.glob("*.json"):
+                        if fp.stem in snap:
+                            st = fp.stat()
+                            pk_p = os.path.normcase(os.path.abspath(str(fp)))
+                            _PACK_CACHE[(_EPOCH, pk_p, int(st.st_mtime_ns), int(st.st_size))] = (b"", snap[fp.stem])
+                    _SNAPSHOT_EPOCHS.add(skey)
     return load_pack_cached(path, _LOCK, _PACK_CACHE, lambda: _EPOCH)
 
 
 def mk_fnd(rid: str, sev: str, line: int, msg: str, ex: str = "", sug: str = "", *, excerpt: Optional[str] = None, suggestion: Optional[str] = None, **extra: Any) -> Dict[str, Any]:
     return {"rule_id": rid, "severity": sev, "line": max(1, int(line)), "message": msg, "excerpt": (ex if excerpt is None else excerpt)[:120], "suggestion": sug if suggestion is None else suggestion, **extra}
-
-
-def get_cached_plugin(spec: Mapping[str, Any]) -> Tuple[str, Optional[Callable[..., Any]]]:
-    from .module_bus import is_module_enabled, override_state_signature, resolve_canonical_import
-
-    mn, short_id = str(spec["module"]), str(spec["module"]).rsplit(".", 1)[-1]
-    fb, sig = tuple(str(x) for x in spec.get("fallback_funcs", ())), override_state_signature()
-    if not is_module_enabled(short_id):
-        return "", None
-    canon = resolve_canonical_import(short_id)
-    injected, canon_mod = sys.modules.get(mn), (sys.modules.get(canon) if canon else None)
-    if injected is not None and (canon_mod is None or injected is not canon_mod):
-        mod = injected
-    else:
-        if canon_mod is not None and (hit := _MOD_CACHE.get((mn, fb, id(canon_mod), sig))) is not None:
-            return hit
-        mod = importlib.import_module(canon or mn)
-        sys.modules.setdefault(mn, mod)
-    ep, fn = next(((n, c) for n in ("run_plugin_audit", *fb) if callable(c := getattr(mod, n, None))), ("", None))
-    with _LOCK:
-        _MOD_CACHE[(mn, fb, id(mod), sig)] = (ep, fn)
-        if len(_MOD_CACHE) > 128:
-            _MOD_CACHE.clear()
-    return ep, fn
 
 
 def bump_cache_epoch() -> int:
@@ -380,7 +371,7 @@ def memoize_call(ns: str, key_parts: Tuple[Any, ...], builder: Callable[[], Any]
 __all__ = [
     "DocumentIR", "V2_BASELINE", "_EPOCH_CBS", "_auto_hints", "_fast_key", "bump_cache_epoch",
     "compile_trie_regex", "compute_text_metrics", "default_packs_dir", "extract_literal_terms",
-    "get_cache_epoch", "get_cached_plugin", "get_clean_sentence_lengths", "get_compiled_pack",
+    "get_cache_epoch", "get_clean_sentence_lengths", "get_compiled_pack",
     "get_ir", "mask_protected_spans", "measure_repo_bytes", "memoize_call", "mk_fnd",
     "parse_doc", "repo_root", "run_benchmark", "strip_frontmatter",
 ]

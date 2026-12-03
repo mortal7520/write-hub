@@ -2,17 +2,7 @@
 
 from __future__ import annotations
 
-import bisect
-import copy
-import hashlib
-import importlib
-import marshal
-import math
-import os
-import pickle
-import re
-import sys
-import threading
+import bisect, copy, hashlib, importlib, marshal, math, os, pickle, re, sys, threading
 from collections import Counter, OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -157,20 +147,24 @@ def _stats_sl(sl: Sequence[int]) -> Tuple[float, float, float, float]:
     return ml, std, round(std / (ml or 1.0), 3), round(sum(abs(b - a) for a, b in zip(sl, sl[1:])) / (n - 1), 2)
 
 
-def compute_text_metrics(text: str) -> Dict[str, Any]:
-    body = strip_frontmatter(text).strip()
-    nh = [st for ln in body.splitlines() if (st := ln.strip()) and not st.startswith("#")]
-    cl = "\n".join(nh)
-    hz_sep = "".join(_HZ_OR_SEP_RE.findall(cl))
-    hc = len(hz_sep) - hz_sep.count("。") - hz_sep.count("！") - hz_sep.count("？") - hz_sep.count("!") - hz_sep.count("?")
+def _metrics_from_clean(cl: str, nh: Sequence[str], hz_len: Optional[int] = None, lw_len: Optional[int] = None) -> Dict[str, Any]:
+    hc = hz_len if hz_len is not None else sum(map(len, HANZI_RUN_RE.findall(cl)))
     cc = len(cl) - cl.count(" ") - cl.count("\n") - cl.count("\t") - cl.count("\r")
-    wc = (hc + LATIN_WORD_RE.subn("", cl)[1]) if hc >= 20 else WORD_RE.subn("", cl)[1]
+    wc = (hc + (lw_len if lw_len is not None else LATIN_WORD_RE.subn("", cl)[1])) if hc >= 20 else WORD_RE.subn("", cl)[1]
     dial = sum((len(s) - s.count(" ") - s.count("\n") - s.count("\t")) for m in DIALOGUE_SPAN_RE.finditer(cl) if (s := m.group(1) or m.group(2) or "")) if any(q in cl for q in ('"', '“', '”', '「', '」')) else 0
     sl = sentence_beat_lengths(cl) if hc >= wc * 0.4 else [n for s in _split_en_sents(cl) if len(s) >= 2 and (n := WORD_RE.subn("", s)[1]) >= 2]
     ml, std, cv, ad = _stats_sl(sl)
     pl = [len(p) - p.count(" ") - p.count("\t") for p in nh]
     cp = sum(1 for a, b in zip(sl, sl[1:]) if a >= 6 and abs(a - b) <= 2)
     return {"char_count": cc, "hanzi_count": hc, "word_count": wc, "dialogue_ratio": round(dial / max(1, cc), 3), "sentence_count": len(sl), "sentence_mean": round(ml, 2), "sentence_stdev": round(std, 2), "sentence_cv": cv, "adj_delta": ad, "max_sentence_len": max(sl) if sl else 0, "paragraph_count": len(nh), "long_mobile_paras": sum(1 for ln in nh if len(ln) > 130), "max_para_chars": max(pl) if pl else 0, "couplet_ratio": round(cp / max(1, len(sl) - 1), 3), "_sl": tuple(sl) if hc >= wc * 0.4 else None}
+
+
+def compute_text_metrics(text: str) -> Dict[str, Any]:
+    body = strip_frontmatter(text).strip()
+    nh = [st for ln in body.splitlines() if (st := ln.strip()) and not st.startswith("#")]
+    res = _metrics_from_clean("\n".join(nh), nh)
+    res.pop("_sl", None)
+    return res
 
 
 def get_clean_sentence_lengths(ir: "DocumentIR", *, is_en: bool) -> Tuple[int, ...]:
@@ -258,7 +252,11 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     cb = "\n".join(prs)
     nd = cb if not any(q in cb for q in ('"', '“', '”', '「', '」', '『', '』')) else "\n".join(QUOTE_STRIP_RE.sub("", ln) for ln in prs)
     hz, lw = "".join(HANZI_RUN_RE.findall(cb)), tuple(LATIN_WORD_RE.findall(cb))
-    mets = compute_text_metrics(text)
+    if mk == text:
+        mets = _metrics_from_clean(cb, prs, len(hz), len(lw))
+    else:
+        nh = [st for ln in strip_frontmatter(text).strip().splitlines() if (st := ln.strip()) and st[0] != "#"]
+        mets = _metrics_from_clean("\n".join(nh), nh)
     sl_pre = mets.pop("_sl", None)
     ir = DocumentIR(text, mk, None, mb, prs, cb, None, nd, None, hz, lw, mets, None, None, mk.lower(), sl_pre, None)
     if not no_c:

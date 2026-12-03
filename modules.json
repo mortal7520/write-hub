@@ -995,6 +995,56 @@
       },
       "upstream": { "name": "write-hub/inspector", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 5.0, "auto_action": "cli_arch_audit_only" }
+    },
+    {
+      "id": "rewrite_runner",
+      "slot": "adapter",
+      "title": "PUA Checkpoint State Machine & Local Sidecar Rewrite Runner",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/rewrite_runner.py",
+      "import_path": "writehub.adapters.rewrite_runner",
+      "required_paths": ["writehub/adapters/rewrite_runner.py"],
+      "uses_slots": ["rewrite_llm"],
+      "capabilities": ["rewrite:prepare_checkpoint", "rewrite:commit_checkpoint", "rewrite:local_sidecar"],
+      "contracts": {
+        "inputs": ["text", "domain_id", "checkpoint_id", "rewritten_masked_text"],
+        "outputs": ["masked_text", "invariants_verified", "final_text"],
+        "owned_tables": ["pua_checkpoints"],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify rewrite_runner --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify rewrite_runner --json",
+        "rollback_cmd": "python -m writehub.cli module disable rewrite_runner"
+      },
+      "upstream": { "name": "write-hub/rewrite_runner", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 2500.0, "max_error_rate_pct": 2.0, "auto_action": "deterministic_polisher" }
+    },
+    {
+      "id": "pipeline",
+      "slot": "surface",
+      "title": "Single-Entry Writing Pipeline & Objection-Isolation Harness",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/surfaces/pipeline.py",
+      "import_path": "writehub.surfaces.pipeline",
+      "required_paths": ["writehub/surfaces/pipeline.py"],
+      "uses_slots": ["rewrite_llm", "nli_verifier"],
+      "capabilities": ["surface:run_writing_pipeline", "surface:isolate_objections"],
+      "contracts": {
+        "inputs": ["text_or_prompt", "action", "domain_id", "tier"],
+        "outputs": ["final_text", "invariants_verified", "isolated_objections"],
+        "owned_tables": [],
+        "read_grants": ["pua_checkpoints", "audit_runs"]
+      },
+      "verify_cmd": "python -m writehub.cli module verify pipeline --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify pipeline --json",
+        "rollback_cmd": "python -m writehub.cli module disable pipeline"
+      },
+      "upstream": { "name": "write-hub/pipeline", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 1.0, "auto_action": "deterministic_polisher" }
     }
   ]
 }

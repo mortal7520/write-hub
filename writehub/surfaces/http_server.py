@@ -51,7 +51,7 @@ _POST_MAP: Dict[str, Tuple[str, Optional[str]]] = {
     "/api/arena": ("writehub_arena", "arena"), "/api/memories": ("writehub_memory", "memory_upsert"),
     "/api/calibrate": ("writehub_calibrate", "calibrate"), "/api/recon": ("writehub_recon", "recon"),
     "/api/research": ("writehub_deep_research", "deep_research"), "/api/manuscript": ("writehub_manuscript", "manuscript"),
-    "/api/modules": ("writehub_modules", "modules"),
+    "/api/modules": ("writehub_modules", "modules"), "/api/pipeline": ("writehub_pipeline", "pipeline"),
 }
 
 

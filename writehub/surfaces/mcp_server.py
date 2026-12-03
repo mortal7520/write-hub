@@ -30,6 +30,7 @@ from .batch_runner import run_batch
 from .blueprints import compile_writing_brief
 from .deriver import derive_multi_views
 from .longform_planner import plan_longform_document
+from .pipeline import run_writing_pipeline
 from .recipes import get_recipe, list_recipes, search_recipes
 
 MODULE_MANIFEST = {
@@ -161,6 +162,8 @@ def dispatch_tool(
         return polish_text(s("text"), domain_id=pdom, mode=s("mode", "balanced"), voice_profile=vp, learned_rules=lr, quote_mode=s("quote_mode", "keep"))
     if name == "writehub_everyday":
         return compose_everyday_blueprint(s("prompt"), recipient=s("recipient", "peer"), intent=s("intent", "reply"), tone=s("tone", "natural"), key_points=s("key_points"), language=s("language", "zh"))
+    if name == "writehub_pipeline":
+        return run_writing_pipeline(s("text"), action=s("action", "refactor"), domain_id=args.get("domain_id"), evidence_text=s("evidence_text"), tier=s("tier", "deterministic"), checkpoint_id=s("checkpoint_id"), rewritten_masked_text=s("rewritten_masked_text"), store=st)
     if name == "writehub_learn_diff":
         fw = b("from_anchor_wheel")
         if (pl := load_optional_module("preference_learner")) is None:

@@ -80,7 +80,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   with tf.TemporaryDirectory() as tmp:
    out_pyz = Path(tmp) / "plugins.pyz"
    info = json.loads(sp.run([sys.executable, str(_R / "scripts" / "pack_pyz.py"), "--pack", str(out_pyz), "--verify"], cwd=str(_R), capture_output=True, text=True, check=True).stdout)
-   self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 30))
+   self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 31))
    with zipfile.ZipFile(out_pyz, "r") as zf:
     self.T(all(zi.create_system == 3 for zi in zf.infolist() if not zi.is_dir()))
  def test_12_sanitize_inside_pyz(self):

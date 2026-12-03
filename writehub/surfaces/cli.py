@@ -36,6 +36,7 @@ from .hud import render_hud
 from .inspector import register_governance_cli
 from .longform_planner import plan_longform_document
 from .mcp_server import dispatch_tool, serve_stdio
+from .pipeline import register_pipeline_cli
 from .recipes import get_recipe
 from .tui import run_tui
 
@@ -360,6 +361,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--json", action="store_true")
     mp.set_defaults(func=_cmd_module)
     register_governance_cli(sub, _emit)
+    register_pipeline_cli(sub, _emit)
     return p
 
 

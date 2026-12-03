@@ -5,6 +5,7 @@ import difflib
 import hashlib
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ._polish_rules import apply_surgery_passes
 from .contracts import SCHEMA_VERSION
 from .fast_core import FENCED_CODE_RE, LATEX_BLOCK_RE, _fast_key, memoize_call
 from .registry import get_domain
@@ -236,22 +237,24 @@ def normalize_cjk_typography(text: str, *, quote_mode: str = "keep", strip_divid
     if not verify_invariants_preserved(text, restored)["passed"]:
         return {"text": text, "fixes": ["rollback-on-invariant-drift"], "invariants_verified": False}
     return {"text": restored, "fixes": fixes, "invariants_verified": True}
-_FORMAL_PASSES = ((re.compile(r"(?:让我们一起深入探讨(?:一下)?)[：:，,]?[ \t]*"), "", "stripped-zh-meta-opener"), (re.compile(r"\bLet's delve into[ \t]+", re.I), "", "stripped-en-meta-opener"))
-_BAL_PASSES = (
-    (re.compile(r"(?:值得注意的是|需要指出的是|不容忽视的是|总而言之|综上所述)[，,]?[ \t]*"), "", "stripped-zh-signpost-prefix"),
-    (re.compile(r"让我们一起深入探讨(?:一下)?[：:，,]?[ \t]*"), "", "stripped-zh-intro-filler"),
-    (re.compile(r"\b(?:It is worth noting that|In conclusion,|Ultimately,|Let's delve into)[ \t]+", re.I), "", "stripped-en-signpost-prefix"),
-    (re.compile(r"(?:[ \t]+\bseamlessly(?=[ \t]*[.,;:!?])|\bseamlessly[ \t]+)", re.I), "", "trimmed-en-slop-adverb"),
-    (re.compile(r"\brobust[ \t]+", re.I), "solid ", "replaced-en-buzzword-robust"),
-    (re.compile(r"\bleverage[ \t]+", re.I), "use ", "replaced-en-buzzword-leverage"),
-)
-_FULL_PASSES = ((re.compile(r"(?m)^[-*][ \t]+\*\*([^*\n]{2,18})[:：]\*\*[ \t]*"), r"\1：", "collapsed-bold-bullet-lead"), (re.compile(r"(?m)^(?:这何尝不是一种[^。！？\n]{2,30}[？?]|Read that again\.)[ \t]*$"), "", "trimmed-theatrical-closer"))
-def polish_text(text: str, *, domain_id: str = "everyday_writing", mode: str = "balanced", voice_profile: Optional[Mapping[str, Any]] = None, learned_rules: Sequence[Mapping[str, Any]] = (), glossary_rules: Sequence[Mapping[str, Any]] = (), quote_mode: str = "keep") -> Dict[str, Any]:
+
+
+def polish_text(
+    text: str,
+    *,
+    domain_id: str = "everyday_writing",
+    mode: str = "balanced",
+    voice_profile: Optional[Mapping[str, Any]] = None,
+    learned_rules: Sequence[Mapping[str, Any]] = (),
+    glossary_rules: Sequence[Mapping[str, Any]] = (),
+    quote_mode: str = "keep",
+) -> Dict[str, Any]:
     prof = get_domain(domain_id)
     sm = mode.strip().lower()
     sm = sm if sm in ("subtle", "balanced", "full", "voice-match", "formal-safe") else "balanced"
     if prof.register in _FORMAL_REGS and sm == "balanced":
         sm = "formal-safe"
+
     def _run() -> Dict[str, Any]:
         try:
             typo = normalize_cjk_typography(text, quote_mode=quote_mode)
@@ -260,10 +263,8 @@ def polish_text(text: str, *, domain_id: str = "everyday_writing", mode: str = "
                 final = base
             else:
                 cur, reg, _, nonce = _mask_and_extract(base)
-                for pat, repl, tag in (_FORMAL_PASSES if sm == "formal-safe" else _BAL_PASSES) + (_FULL_PASSES if sm == "full" else ()):
-                    if (nxt := pat.sub(repl, cur)) != cur:
-                        fixes.append(tag)
-                        cur = nxt
+                cur, s_fixes = apply_surgery_passes(cur, sm)
+                fixes.extend(s_fixes)
                 for gr in glossary_rules:
                     if isinstance(gr, Mapping) and (wt := str(gr.get("wrong") or gr.get("replace_from") or "").strip()) and (rt := str(gr.get("right") or gr.get("replace_to") or "").strip()) and wt != rt and wt in cur:
                         cur = cur.replace(wt, rt)
@@ -300,4 +301,4 @@ def compose_everyday_blueprint(prompt: str, *, recipient: str = "peer", intent: 
     rules = {"superior": "Conclusion + numbers in top 2 lines.", "peer": "Direct spoken cadence; confirm exact timing.", "direct_report": "Clear deliverable, deadline & autonomy.", "client": "Factual transparency: deliverables & ETA.", "seller_buyer": "Warm practical list, compatibility & shipping.", "friend": "Short spoken cadence; zero corporate nouns.", "public_community": "Verified first-hand value; strip hype."}
     rec = rec if rec in rules else "peer"
     return {"schema_version": SCHEMA_VERSION, "domain_id": "everyday_writing", "recipient": rec, "intent": ik, "intent_label": sp["label_zh"], "tone": tone, "language": language, "recommended_max_chars": 180 if rec in ("friend", "seller_buyer", "peer") else 320, "social_calibration": rules[rec], "beats": list(sp["beats"]), "natural_openers": list(sp["openers"]), "avoid_cliches": list(sp["taboos"]), "key_points_locked": [p.strip() for p in re.split(r"[;\n；]+", key_points) if p.strip()]}
-__all__ = ["compose_everyday_blueprint", "extract_structural_invariants", "normalize_cjk_typography", "polish_text", "verify_invariants_preserved"]
+__all__ = ["_mask_and_extract", "_restore_masked", "compose_everyday_blueprint", "extract_structural_invariants", "normalize_cjk_typography", "polish_text", "verify_invariants_preserved"]

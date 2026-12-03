@@ -308,6 +308,10 @@ def discover_plugins() -> List[PluginCapability]:
 
 
 _DISPATCH_CACHE: Dict[Tuple[Any, ...], Tuple[Tuple[Tuple[Dict[str, Any], str, Any], ...], Tuple[Dict[str, Any], ...]]] = {}
+_FAST_SKIP_MODS = frozenset({"voice_dna", "dynamic_rubric", "research_engine", "manuscript_engine", "preference_learner"})
+_CONV_DOMS = frozenset({"ecommerce_listing", "overseas_en_copy", "xhs_cards", "short_video_script", "wechat_article", "open_source_launch", "email_newsletter_crm", "social_microblog"})
+_XRAY_DOMS = frozenset({"academic_paper", "academic_thesis_zh", "grant_proposal", "peer_review_rebuttal", "patent_ip_spec", "gov_official", "medical_clinical", "news_journalism", "bilingual_localization"})
+_FAST_PLAN_EP: List[Any] = [0, None]
 
 
 def run_discovered_plugins(
@@ -315,34 +319,45 @@ def run_discovered_plugins(
 ) -> Tuple[List[Dict[str, Any]], List[RuleFinding]]:
     sums, fnds = [], []
     ctx = context if isinstance(context, dict) else dict(context or {})
+    fa = bool(ctx.get("_fast_audit"))
     if "_doc_ir" not in ctx:
         ctx = {**ctx, "_doc_ir": fast_core.parse_doc(text)}
-    mids = (override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
-    cached = _DISPATCH_CACHE.get(mids)
-    if cached is None:
-        items, receipts = [], []
-        for sp in PEER_PLUGIN_SPECS:
-            short_id = sp["module"].rsplit(".", 1)[-1]
-            try:
-                ep, fn = fast_core.get_cached_plugin(sp)
-            except Exception as exc:
-                _ = exc
-                receipts.append({"module_id": short_id, "status": "DETACHED"})
-                continue
-            if fn is not None:
-                items.append((sp, ep, fn))
-                receipts.append({"module_id": short_id, "status": "READY", "entrypoint": ep})
-            else:
-                receipts.append({"module_id": short_id, "status": "DETACHED"})
-        cached = (tuple(items), tuple(receipts))
-        if len(_DISPATCH_CACHE) > 32:
-            _DISPATCH_CACHE.clear()
-        _DISPATCH_CACHE[mids] = cached
+    pure_fast = fa and len(ctx) <= 4
+    if pure_fast and _FAST_PLAN_EP[0] == fast_core._EPOCH and _FAST_PLAN_EP[1] is not None:
+        cached = _FAST_PLAN_EP[1]
+    else:
+        mids = (override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
+        cached = _DISPATCH_CACHE.get(mids)
+        if cached is None:
+            items, receipts = [], []
+            for sp in PEER_PLUGIN_SPECS:
+                short_id = sp["module"].rsplit(".", 1)[-1]
+                try:
+                    ep, fn = fast_core.get_cached_plugin(sp)
+                except Exception as exc:
+                    _ = exc
+                    receipts.append({"module_id": short_id, "status": "DETACHED"})
+                    continue
+                if fn is not None:
+                    items.append((sp, ep, fn))
+                    receipts.append({"module_id": short_id, "status": "READY", "entrypoint": ep})
+                else:
+                    receipts.append({"module_id": short_id, "status": "DETACHED"})
+            cached = (tuple(items), tuple(receipts))
+            if len(_DISPATCH_CACHE) > 32:
+                _DISPATCH_CACHE.clear()
+            _DISPATCH_CACHE[mids] = cached
+        if pure_fast:
+            _FAST_PLAN_EP[:] = [fast_core._EPOCH, cached]
     plan, rec_tpl = cached
     if isinstance(context, dict) and "_module_receipts" in context and isinstance(context["_module_receipts"], list):
         context["_module_receipts"].extend(dict(r) for r in rec_tpl)
+    reg_nm = str(ctx.get("register") or "")
     for sp, ep, fn in plan:
         mn = sp["module"]
+        sn = mn.rsplit(".", 1)[-1]
+        if pure_fast and (sn in _FAST_SKIP_MODS or (sn == "copy_arena" and domain_id not in ("ecommerce_listing", "overseas_en_copy")) or (sn == "conversion_engine" and domain_id not in _CONV_DOMS) or (sn == "revision_guard" and reg_nm not in ("fiction_cold", "fiction_angst")) or (sn == "span_lock" and "<<<<<<<" not in text and "=======" not in text and ">>>>>>>" not in text) or (sn == "editorial_council" and "[" not in text) or (sn == "script_bridge" and domain_id not in ("drama_vertical", "short_video_script") and "[" not in text and "LOCK-" not in text and "△" not in text and "【听觉三拍" not in text) or (sn == "xray_engine" and domain_id not in _XRAY_DOMS and "\\" not in text and "参考文献" not in text and "## References" not in text and "Reviewer #" not in text)):
+            continue
         try:
             res = fn(text, domain_id, ctx) if ep == "run_plugin_audit" else fn(text, domain_id=domain_id)
         except TypeError:
@@ -368,10 +383,11 @@ def run_discovered_plugins(
                             str(rf.get("excerpt", ""))[:120], str(rf.get("suggestion", "")),
                         ))
                         nn += 1
-            rms = res.get("metrics")
-            sums.append({
-                "module": mn, "owner": sp["owner"], "entrypoint": ep,
-                "passed": bool(res.get("passed", True)), "findings_count": nn,
-                "metrics": dict(rms) if isinstance(rms, Mapping) else {},
-            })
+            if not fa or not bool(res.get("passed", True)):
+                rms = res.get("metrics")
+                sums.append({
+                    "module": mn, "owner": sp["owner"], "entrypoint": ep,
+                    "passed": bool(res.get("passed", True)), "findings_count": nn,
+                    "metrics": dict(rms) if isinstance(rms, Mapping) else {},
+                })
     return sums, fnds

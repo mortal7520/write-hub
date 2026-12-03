@@ -116,7 +116,7 @@ def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", conte
         cb, nd = ir.clean_body, ir.non_dialogue_body
         cc_tot = sum(cb.count(c) for c in "，,;；、") + max(len(sl), 1)
         cd = round(cc_tot / max(1, len(sl)), 2)
-        mat = 0.0 if (fa and (len(ir.hanzi) < 400 or is_spk)) else _mattr(ir.hanzi, 100, 25, False)
+        mat = 0.0 if fa else _mattr(ir.hanzi, 100, 25, False)
         s1k = max(1.0, len(ir.hanzi) / 1000.0)
         pre = [(i, m) for i, ln in enumerate(nd.splitlines(), 1) if len(ln) >= 17 and "的" in ln for m in _PRE_MOD_RE.finditer(ln)] if ((not fa or is_fic) and "的" in nd) else []
         nest = [] if fa else ([m for ln in nd.splitlines() if len(ln) >= 13 and ln.count("的") >= 2 for m in _NEST_DE_RE.finditer(ln)] if nd.count("的") >= 2 else [])

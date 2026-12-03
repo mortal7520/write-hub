@@ -86,7 +86,7 @@ def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
 
 def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
     raw = json.loads(raw_b.decode("utf-8-sig"))
-    rules, non_lit_rules, pf_lits, pf_ok = [], [], [], True
+    rules, non_lit_rules, pf_lits, lit_map = [], [], [], {}
     for item in raw.get("rules", ()):
         if isinstance(item, (list, tuple)):
             r: Dict[str, Any] = {
@@ -144,22 +144,25 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         rules.append(r)
         if r["kind"] in ("repetition", "metric") or not r["_mk"] or has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
             non_lit_rules.append(r)
-            if has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
-                pf_ok = False
         elif lits and r["_k"] != "conditional":
             pf_lits.extend(lits)
+            for lx in dict.fromkeys(x.lower() for x in lits if x):
+                lit_map.setdefault(lx, []).append(r)
         elif r["_k"] == "conditional" and r["_trig_lit"]:
             pf_lits.extend(r["_trig_lit"])
+            for lx in dict.fromkeys(x.lower() for x in r["_trig_lit"] if x):
+                lit_map.setdefault(lx, []).append(r)
         else:
             non_lit_rules.append(r)
-            pf_ok = False
     lit_tuple = tuple(dict.fromkeys(x.lower() for x in pf_lits if x)) if len(pf_lits) >= 4 else ()
+    lit_index = tuple((k, tuple(v)) for k, v in lit_map.items())
     return {
         "pack_id": str(raw.get("pack_id", path.stem)),
         "exempt_registers": frozenset(_REG.get(str(x), str(x)) for x in (raw.get("exempt_registers") or raw.get("ex") or ())),
         "rules": tuple(rules),
         "_prefilter": None,
         "_lit_tuple": lit_tuple,
+        "_lit_index": lit_index,
         "_always_rules": tuple(non_lit_rules),
     }
 

@@ -24,7 +24,7 @@ class StudioMcpA2aBriefTests(U.TestCase):
  def test_02_mcp_29_tools_and_ui(self):
   self.IN("resources", rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})["result"]["capabilities"])
   names = {t["name"] for t in rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})["result"]["tools"]}
-  self.E((len(names), len(lmt("core")), len(lmt("studio"))), (30, 12, 21))
+  self.E((len(names), len(lmt("core")), len(lmt("studio"))), (31, 13, 22))
   self.T({"writehub_brief", "writehub_polish", "writehub_voice_dna", "writehub_collab_handoff"}.issubset(names))
   self.IN("ui://write-hub/studio.html", {r["uri"] for r in rpc({"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}})["result"]["resources"]})
   c = rpc({"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "ui://write-hub/studio.html"}})["result"]["contents"]

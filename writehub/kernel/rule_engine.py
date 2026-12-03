@@ -164,7 +164,7 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
             continue
         kind = r.get("_k") or str(r.get("kind", "existence")).lower()
         mk = r.get("_mk")
-        sc = ir.masked if (mk if mk is not None else bool(r.get("mask_code", True))) else ir.raw
+        sc = ir.non_dialogue_body if r.get("_md") else (ir.masked if (mk if mk is not None else bool(r.get("mask_code", True))) else ir.raw)
         if (hs := r.get("_hints")):
             if sc is ir.masked:
                 if sc_low is None:

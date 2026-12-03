@@ -46,9 +46,10 @@
     {
       "i": "lit-adj-delta-floor",
       "k": "metric",
+      "sv": "a",
       "mt": "adj_delta",
-      "mn": 2.8,
-      "mg": 600,
+      "mn": 1.2,
+      "mg": 1200,
       "ex": [
         "fp"
       ],

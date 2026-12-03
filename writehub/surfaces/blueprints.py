@@ -47,8 +47,8 @@ short_video_script|Spoken Short-Video Narration|[0-3s] Concrete loss/contrast ho
 drama_vertical|9:16 Vertical Micro-Drama Script|0-3s Frame-one visual hook;3-25s Shootable micro-acting stakes;25-60s Prop reveal + cliffhanger|Dialogue 35%-90%; VO <=30%; <=4.2 chars/s|Can a muted viewer grasp conflict in 3s?
 livestream_podcast|Livestream & Podcast Cue Sheet|15s retention hook + agenda;Talking bullets + Q&A pivot cues;Timed wrap & callback|Spoken bullet cues only, no read essays|Can host glance at any beat in 1s live?
 keynote_speech|Keynote, Talk & Pitch Script|Concrete story stake in 30s;3 oral structural pillars;Close on live demo/metric|Keep clauses breathable; mark [PAUSE]|Does every line breathe comfortably aloud?
-novel_male|Male-Skew Serial Fiction|Physical friction within 300 chars;2-3 Pressure Units -> Turn -> Cost;Close on unresolved cost/clue|Dialogue 14%-35%; zero dialect/script tags|Does antagonist act from concrete self-interest?
-novel_female|Literary Emotional Fiction|Anchor close sensory micro-detail;Earned warmth before rupture;Subtext via objects & restraint|Dialogue 8%-24%; ban melodrama tropes|Would cutting the last explaining line hit harder?
+novel_male|Male-Skew Serial Fiction|开篇300字直入利益/生死压迫;用信息差或狠辣筹码掀桌兑现爽点;单句重锤拉开节奏，断在异常钩子|对白与字数随张力弹性伸缩；设定账本退居成稿后静默提取|读者半夜读到最后一行会不会忍不住往后滑？
+novel_female|Literary Emotional Fiction|从烟火气器物或失态细节切入关系错位;话留三分刺，用微动作代替心理说明书;停在未说破的情绪破口|允许高密度交锋对白与单句留白；严禁凑字数写景物过渡段|删掉最后一句总结感慨是不是更有后劲？
 screenplay_stage|Screenplay, Stage & Game Script|INT./EXT. location-time slugline;Present-tense visible blocking;Subtext-driven concise dialogue|Separate stage action from spoken cues|Does every scene turn value charge (+/-)?
 everyday_writing|Everyday Messages, Emails & Notes|Direct answer or context upfront;Plain varied lines, no slide decks;Natural human close|Ban robotic templates & stiff sign-offs|Would you say this aloud to the recipient?
 """.strip().splitlines()
@@ -90,13 +90,39 @@ def compile_writing_brief(
         {"domain_id": dom_id, "limit": 5},
         fallback_fn=lambda: {"learned_rules_count": 0, "learned_rules": [], "voice_profiles": []},
     )["result"]
-    chk = [
-        f"Lock '{prof.register}' ({prof.language}); avoid {len(prof.forbidden_cross_domain_terms)} bleed terms.",
-        "Anchor numbers/dates/cites in EvidenceLedger or mark [NEED: ...].",
-        "Run writehub audit before delivery.",
-    ] + (["Verify CanonIR state & knowledge floor."] if canon_summary else [])
+    _CRAFT_MODES = {
+        "narrative_everyday": "tension_and_voice_first",
+        "media_commerce": "authentic_stake_and_proof",
+        "av_spoken": "breath_and_frame_one_hook",
+        "tech_dev": "empirical_tradeoff_first",
+        "academic_ip": "falsifiable_claim_and_conservation",
+        "biz_gov_legal": "bluf_accountability_and_register_respect",
+        "med_edu_l10n": "safety_conservation_and_clarity",
+    }
+    craft_mode = _CRAFT_MODES.get(prof.family, "empirical_tradeoff_first")
+    if prof.family in ("narrative_everyday", "av_spoken"):
+        chk = [
+            "爽感/张力与真人口气第一：严禁按质检清单凑字数、写大纲汇报腔或总结式结尾。",
+            "人物对白完全放开生活口语与短促交锋；设定账本在成稿后静默提取，正文中绝不报账。",
+            "宁短勿水：冲突或情绪到位立刻收刀断章。",
+        ]
+    elif prof.family == "media_commerce":
+        chk = [
+            "带真实偏见、踩坑细节与适用边界说话（见->感->思->行），严禁编造个人经历。",
+            "避开「有以下几种情况：」空转冒号列表与段首零回指空评。",
+            "交付前核对真实数字与价格/合规边界。",
+        ]
+    else:
+        chk = [
+            f"尊重 `{prof.register}` 文体规范（不误伤学术被动句、公文序号或技术专名）。",
+            "信息守恒：Anchor numbers/dates/cites in EvidenceLedger or mark [NEED: ...]，绝不擅自拔高论断强度或删减 ❌ 安全警示。",
+            "Run writehub audit before delivery.",
+        ]
     return {
         "schema_version": SCHEMA_VERSION, "domain_id": dom_id,
+        "binge_craft_mode": craft_mode,
+        "craft_priority": craft_mode,
+        "ledger_mode": "post_draft_silent" if prof.family == "narrative_everyday" else "evidence_locked",
         "routing": {"confidence": routed.get("confidence", 0.5), "matched_by": routed.get("matched_by", "default"), "matched_terms": routed.get("matched_terms", [])},
         "profile": prof.to_dict(), "context_matrix": compile_context_matrix(dom_id, audience=audience or "general", medium=channel or "desktop_doc"),
         "audience": audience.strip() or "Primary domain reader", "diagnosis": diagnose_situation(draft_text, voice_sample),

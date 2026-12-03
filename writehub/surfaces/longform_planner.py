@@ -59,7 +59,7 @@ def plan_longform_document(
     elif prof.domain_id == "patent_ip_spec":
         tpls = [("Field & Background", 0.16, "State prior-art defect without over-conceding."), ("Summary & Claims", 0.36, "Introduce every feature before '所述'/'said'."), ("Embodiments & Figures", 0.48, "Map numerals strictly to concrete components.")]
     elif prof.domain_id in ("novel_male", "novel_female"):
-        tpls = [("Immediate Entry & Hook", 0.16, "Physical location, friction & urgency."), ("Cost Escalation", 0.34, "Protagonist choice vs smart antagonist."), ("Pivotal Turn", 0.34, "Bullet-time props, subtext & shift."), ("Carryover Hook", 0.16, "Close on unresolved cost or clue.")]
+        tpls = [("压迫/错位开场 (Elastic)", 0.18, "前300字落入具体利益冲突或情绪裂痕，禁世界观铺垫。"), ("筹码拉扯与逼压", 0.36, "对手带真实算计施压，用动作与潜台词对话推进，禁大纲总结腔。"), ("预期违背与脆爽兑现", 0.32, "亮底牌/掀桌子或心防破口，穿插单句重锤拉开滑屏节奏。"), ("未完悬念断章", 0.14, "停在异常声响、半截狠话或新危机露头处，严禁总结升华。")]
     elif prof.domain_id in ("drama_vertical", "screenplay_stage"):
         tpls = [("0-3s Visual Open / Slug", 0.18, "Open mid-action on playable turn."), ("Status Reversal", 0.44, "Dialogue delta & reaction beats."), ("Prop Cliffhanger", 0.38, "Physical reveal pulling next scene.")]
     else:
@@ -73,7 +73,7 @@ def plan_longform_document(
             "perspective_lens": persps[(i - 1) % len(persps)], "purpose": role,
             "depends_on": [f"S{i - 1}"] if i > 1 else [],
             "assigned_fact_ids": [fids[j] for j in range(i - 1, len(fids), len(tpls))] if fids else [],
-            "anti_bloat_rule": "Zero recap; advance forward information gain.",
+            "anti_bloat_rule": "宁短勿水：张力到位立刻推进或断章，严禁为凑够字数注水过渡段。" if prof.domain_id in ("novel_male", "novel_female") else "Zero recap; advance forward information gain.",
         }
         for i, ((t, _, role), w) in enumerate(zip(tpls, allocs), start=1)
     ]

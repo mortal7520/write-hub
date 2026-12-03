@@ -43,8 +43,11 @@ class WriteHubCoreTests(U.TestCase):
   rep = lt("# BOLA\nSend `GET /api/v1/orders/42` HTTP 200. Any user can utilize this endpoint.", "tech_security_report")
   self.T(rep.passed); self.NI("en-formal-jargon-swap", _fr(rep))
  def test_06_male_novel(self):
-  rep = lt("外头风大，宁舟目光瞬间一凝，神色彻底沉冷。\n随即门开，偏偏桌角晃三下，悄然停稳，宛如石雕。", "novel_male")
-  self.F(rep.passed); self.T({"male-rural-dialect-cliche", "male-stock-facial-tell", "male-translationese-connector-overload"}.issubset(_fr(rep)))
+  dial_ok = lt("“外头风这么大，这会儿咋办？甭管他！”陈野把刀拍在桌上。", "novel_male")
+  self.T(dial_ok.passed)
+  self.NI("male-rural-dialect-cliche", _fr(dial_ok))
+  rep = lt("外头风大，里头冷清，这会儿那会儿甭管啥时候都寻思不透。宁舟目光瞬间一凝，神色彻底沉冷，瞳孔微缩。\n随即门开，紧跟着桌角陡然晃三下，悄然停稳，宛如石雕，登时旋即蓦然无声。", "novel_male")
+  self.T({"male-rural-dialect-cliche", "male-stock-facial-tell", "male-translationese-connector-overload"}.issubset(_fr(rep)))
  def test_07_en_humanizer(self):
   self.F(lt("Delve into this game-changing integration for a seamless integration across your landscape.", "overseas_en_copy").passed)
   self.T(lt("WriteHub audits markdown and JSON locally in 40ms using Python stdlib rules.", "overseas_en_copy").passed)

@@ -20,6 +20,7 @@ from ..kernel.fast_core import run_benchmark
 from ..kernel.module_bus import detached_receipt, emit_status_receipt, load_optional_module
 from ..kernel.registry import list_domains
 from ..kernel.store import WriteHubStore
+from ._http_extra import handle_extra_post
 from .mcp_server import dispatch_tool, handle_jsonrpc_request, list_mcp_tools
 from .recipes import get_recipe, list_recipes, search_recipes
 
@@ -311,6 +312,9 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
                 if st is None:
                     raise ValueError("Project persistence requires active store mode.")
                 self._json({"ok": True, "project_id": st.save_project(title=str(b.get("title", "Untitled")), domain_id=str(b.get("domain_id", "general_prose_biz")), target_words=int(b.get("target_words", 3000) or 3000), outline=b.get("outline") or {})})
+                return
+            if (extra_res := handle_extra_post(path, b, st)) is not None:
+                self._json(extra_res)
                 return
             if path not in _POST_MAP:
                 self._json({"error": f"Unknown endpoint: {path}"}, status=HTTPStatus.NOT_FOUND)

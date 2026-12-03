@@ -34,7 +34,7 @@ def _eval_slop_style() -> Dict[str, Any]:
     tp = fp = fn = formal_tot = formal_fp = 0
     for c in data["cases"]:
         rep = run_unified_audit(c["text"], c["domain_id"])
-        flagged = (not rep.passed) or len(rep.lint.get("findings", ())) > 0
+        flagged = (not rep.passed) or len(rep.lint.get("findings", ())) > 0 or len(rep.lint.get("plugin_findings", ())) > 0
         if c["expect_flagged"]:
             if flagged:
                 tp += 1

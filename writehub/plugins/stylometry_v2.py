@@ -99,7 +99,7 @@ def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", conte
     bm = ctx.get("metrics") if (isinstance(ctx.get("metrics"), dict) or isinstance(ctx.get("metrics"), Mapping)) else ir.metrics
     is_en = prof.language == "en" or (len(ir.hanzi) < 20 and len(ir.latin_words) > len(ir.hanzi) * 2)
     is_fic, is_spk = reg in ("fiction_angst", "fiction_cold"), reg in ("script_av", "spoken_video", "live_conversational")
-    is_frm = reg in ("en_clinical", "formal_prose", "academic_scholarly", "academic_zh", "legal_normative", "official_document", "clinical_health", "patent_claims")
+    is_frm = reg in ("en_clinical", "formal_prose", "academic_scholarly", "academic_zh", "legal_normative", "official_document", "clinical_health", "patent_claims", "pedagogical_clear", "dev_docs", "financial_analytical")
     findings: List[Dict[str, Any]] = []
     metrics: Dict[str, Any] = {
         "domain_id": prof.domain_id, "register": reg, "language": "en" if is_en else "zh",
@@ -112,7 +112,7 @@ def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", conte
     out_r, out_s, out_st = (0.0, 0, "") if (fa and is_frm) else _monotony(ir.paragraphs)
     if not is_en:
         sl = get_clean_sentence_lengths(ir, is_en=False)
-        ur, ms, ur_r = _uruns(sl, min_len=6, tol=2)
+        ur, ms, ur_r = _uruns(sl, min_len=10 if (is_fic or is_spk or reg == "social_cards") else 6, tol=2)
         cb, nd = ir.clean_body, ir.non_dialogue_body
         cc_tot = sum(cb.count(c) for c in "，,;；、") + max(len(sl), 1)
         cd = round(cc_tot / max(1, len(sl)), 2)

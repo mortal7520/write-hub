@@ -4,33 +4,39 @@
     {
       "i": "male-translationese-connector-overload",
       "k": "occurrence",
-      "sv": "b",
-      "m1k": 1.2,
-      "p": "(?:随即|偏偏|紧跟着|陡然|悄然|悄无声息|立时|待他|唯余|恰恰|宛如|仿佛|登时|旋即|蓦然)",
+      "sv": "r",
+      "m1k": 4.5,
+      "md": true,
+      "p": "(?:随即|紧跟着|陡然|悄然|悄无声息|立时|待他|唯余|恰恰|宛如|登时|旋即|蓦然)",
       "m": "Connector bloat; use direct flow"
     },
     {
       "i": "male-stock-facial-tell",
       "k": "occurrence",
-      "sv": "b",
-      "mc": 0,
+      "sv": "r",
+      "mc": 2,
+      "md": true,
       "p": "(?:目光(?:瞬间)?一凝|神色(?:彻底)?沉冷|脸色(?:瞬间)?白透|瞳孔微缩|喉结微滚|背脊一寸寸绷直|呼吸一滞)",
       "m": "Stock tell '{match}'; show action"
     },
-    [
-      "male-rural-dialect-cliche",
-      "b",
-      "(?:外头|里头|这会儿|那会儿|啥时候|咋办|甭管|寻思)",
-      "Dialect filler '{match}'; use cold prose"
-    ],
+    {
+      "i": "male-rural-dialect-cliche",
+      "k": "occurrence",
+      "sv": "a",
+      "mc": 3,
+      "md": true,
+      "p": "(?:外头|里头|这会儿|那会儿|啥时候|咋办|甭管|寻思)",
+      "m": "Narrator dialect '{match}'; keep colloquialism in character dialogue"
+    },
     {
       "i": "male-dialogue-floor",
       "k": "metric",
+      "sv": "a",
       "mt": "dialogue_ratio",
-      "mn": 0.14,
-      "mx": 0.36,
-      "mg": 800,
-      "m": "Dialogue < 8%; add spoken conflict"
+      "mn": 0.04,
+      "mx": 0.78,
+      "mg": 1200,
+      "m": "Dialogue ratio outside 4%-78%; verify scene pacing"
     },
     {
       "i": "nm-power-inflation-collapse",

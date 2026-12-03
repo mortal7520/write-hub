@@ -40,26 +40,29 @@
     {
       "i": "female-dialogue-band",
       "k": "metric",
+      "sv": "a",
       "mt": "dialogue_ratio",
-      "mn": 0.06,
-      "mx": 0.25,
-      "mg": 600,
-      "m": "Dialogue outside 6%-25%"
+      "mn": 0.04,
+      "mx": 0.75,
+      "mg": 1200,
+      "m": "Dialogue outside 4%-75%"
     },
     {
       "i": "female-couplet-balance-ceiling",
       "k": "metric",
+      "sv": "a",
       "mt": "couplet_ratio",
-      "mx": 0.38,
-      "mg": 600,
+      "mx": 0.48,
+      "mg": 900,
       "m": "Couplet symmetry"
     },
     {
       "i": "female-mobile-para-ceiling",
       "k": "metric",
+      "sv": "a",
       "mt": "max_para_chars",
-      "mx": 260,
-      "mg": 600,
+      "mx": 380,
+      "mg": 800,
       "m": "Dense paragraph"
     },
     {

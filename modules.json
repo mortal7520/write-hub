@@ -274,7 +274,7 @@
       "import_path": "writehub.plugins.canon_engine",
       "required_paths": ["writehub/plugins/canon_engine.py"],
       "uses_slots": [],
-      "capabilities": ["canon_engine:validate", "canon_engine:name_hygiene"],
+      "capabilities": ["canon_engine:validate", "canon_engine:name_hygiene", "canon_engine:extract_delta"],
       "contracts": {
         "inputs": ["canon_ir", "unit_texts", "commits"],
         "outputs": ["passed", "propagation_debts", "svo", "findings"],
@@ -288,6 +288,56 @@
       },
       "upstream": { "name": "write-hub/canon_engine", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 20.0, "max_error_rate_pct": 1.0, "auto_action": "detach_and_return_receipt" }
+    },
+    {
+      "id": "vitality_guard",
+      "slot": "plugin",
+      "title": "7-Family Anti-Checklist Vitality & Empirical Structural AI-Tell Guard",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/vitality_guard.py",
+      "import_path": "writehub.plugins.vitality_guard",
+      "required_paths": ["writehub/plugins/vitality_guard.py"],
+      "uses_slots": [],
+      "capabilities": ["vitality_guard:audit"],
+      "contracts": {
+        "inputs": ["text", "domain_id", "context"],
+        "outputs": ["passed", "vitality_score", "findings"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify vitality_guard --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify vitality_guard --json",
+        "rollback_cmd": "python -m writehub.cli module disable vitality_guard"
+      },
+      "upstream": { "name": "write-hub/vitality_guard", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 12.0, "max_error_rate_pct": 1.0, "auto_action": "detach_and_skip" }
+    },
+    {
+      "id": "bootstrap",
+      "slot": "surface",
+      "title": "Cold-Start Corpus Bootstrap & GEPA Local Blueprint Evolver",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/surfaces/bootstrap.py",
+      "import_path": "writehub.surfaces.bootstrap",
+      "required_paths": ["writehub/surfaces/bootstrap.py"],
+      "uses_slots": [],
+      "capabilities": ["surface:bootstrap_corpus", "surface:evolve_blueprints"],
+      "contracts": {
+        "inputs": ["corpus_dir", "domain_id"],
+        "outputs": ["voices_created", "calibrations_created", "evolved_path"],
+        "owned_tables": ["voice_profiles", "calibration_specs", "writing_memories"],
+        "read_grants": ["learned_diff_rules"]
+      },
+      "verify_cmd": "python -m writehub.cli module verify bootstrap --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify bootstrap --json",
+        "rollback_cmd": "python -m writehub.cli module disable bootstrap"
+      },
+      "upstream": { "name": "write-hub/bootstrap", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 2000.0, "max_error_rate_pct": 5.0, "auto_action": "manual_setup_only" }
     },
     {
       "id": "editorial_council",

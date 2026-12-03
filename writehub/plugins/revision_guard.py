@@ -139,6 +139,21 @@ def parse_glossary_entries(memories: Sequence[Any]) -> List[Dict[str, str]]:
     return rules
 
 
+_SAFETY_NEG_RE = re.compile(r"(?:❌|✗|⚠️|严禁|切勿|禁忌|千万别|及时就医|立即就医|遵医嘱)")
+
+
+def _check_safety_conservation(before_text: str, after_text: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    if ("❌" in before_text or "✗" in before_text) and ("❌" not in after_text and "✗" not in after_text):
+        if not re.search(r"(?:别|不要|切勿|严禁|禁止)", after_text):
+            out.append(_fnd("revision-safety-negation-stripped", "blocking", after_text, 0, "Safety negation symbol (❌/✗) was stripped without preserving explicit verbal negation ('别/切勿/禁止').", "❌", "Keep ❌ or replace with explicit '别.../切勿...'."))
+    if ("及时就医" in before_text or "立即就医" in before_text) and ("就医" not in after_text):
+        out.append(_fnd("revision-clinical-escalation-dropped", "blocking", after_text, 0, "Critical clinical escalation notice ('及时就医') was deleted during revision.", "及时就医", "Restore the clinical escalation line."))
+    if re.search(r"(?:可能|或许|有助于)", before_text) and not re.search(r"(?:必然|一定能|100%|彻底根治)", before_text) and re.search(r"(?:必然|一定能|100%有效|彻底根治)", after_text):
+        out.append(_fnd("revision-claim-strength-inflated", "blocking", after_text, 0, "Revision inflated hedged claim ('可能/有助于') into absolute certainty.", after_text[:48], "Preserve original epistemic claim strength."))
+    return out
+
+
 def audit_revision_and_quirks(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx = context or {}
     prof, ir = get_domain(domain_id), get_ir(text, ctx)
@@ -147,9 +162,9 @@ def audit_revision_and_quirks(text: str, domain_id: str = "general_prose_biz", c
     stock = list(_STOCK_RE.finditer(clean)) if is_fic else []
     pile = list(_PILEUP_RE.finditer(clean)) if is_fic else []
     arc = list(_ARC_RE.finditer(clean)) if is_fic else []
-    if len(stock) >= 2:
-        findings.append(_fnd("revision-webnovel-stock-tells", "review_required" if len(stock) >= 3 else "advisory", clean, stock[0].start(), f"Repeated stock tells ({len(stock)} hits).", stock[0].group(0), "Use physical action."))
-    if len(pile) >= 2:
+    if len(stock) >= 3:
+        findings.append(_fnd("revision-webnovel-stock-tells", "review_required" if len(stock) >= 4 else "advisory", clean, stock[0].start(), f"Repeated stock tells ({len(stock)} hits).", stock[0].group(0), "Use physical action."))
+    if len(pile) >= 4:
         findings.append(_fnd("revision-four-char-pileup", "advisory", clean, pile[0].start(), f"4-char idiom pileups ({len(pile)} hits).", pile[0].group(0)[:48], "Use concrete action."))
     if arc:
         findings.append(_fnd("revision-arc-summary-telling", "review_required", clean, arc[0].start(), "Explanatory arc telling in fiction.", arc[0].group(0), "Show through action."))
@@ -159,6 +174,7 @@ def audit_revision_and_quirks(text: str, domain_id: str = "general_prose_biz", c
         b_res = check_deletion_budget(before_text, text, level=str(ctx.get("revision_level", "medium")), min_hanzi_floor=int(ctx.get("min_hanzi_floor", 0) or 0))
         if not b_res["passed"]:
             findings.append(_fnd("revision-deletion-budget-exceeded", "blocking", clean, 0, b_res["reason"], f"{b_res['before_count']} -> {b_res['after_count']}", "Restore trimmed details."))
+        findings.extend(_check_safety_conservation(before_text, text))
     if isinstance((gm := ctx.get("glossary_memories")), Sequence):
         for r in parse_glossary_entries(gm):
             if (pos := clean.find(w := r["wrong"])) >= 0:

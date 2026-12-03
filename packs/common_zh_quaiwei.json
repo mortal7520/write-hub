@@ -27,9 +27,9 @@
     {
       "i": "zh-buzzword-inflation",
       "k": "occurrence",
-      "sv": "b",
-      "m1k": 1.5,
-      "p": "(?:赋能|闭环|抓手|底层逻辑|全景拆解|保姆级|重塑格局)",
+      "sv": "r",
+      "m1k": 2.5,
+      "p": "(?:赋能|抓手|底层逻辑|全景拆解|保姆级|重塑格局|(?<!反馈)(?<!控制)闭环(?!控制))",
       "m": "Buzzword overload; use concrete verbs"
     },
     {

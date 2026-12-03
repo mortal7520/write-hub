@@ -38,7 +38,9 @@ _REQ = re.compile(r"\b((?:REQ|FR|NFR|SPEC)-[A-Z0-9_-]+)\b")
 _QCLAIM = re.compile(r"(?:\d+(?:\.\d+)?\s*(?:%|ms|s|MB|GB|x|倍)|\b(?:always|never|guarantees?|outperforms?|proves?)\b|始终|必然|证明|全面超越)")
 _ANCH = re.compile(r"(?:\\cite|\\ref|https?://|\[[S\d]+\]|\\begin\{table\}|\\begin\{figure\}|\|---)")
 _IGN = frozenset({".git", "node_modules", "__pycache__", "dist", "build", ".venv", "venv", ".superpowers", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
-_EXTS = frozenset({".tex", ".bib", ".md", ".mdx", ".rst", ".txt"})
+_TYP_LBL = re.compile(r"<([A-Za-z][A-Za-z0-9_:-]{1,40})>")
+_TYP_AT = re.compile(r"(?<![A-Za-z0-9._-])@([A-Za-z][A-Za-z0-9_:-]{1,40})")
+_EXTS = frozenset({".tex", ".bib", ".md", ".mdx", ".qmd", ".typ", ".rst", ".txt"})
 _ACR_SKIP = frozenset({"HTTP", "JSON", "HTML", "UTF", "API", "CLI", "MCP", "PDF", "URL", "SQL", "REQ", "SPEC"})
 _ln = lambda s, p: s.count("\n", 0, max(0, p)) + 1
 _slug = lambda t: re.sub(r"\s+", "-", re.sub(r"[^\w\u4e00-\u9fff\s-]", "", re.sub(r"\{#[^}]+\}", "", t).strip().lower())).strip("-")
@@ -118,7 +120,19 @@ def audit_manuscript_project(*, project_dir: Optional[str | Path] = None, files:
                         cands.append("/".join(parts))
                     if not any(cr in loaded for cr in cands):
                         fnds.append(mk_fnd("manuscript-missing-include", "blocking", _ln(raw, m.start()), f"{fn}: Missing \\input/{t}.", t, "Fix relative include path."))
-        if low.endswith((".md", ".mdx")):
+        if low.endswith(".typ"):
+            for m in _TYP_LBL.finditer(nf):
+                lb = m.group(1).strip()
+                if not lb.startswith(("http", "mailto")):
+                    labels.setdefault(lb, fn)
+            for m in _TYP_AT.finditer(nl):
+                tok = m.group(1).strip()
+                if tok.startswith(("sec-", "fig-", "tbl-", "eq-")):
+                    refs.append((fn, _ln(raw, m.start()), tok))
+                else:
+                    cits.append((fn, _ln(raw, m.start()), tok))
+                    ucit.add(tok)
+        if low.endswith((".md", ".mdx", ".qmd")):
             anc = mda.setdefault(fn, set())
             anc.update(s for hm in _MD_HD.finditer(nf) if (s := _slug(hm.group(1))))
             anc.update((am.group(1) or am.group(2) or "").strip().lower() for am in _MD_ANC.finditer(nf) if (am.group(1) or am.group(2)))

@@ -30,6 +30,7 @@ from ..kernel.store import WriteHubStore
 from .auditor import run_unified_audit
 from .batch_runner import run_batch
 from .blueprints import compile_writing_brief
+from .bootstrap import register_bootstrap_cli
 from .deriver import derive_multi_views
 from .hooks import run_hook
 from .hud import render_hud
@@ -363,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp.set_defaults(func=_cmd_module)
     register_governance_cli(sub, _emit)
     register_pipeline_cli(sub, _emit)
+    register_bootstrap_cli(sub, _emit)
     return p
 
 

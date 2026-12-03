@@ -25,7 +25,7 @@ _KEXP = {
     "ex": "exempt_registers", "mc": "max_count", "m1k": "max_per_1k", "mt": "metric",
     "mn": "min_value", "mx": "max_value", "mg": "min_chars_before_check", "tr": "trigger_pattern",
     "rq": "requires_pattern", "pc": "prefix_chars", "mo": "max_consecutive_openers",
-    "cs": "case_sensitive", "mk": "mask_code", "rp": "replacement", "h": "hints",
+    "cs": "case_sensitive", "mk": "mask_code", "md": "mask_dialogue", "rp": "replacement", "h": "hints",
 }
 _WB_ALT_RE = re.compile(r"^(?:\\b|\(\?m\)\^)*\(\?:([^)\\?*+\[\]{}.$^]+)\)(?:\\b|\$)*$")
 _TRIE_LOCK = threading.RLock()
@@ -112,6 +112,7 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         r["_k"], sv0 = str(r["kind"]).lower(), str(r["severity"]).lower()
         r["_sv"] = sv0 if sv0 in ("blocking", "review_required", "advisory") else "advisory"
         r["_mk"] = bool(r.get("mask_code", True))
+        r["_md"] = bool(r.get("mask_dialogue", False))
         r["_flags"] = fl
         r["_exempt"] = frozenset(_REG.get(str(x), str(x)) for x in r.get("exempt_registers", ()))
         lits, rxs, has_rx = [str(x) for x in (r.get("literals") or ()) if str(x)], [], False

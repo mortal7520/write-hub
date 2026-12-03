@@ -8,7 +8,7 @@ MODULE_MANIFEST = {
     "id": "canon_engine",
     "slot": "plugin",
     "version": "4.0.0",
-    "capabilities": ['canon_engine:validate', 'canon_engine:name_hygiene'],
+    "capabilities": ['canon_engine:validate', 'canon_engine:name_hygiene', 'canon_engine:extract_delta'],
     "uses_slots": [],
     "fallback": "detach_and_return_receipt",
 }
@@ -138,7 +138,44 @@ class CanonStateEngine:
     def audit_svo_nodes(self) -> Dict[str, Any]:
         issues = [f"Unit {int(c.get('unit', 0))} missing structural SVO node '{role}'." for c in self.commits for role in ("CBN", "CPN", "CEN") if not (c.get("svo_nodes") or {}).get(role)]
         return {"passed": not issues, "units_checked": len(self.commits), "issues": issues}
-def validate_canon_consistency(canon_ir: Mapping[str, Any], unit_texts: Optional[Mapping[int, str]] = None, *, commits: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+def extract_incremental_canon_delta(
+    unit_index: int,
+    text: str,
+    known_characters: Sequence[str] = (),
+) -> Dict[str, Any]:
+    body = text or ""
+    active_chars = [nm for nm in known_characters if nm and nm in body]
+    if not active_chars:
+        active_chars = list(dict.fromkeys(m.group(1) for m in re.finditer(r"([\u4e00-\u9fff]{2,3})(?=道|说|冷笑|皱眉|抬手|转身|盯着)", body)))[:6]
+    inv_deltas: List[Dict[str, str]] = []
+    for m_acq in re.finditer(r"(?:接过|捡起|收起|塞进袖口|揣进怀里|握住|抽出)([\u4e00-\u9fff]{2,8})", body):
+        inv_deltas.append({"prop_id": m_acq.group(1), "action": "acquire", "owner": active_chars[0] if active_chars else "protagonist"})
+    for m_lost in re.finditer(r"(?:烧毁|捏碎|扔进|交出|推过.*?桌面)([\u4e00-\u9fff]{0,8})", body):
+        tok = m_lost.group(1).strip()
+        if len(tok) >= 2:
+            inv_deltas.append({"prop_id": tok, "action": "transfer"})
+    inj_deltas = [
+        {"actor": active_chars[0] if active_chars else "protagonist", "kind": m_inj.group(0), "status": "active"}
+        for m_inj in re.finditer(r"(?:左肩|右臂|胸口|后背|手腕)(?:渗血|骨折|刺痛|刀伤|擦伤)", body)
+    ]
+    last_para = [p.strip() for p in body.splitlines() if p.strip()][-1] if body.strip() else ""
+    return {
+        "unit": int(unit_index),
+        "active_characters": active_chars,
+        "inventory_deltas": inv_deltas[:8],
+        "injury_deltas": inj_deltas[:4],
+        "carryover_hook": last_para[:80],
+        "strands": ["quest", "fire"] if ("！" in body or "？" in body or "“" in body) else ["quest"],
+    }
+
+
+def validate_canon_consistency(
+    canon_ir: Mapping[str, Any],
+    unit_texts: Optional[Mapping[int, str]] = None,
+    *,
+    commits: Optional[Sequence[Mapping[str, Any]]] = None,
+    enforce_svo: bool = False,
+) -> Dict[str, Any]:
     findings, texts = [], dict(unit_texts or {})
     for fact in canon_ir.get("knowledge_ledger", ()):
         if not isinstance(fact, Mapping):
@@ -158,6 +195,10 @@ def validate_canon_consistency(canon_ir: Mapping[str, Any], unit_texts: Optional
         eng = CanonStateEngine(commits)
         debts = eng.collect_propagation_debts()
         findings.extend({"code": d["debt_type"], "severity": "blocking", "unit": d["source_unit"], "message": d["message"]} for d in debts)
-        svo_res = eng.audit_svo_nodes()
-        findings.extend({"code": "missing-svo-node", "severity": "review_required", "unit": 0, "message": msg} for msg in svo_res["issues"])
+        if enforce_svo:
+            svo_res = eng.audit_svo_nodes()
+            findings.extend({"code": "missing-svo-node", "severity": "review_required", "unit": 0, "message": msg} for msg in svo_res["issues"])
     return {"passed": not any(f["severity"] == "blocking" for f in findings), "units_checked": len(texts), "propagation_debts": debts, "svo": svo_res, "findings": findings}
+
+
+__all__ = ["CanonStateEngine", "GENERIC_TEMPLATE_BANLIST", "MODULE_MANIFEST", "audit_name_hygiene", "extract_incremental_canon_delta", "validate_canon_consistency"]

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import mk_fnd
+from ..kernel.registry import route_task
 from ..kernel.store import WriteHubStore
 
 MODULE_MANIFEST = {
@@ -47,15 +48,20 @@ def learn_from_edit_diff(before_text: str, after_text: str, *, domain_id: str = 
             if tag not in ("replace", "delete"):
                 continue
             old_s, new_s = "".join(ta[i1:i2]).strip(), ("".join(tb[j1:j2]).strip() if tag == "replace" else "")
-            if not (2 <= len(old_s) <= 28) or len(new_s) > 28 or _DIGIT_RE.search(old_s) or _DIGIT_RE.search(new_s):
+            if len(old_s) < 2 or _DIGIT_RE.search(old_s) or _DIGIT_RE.search(new_s):
                 continue
-            rk = "delete_slop" if tag == "delete" else "lexical_replace"
-            h10 = hashlib.sha256(f"{old_s}=>{new_s}".encode("utf-8")).hexdigest()[:10]
-            extracted.append({"rule_key": f"{domain_id}:{rk}:{h10}", "kind": rk, "replace_from": old_s, "replace_to": new_s, "summary": f"{domain_id}: prefer '{new_s}' over '{old_s}'" if new_s else f"{domain_id}: strip '{old_s}'"})
+            if len(old_s) <= 28 and len(new_s) <= 28:
+                rk = "delete_slop" if tag == "delete" else "lexical_replace"
+                h10 = hashlib.sha256(f"{old_s}=>{new_s}".encode("utf-8")).hexdigest()[:10]
+                extracted.append({"rule_key": f"{domain_id}:{rk}:{h10}", "kind": rk, "replace_from": old_s, "replace_to": new_s, "summary": f"{domain_id}: prefer '{new_s}' over '{old_s}'" if new_s else f"{domain_id}: strip '{old_s}'"})
+            else:
+                rk = "clause_split" if ("，" in new_s or "。" in new_s) and len(new_s) < len(old_s) else "rhythm_tighten"
+                h10 = hashlib.sha256(f"{old_s[:40]}=>{new_s[:40]}".encode("utf-8")).hexdigest()[:10]
+                extracted.append({"rule_key": f"{domain_id}:{rk}:{h10}", "kind": rk, "replace_from": old_s[:60], "replace_to": new_s[:60], "context_preview": before[:120], "summary": f"{domain_id}: {rk} ({len(old_s)}->{len(new_s)} chars)"})
     if rhythm["avg_sentence_len_delta"] <= -4.0:
-        extracted.append({"rule_key": f"{domain_id}:rhythm:shorter-sentences", "kind": "rhythm_preference", "replace_from": "", "replace_to": "", "summary": f"{domain_id}: tighten overly long sentences (delta={rhythm['avg_sentence_len_delta']})"})
+        extracted.append({"rule_key": f"{domain_id}:rhythm:shorter-sentences", "kind": "rhythm_tighten", "replace_from": "", "replace_to": "", "summary": f"{domain_id}: tighten overly long sentences (delta={rhythm['avg_sentence_len_delta']})"})
     if rhythm["em_dash_delta"] < 0:
-        extracted.append({"rule_key": f"{domain_id}:punct:trim-em-dash", "kind": "punctuation_preference", "replace_from": "", "replace_to": "", "summary": f"{domain_id}: reduce em-dash overuse (delta={rhythm['em_dash_delta']})"})
+        extracted.append({"rule_key": f"{domain_id}:punct:trim-em-dash", "kind": "punct_trim", "replace_from": "", "replace_to": "", "summary": f"{domain_id}: reduce em-dash overuse (delta={rhythm['em_dash_delta']})"})
     udiff = "".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True), fromfile="before.txt", tofile="after.txt"))
     persisted: List[Dict[str, Any]] = []
     if store is not None:
@@ -77,24 +83,49 @@ def _parse_anchor_wheel_hunks(markdown_text: str) -> List[Dict[str, str]]:
             if bf and af and bf != af and not bf.lstrip().startswith(("{", "[", "def ", "class ", "import ")):
                 hunks.append({"target_file": tf, "before": bf, "after": af, "hunk_sha256": hashlib.sha256(f"{tf}:{bf}->{af}".encode("utf-8")).hexdigest()})
     return hunks
-def ingest_anchor_wheel_edits(*, edit_history_path: Optional[Path] = None, domain_id: str = "everyday_writing", store: Optional[WriteHubStore] = None) -> Dict[str, Any]:
+def ingest_anchor_wheel_edits(*, edit_history_path: Optional[Path] = None, domain_id: Optional[str] = None, store: Optional[WriteHubStore] = None) -> Dict[str, Any]:
     tp = Path(edit_history_path) if edit_history_path is not None else next((c for c in _candidate_anchor_wheel_paths() if c.is_file()), None)
     if tp is None or not tp.is_file():
         return {"found": False, "path": str(tp) if tp else "", "hunks_processed": 0, "new_events": 0, "skipped_duplicates": 0}
     hunks = _parse_anchor_wheel_hunks(tp.read_text(encoding="utf-8-sig", errors="replace"))
     new_ev = skip = 0
     for hk in hunks:
-        res = learn_from_edit_diff(hk["before"], hk["after"], domain_id=domain_id, store=store, source_label="anchor_wheel", hunk_sha256=hk["hunk_sha256"])
+        hdom = domain_id if (domain_id and domain_id != "auto") else str(route_task(f"{hk['target_file']}\n{hk['after'][:400]}")["domain_id"])
+        res = learn_from_edit_diff(hk["before"], hk["after"], domain_id=hdom, store=store, source_label="anchor_wheel", hunk_sha256=hk["hunk_sha256"])
         if res.get("duplicate_skipped"):
             skip += 1
         elif res.get("extracted_rules"):
             new_ev += 1
     return {"found": True, "path": str(tp), "hunks_processed": len(hunks), "new_events": new_ev, "skipped_duplicates": skip}
-def retrieve_cipher_preferences(domain_id: str, *, store: Optional[WriteHubStore] = None, limit: int = 8) -> Dict[str, Any]:
+
+
+def _ctx_tokens(s: str) -> set[str]:
+    return {t.lower() for t in re.findall(r"[A-Za-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", s or "")}
+
+
+def retrieve_cipher_preferences(
+    domain_id: str,
+    context_text: str = "",
+    *,
+    store: Optional[WriteHubStore] = None,
+    limit: int = 8,
+    k: int = 0,
+) -> Dict[str, Any]:
+    cap = max(1, int(k or limit))
     st = store if store is not None else WriteHubStore()
-    rules = st.list_learned_rules(domain_id=domain_id, min_tier="observed", limit=limit) or st.list_learned_rules(domain_id=domain_id, min_tier="speculative", limit=limit)
+    rules = st.list_learned_rules(domain_id=domain_id, min_tier="observed", limit=cap * 3) or st.list_learned_rules(domain_id=domain_id, min_tier="speculative", limit=cap * 3)
+    if context_text.strip() and rules:
+        qtoks = _ctx_tokens(context_text)
+        rules = sorted(
+            rules,
+            key=lambda r: (
+                len(qtoks & _ctx_tokens(f"{r.get('summary', '')} {r.get('replace_from', '')} {r.get('replace_to', '')}")),
+                int(r.get("occurrences", 1) or 1),
+            ),
+            reverse=True,
+        )
     voices = st.list_voice_profiles(domain_id=domain_id, active_only=True, limit=4)
-    return {"domain_id": domain_id, "learned_rules_count": len(rules), "learned_rules": rules[:limit], "voice_profiles": voices}
+    return {"domain_id": domain_id, "learned_rules_count": len(rules[:cap]), "learned_rules": rules[:cap], "voice_profiles": voices}
 def audit_learned_preferences(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx = dict(context or {})
     ex = ctx.get("learned_rules")

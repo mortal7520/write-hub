@@ -24,6 +24,7 @@ from ..kernel.registry import compile_context_matrix, list_domains, route_task
 from ..kernel.rule_engine import lint_text
 from ..kernel.sanitize_audit import audit_repo_sanitization
 from ..kernel.store import WriteHubStore
+from ._mcp_prompts import get_mcp_prompt, list_mcp_prompts
 from ._mcp_schemas import _MCP_RESOURCES, _render_ui, _to_toon, list_mcp_tools, norm_mcp_profile, normalize_str_seq
 from .auditor import run_unified_audit
 from .batch_runner import run_batch
@@ -296,11 +297,18 @@ def _one(req: Any, *, profile: Optional[str] = None, store: Optional[WriteHubSto
         return None
     try:
         if m == "initialize":
-            res: Dict[str, Any] = {"protocolVersion": "2024-11-05", "serverInfo": {"name": "write-hub", "version": __version__}, "capabilities": {"tools": {}, "resources": {}}}
+            req_ver = str(params.get("protocolVersion") or "2025-11-25")
+            neg_ver = req_ver if req_ver in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25") else "2025-11-25"
+            res: Dict[str, Any] = {"protocolVersion": neg_ver, "serverInfo": {"name": "write-hub", "version": __version__}, "capabilities": {"tools": {}, "resources": {}, "prompts": {}}}
         elif m == "ping":
             res = {}
         elif m == "tools/list":
             res = {"tools": list_mcp_tools(profile)}
+        elif m == "prompts/list":
+            res = {"prompts": list_mcp_prompts()}
+        elif m == "prompts/get":
+            p_args = params.get("arguments") if isinstance(params.get("arguments"), Mapping) else None
+            res = get_mcp_prompt(str(params.get("name", "")), p_args)
         elif m == "resources/list":
             res = {"resources": _MCP_RESOURCES}
         elif m == "resources/read":

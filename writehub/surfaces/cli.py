@@ -127,7 +127,7 @@ def _cmd_derive(a: argparse.Namespace) -> int:
     led = el.extract_evidence_ledger(_rfile(a.evidence), source_label=Path(a.evidence).name) if el is not None else None
     od = Path(a.out) if a.out else None
     recs: list[Dict[str, Any]] = []
-    arts = derive_multi_views(_rtxt(a.master, a.text), [t.strip() for t in a.targets.split(",") if t.strip()], title=a.title or "", ledger=led, out_dir=od, wechat_theme=a.wechat_theme, module_receipts=recs)
+    arts = derive_multi_views(_rtxt(a.master, a.text), [t.strip() for t in a.targets.split(",") if t.strip()], title=a.title or "", ledger=led, out_dir=od, wechat_theme=a.wechat_theme, docx_style=a.docx_style, module_receipts=recs)
     return _ret({"out_dir": str(od) if od else None, "artifacts": [x.to_dict() for x in arts], "module_receipts": recs}, a)
 
 
@@ -320,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("voice-dna", "Extract Voice-DNA or check drift", lambda a: _ret(dispatch_tool("writehub_voice_dna", {"text": _rtxt(a.file, a.text), "domain_id": a.domain, "reference_text": _rfile(a.reference)}), a), "file=?", "--text", "--reference", "--domain=general_prose_biz", "J"),
         ("lint", "Run rule packs & hygiene", _cmd_lint, "file=?", "--text", "--domain=REQ", "--pack=+", "FB", "J"),
         ("fact-lock", "Verify draft against EvidenceLedger", _cmd_fact_lock, "--evidence=REQ", "--draft", "--draft-text", "--relaxed=!", "--require-anchors=!", "--gaps-out", "FB", "J"),
-        ("derive", "Derive 11 channel views", _cmd_derive, "master=?", "--text", "--targets=REQ", "--title", "--evidence", "--out", "--wechat-theme=classic", "J"),
+        ("derive", "Derive 14 channel views", _cmd_derive, "master=?", "--text", "--targets=REQ", "--title", "--evidence", "--out", "--wechat-theme=classic", "--docx-style=[gbt9704/academic/memo]gbt9704", "J"),
         ("audit", "Run unified 6-gate audit", _cmd_audit, "file=?", "--text", "--domain=REQ", "--evidence", "--spec", "--dossier", "--exemplar=+", "--pack=+", "--relaxed=!", "--require-anchors=!", "--persist=!", "--push-collabhub=!", "FB", "J"),
         ("xray", "Academic/patent/gov/l10n X-Ray", _cmd_xray, "file=?", "--text", "--domain=general_prose_biz", "--source", "FB", "J"),
         ("revision-check", "Enforce deletion budget & glossary", lambda a: _opt_call("revision_guard", "evaluate_revision_pair", {"before_text": _rfile(a.before), "after_text": _rfile(a.after), "domain_id": a.domain, "budget": a.budget, "cut_log": json.loads(_rfile(a.cut_log)) if a.cut_log else (), "glossary": json.loads(_rfile(a.glossary)) if a.glossary else ()}, a), "before", "after", "--domain=novel_male", "--budget=[light/medium/heavy]medium", "--cut-log", "--glossary", "FB", "J"),

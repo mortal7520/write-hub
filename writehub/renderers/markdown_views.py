@@ -7,6 +7,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from ..kernel.contracts import DerivedArtifact, EvidenceLedger
+from ..kernel.transcreate_ir import build_transcreation_ir
 
 MODULE_MANIFEST = {
     "id": "markdown_views",
@@ -57,10 +58,42 @@ def render_markdown_view(
         ]
         return DerivedArtifact("slides", "presentation_slides.md", "text/markdown", "\n\n---\n\n".join(blks) + "\n", {"slides_count": min(13, len(secs) + 1)})
     if t == "academic_abstract":
-        ev = ", ".join(f.raw_value for f in ledger.facts[:5]) if (ledger and ledger.facts) else "[NEED: insert measured metrics]"
-        bg, rs = (ps[0][:160] if ps else title), (ps[1][:180] if len(ps) > 1 else ev)
-        body = f"# {title} (Structured Abstract)\n\n**Background:** {bg}\n**Metrics Anchored:** {ev}\n**Findings:** {rs}\n\n```latex\n\\begin{{abstract}}\n{bg} {rs}\n\\end{{abstract}}\n```\n"
-        return DerivedArtifact("academic_abstract", "academic_abstract.md", "text/markdown", body, {"facts_count": len(ledger.facts) if ledger else 0})
+        tir = build_transcreation_ir("\n\n".join(ps), title=title, ledger=ledger, domain_id="academic_paper")
+        imrad = tir["imrad"]
+        ev = ", ".join(f.raw_value for f in ledger.facts[:5]) if (ledger and ledger.facts) else ("; ".join(tir["metric_bullets"][:3]) or "[NEED: insert measured metrics]")
+        abs_prose = f"{imrad['background']} {imrad['results']}"
+        if imrad["conclusion"] not in abs_prose:
+            abs_prose = f"{abs_prose} {imrad['conclusion']}".strip()
+        body = (
+            f"# {title} (Structured Abstract)\n\n"
+            f"**Background:** {imrad['background']}\n"
+            f"**Method:** {imrad['method']}\n"
+            f"**Metrics Anchored:** {ev}\n"
+            f"**Findings:** {imrad['results']}\n\n"
+            f"```latex\n\\begin{{abstract}}\n{abs_prose}\n\\end{{abstract}}\n```\n"
+        )
+        return DerivedArtifact("academic_abstract", "academic_abstract.md", "text/markdown", body, {"facts_count": len(ledger.facts) if ledger else len(tir["metric_bullets"])})
+    if t == "overseas_en":
+        tir = build_transcreation_ir("\n\n".join(ps), title=title, ledger=ledger, domain_id="overseas_en_copy")
+        gloss_lines = [f"- `{g['zh']}` -> **{g['en']}**" for g in tir["bilingual_glossary"]] or ["- Lock domain terms before localization."]
+        proof_lines = [f"- {m}" for m in tir["metric_bullets"][:5]] or ["- [NEED: supply benchmark metric]"]
+        out_en = [
+            f"# {title} — Global English Adaptation",
+            "",
+            "## English Positioning & Value Proposition",
+            f"- Core Thesis: {tir['thesis']}",
+            "",
+            "## Verified Metrics & Proof",
+            *proof_lines,
+            "",
+            "## Terminology & Localization Glossary",
+            *gloss_lines,
+        ]
+        for s in secs:
+            if s["heading"] != "Overview":
+                out_en.extend(["", f"## {s['heading']}"])
+            out_en.extend(s["paragraphs"])
+        return DerivedArtifact("overseas_en", "overseas_en.md", "text/markdown", "\n".join(out_en).rstrip() + "\n", {"glossary_terms": len(tir["bilingual_glossary"])})
     if t == "rebuttal_matrix":
         rows = [f"# {title} — Rebuttal Matrix", "", "| Reviewer Point | Author Action | Anchor |", "| --- | --- | --- |"] + [
             f"| R{i}: {s['heading'].replace('|', '/')[:48]} | {(s['paragraphs'][0] if s['paragraphs'] else 'Addressed').replace('|', '/')[:72]} | [Section/Table/Line] |"

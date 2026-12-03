@@ -26,6 +26,7 @@ _HANDLER_ROWS = (
     "script_bridge:lint|script_bridge|lint_script_bridge;xray_engine:analyze|xray_engine|analyze_readability_xray;"
     "renderer:wechat|wechat_html|render_wechat_html;wechat_html:compat_audit|wechat_html|audit_wechat_html_compat;"
     "renderer:srt|srt_captions|render_srt_captions;renderer:markdown_views|markdown_views|render_markdown_view;"
+    "renderer:docx|docx_native|render_docx_document;renderer:xhs_svg|svg_cards|render_xhs_svg_deck;renderer:typst_pdf|typst_compiler|render_typst_artifact;"
     "research_engine:recon|research_engine|recon_similar_content;research_engine:dossier|research_engine|compile_deep_research_dossier;"
     "collab_bridge:probe|collab_bridge|probe_collabhub;collab_bridge:handoff|collab_bridge|build_handoff_contract;"
     "collab_bridge:push|collab_bridge|push_handoff_validation;collab_bridge:consensus|collab_bridge|dispatch_consensus_round;"

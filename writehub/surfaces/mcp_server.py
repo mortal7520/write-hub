@@ -102,7 +102,7 @@ def dispatch_tool(
         led = el.extract_evidence_ledger(s("evidence_text"), source_label="evidence") if el is not None else None
         tgs = list(normalize_str_seq(args.get("targets"))) or ([] if args.get("targets") is not None else ["wechat", "xhs"])
         recs: List[Dict[str, Any]] = []
-        arts = derive_multi_views(s("master_text"), tgs, title=s("title"), ledger=led, wechat_theme=s("wechat_theme", "classic"), module_receipts=recs)
+        arts = derive_multi_views(s("master_text"), tgs, title=s("title"), ledger=led, wechat_theme=s("wechat_theme", "classic"), docx_style=s("docx_style", "gbt9704"), module_receipts=recs)
         return {"artifacts": [a.to_dict() for a in arts], "module_receipts": recs}
     if name == "writehub_audit":
         cs = args.get("calibration_spec") if isinstance(args.get("calibration_spec"), Mapping) else None

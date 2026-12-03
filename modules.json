@@ -619,6 +619,84 @@
       "kill_switch": { "max_p99_latency_ms": 15.0, "max_error_rate_pct": 1.0, "auto_action": "skip_target" }
     },
     {
+      "id": "docx_native",
+      "slot": "renderer",
+      "title": "Zero-Dep OOXML (.docx) GB/T 9704 & Academic Renderer",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/docx_native/__init__.py",
+      "import_path": "writehub.renderers.docx_native",
+      "required_paths": [
+        "writehub/renderers/docx_native/__init__.py",
+        "writehub/renderers/docx_native/_ooxml.py"
+      ],
+      "uses_slots": ["docx_renderer"],
+      "capabilities": ["renderer:docx"],
+      "contracts": {
+        "inputs": ["title", "sections", "style"],
+        "outputs": ["DerivedArtifact"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify docx_native --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify docx_native --json",
+        "rollback_cmd": "python -m writehub.cli module disable docx_native"
+      },
+      "upstream": { "name": "write-hub/docx_native", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 25.0, "max_error_rate_pct": 1.0, "auto_action": "skip_target" }
+    },
+    {
+      "id": "svg_cards",
+      "slot": "renderer",
+      "title": "1080x1440 (3:4) Multi-Card Visual SVG Deck Renderer",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/svg_cards.py",
+      "import_path": "writehub.renderers.svg_cards",
+      "required_paths": ["writehub/renderers/svg_cards.py"],
+      "uses_slots": ["visual_card_renderer"],
+      "capabilities": ["renderer:xhs_svg"],
+      "contracts": {
+        "inputs": ["title", "sections", "paragraphs"],
+        "outputs": ["DerivedArtifact"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify svg_cards --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify svg_cards --json",
+        "rollback_cmd": "python -m writehub.cli module disable svg_cards"
+      },
+      "upstream": { "name": "write-hub/svg_cards", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 15.0, "max_error_rate_pct": 1.0, "auto_action": "json_card_spec" }
+    },
+    {
+      "id": "typst_compiler",
+      "slot": "adapter",
+      "title": "Optional Typst PDF Typesetter & Source Adapter",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/typst_compiler.py",
+      "import_path": "writehub.adapters.typst_compiler",
+      "required_paths": ["writehub/adapters/typst_compiler.py"],
+      "uses_slots": ["pdf_typesetter"],
+      "capabilities": ["renderer:typst_pdf"],
+      "contracts": {
+        "inputs": ["title", "sections", "paragraphs"],
+        "outputs": ["DerivedArtifact"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify typst_compiler --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify typst_compiler --json",
+        "rollback_cmd": "python -m writehub.cli module disable typst_compiler"
+      },
+      "upstream": { "name": "write-hub/typst_compiler", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 3000.0, "max_error_rate_pct": 5.0, "auto_action": "emit_typ_source" }
+    },
+    {
       "id": "research_engine",
       "slot": "adapter",
       "title": "Autonomous Recon & Multi-Hop Deep Research Dossier Adapter",

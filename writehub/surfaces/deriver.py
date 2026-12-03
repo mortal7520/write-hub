@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -22,6 +23,7 @@ MODULE_MANIFEST = {
 _TARGETS = (
     "wechat", "xhs", "short_video", "srt", "slides", "academic_abstract",
     "rebuttal_matrix", "ecommerce", "overseas_en", "tech_security", "general_prose",
+    "docx", "xhs_svg", "typst_pdf",
 )
 
 
@@ -73,6 +75,7 @@ def derive_multi_views(
     ledger: Optional[EvidenceLedger] = None,
     out_dir: Optional[Path] = None,
     wechat_theme: str = "classic",
+    docx_style: str = "gbt9704",
     module_receipts: Optional[List[Dict[str, Any]]] = None,
 ) -> List[DerivedArtifact]:
     rt, secs = _sections(master_text, title)
@@ -96,6 +99,27 @@ def derive_multi_views(
                 continue
             receipts.append({"target": t, "module_id": "srt_captions", "status": "READY"})
             art = rmod.render_srt_captions(rt, ps)
+        elif t == "docx":
+            rmod = load_optional_module("docx_native")
+            if rmod is None:
+                receipts.append({"target": t, "module_id": "docx_native", "status": "DETACHED"})
+                continue
+            receipts.append({"target": t, "module_id": "docx_native", "status": "READY"})
+            art = rmod.render_docx_document(rt, secs, style=docx_style)
+        elif t == "xhs_svg":
+            rmod = load_optional_module("svg_cards")
+            if rmod is None:
+                receipts.append({"target": t, "module_id": "svg_cards", "status": "DETACHED"})
+                continue
+            receipts.append({"target": t, "module_id": "svg_cards", "status": "READY"})
+            art = rmod.render_xhs_svg_deck(rt, secs, ps)
+        elif t == "typst_pdf":
+            rmod = load_optional_module("typst_compiler")
+            if rmod is None:
+                receipts.append({"target": t, "module_id": "typst_compiler", "status": "DETACHED"})
+                continue
+            receipts.append({"target": t, "module_id": "typst_compiler", "status": "READY"})
+            art = rmod.render_typst_artifact(rt, secs, ps)
         else:
             rmod = load_optional_module("markdown_views")
             if rmod is None:
@@ -107,7 +131,11 @@ def derive_multi_views(
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         for art in res:
-            (out_dir / art.filename).write_text(art.content, encoding="utf-8")
+            out_fp = out_dir / art.filename
+            if art.metadata.get("encoding") == "base64":
+                out_fp.write_bytes(base64.b64decode(art.content))
+            else:
+                out_fp.write_text(art.content, encoding="utf-8")
     return res
 
 

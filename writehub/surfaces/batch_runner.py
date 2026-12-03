@@ -74,7 +74,7 @@ def run_batch(
         base = str(rroot)
     res, ops, phs, ok_n, up_n, ov, pm = [], {}, {}, 0, 0, _load_overlay_ref(), {}
     for fp, rel, txt in items:
-        ir = parse_doc(txt) if act == "audit" else None
+        ir = parse_doc(txt, bypass_cache=(documents is not None)) if act == "audit" else None
         ne = ir.paragraphs if ir is not None else [ln.strip() for ln in txt.splitlines() if ln.strip() and not ln.strip().startswith("#")]
         if ne and len(ne[0]) >= 12:
             ops.setdefault(ne[0][:32], []).append(rel)

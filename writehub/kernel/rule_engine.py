@@ -148,20 +148,25 @@ def _select_pack_rules(pdata: Mapping[str, Any], sc_low: str) -> Sequence[Any]:
     return (*always, *extra) if extra else always
 
 
-def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc_low: str, m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
+def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, lows: List[Optional[str]], m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
     kind = r.get("_k") or str(r.get("kind", "existence")).lower()
     mk = r.get("_mk")
-    sc = ir.non_dialogue_body if r.get("_md") else (ir.masked if (mk if mk is not None else bool(r.get("mask_code", True))) else ir.raw)
-    hay_low = sc_low if sc is ir.masked else None
+    if r.get("_md"):
+        sc, li = ir.non_dialogue_body, 1
+    elif mk if mk is not None else bool(r.get("mask_code", True)):
+        sc, li = ir.masked, 0
+    else:
+        sc, li = ir.raw, 2
+    hay_low = lows[li]
     if (hs := r.get("_hints")):
         if hay_low is None:
-            hay_low = sc.lower()
+            hay_low = lows[li] = sc.lower()
         if not any(h in hay_low for h in hs):
             return
     if kind in ("existence", "substitution", "occurrence") and (l1 := r.get("_lit1")):
         if r["_flags"] & re.I:
             if hay_low is None:
-                hay_low = sc.lower()
+                hay_low = lows[li] = sc.lower()
             if r.get("_lit1_low", "") not in hay_low:
                 return
         elif l1 not in sc:
@@ -169,7 +174,12 @@ def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc_low: str,
     comp, pure_lits = r.get("_compiled", ()), r.get("_pure_lits", ())
     if kind in ("existence", "substitution") and pure_lits:
         rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
-        hay = (hay_low or sc.lower()) if (r["_flags"] & re.I) else sc
+        if r["_flags"] & re.I:
+            if hay_low is None:
+                hay_low = lows[li] = sc.lower()
+            hay = hay_low
+        else:
+            hay = sc
         for orig_lit, low_lit in pure_lits:
             needle = low_lit if (r["_flags"] & re.I) else orig_lit
             if (pos := hay.find(needle)) != -1:
@@ -226,10 +236,11 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
     if not target_rules:
         return []
     fnds, m = [], ir.metrics
+    lows: List[Optional[str]] = [sc_low, sc_low if ir.non_dialogue_body is ir.masked else None, sc_low if ir.raw is ir.masked else None]
     scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
     for r in target_rules:
         if reg not in r.get("_exempt", ()):
-            _eval_pack_rule(r, pid, ir, sc_low, m, scale, fnds)
+            _eval_pack_rule(r, pid, ir, lows, m, scale, fnds)
     return fnds
 def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, extra_packs: Sequence[str] = (), overlay: Optional[Mapping[str, Any]] = None, ban_middle_dot: bool = True, doc_ir: Optional[DocumentIR] = None, pack_memo: Optional[Dict[Tuple[str, ...], Tuple[Dict[str, Any], ...]]] = None) -> LintReport:
     prof, ov = get_domain(domain_id), (overlay if overlay is not None else _load_overlay_ref())

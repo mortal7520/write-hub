@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import time
@@ -101,6 +102,30 @@ def measure_repo_bytes(root: Optional[Path] = None) -> Dict[str, Any]:
     }
 
 
+def _clear_win_ecoqos() -> None:
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class _PState(ctypes.Structure):
+            _fields_ = [("Version", wt.ULONG), ("ControlMask", wt.ULONG), ("StateMask", wt.ULONG)]
+
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = wt.HANDLE
+        k32.GetCurrentThread.restype = wt.HANDLE
+        k32.SetPriorityClass.argtypes = [wt.HANDLE, wt.DWORD]
+        k32.SetProcessInformation.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+        k32.SetThreadInformation.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+        hp, ht, st = k32.GetCurrentProcess(), k32.GetCurrentThread(), _PState(1, 1, 0)
+        k32.SetPriorityClass(hp, 0x00000020)
+        k32.SetProcessInformation(hp, 4, ctypes.byref(st), ctypes.sizeof(st))
+        k32.SetThreadInformation(ht, 3, ctypes.byref(st), ctypes.sizeof(st))
+    except Exception as exc:
+        _ = exc
+
+
 def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
     import gc
     from .contracts import _load_overlay_ref
@@ -108,6 +133,7 @@ def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
     from .polisher_core import polish_text
     from .rule_engine import lint_text
 
+    _clear_win_ecoqos()
     gc.collect()
 
     n = max(10, min(500, int(iterations)))

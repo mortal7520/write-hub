@@ -113,10 +113,10 @@ def _analyze_zh_cadence(
     pre = [(i, m) for i, ln in enumerate(nd.splitlines(), 1) if len(ln) >= 17 and "的" in ln for m in _PRE_MOD_RE.finditer(ln)] if ((not fa or is_fic) and "的" in nd) else []
     nest = [] if fa else ([m for ln in nd.splitlines() if len(ln) >= 13 and ln.count("的") >= 2 for m in _NEST_DE_RE.finditer(ln)] if nd.count("的") >= 2 else [])
     de_h = [(ir.line_at(m.start(), "nondiag"), m.group(0)) for m in _DE_ADV_RE.finditer(nd) if not _is_de_compound(m.group(1), m.group(2))] if ((not fa or is_fic) and "地" in nd) else []
-    conj = list(_CONJ_RE.finditer(nd)) if ((not fa or not is_frm) and _CONJ_RE.search(nd)) else []
-    pad = list(_PAD_RE.finditer(nd)) if ((not fa or not is_frm) and _PAD_RE.search(nd)) else []
-    nom = [] if fa else (list(_NOM_SUBJ_RE.finditer(nd)) if "的" in nd else [])
-    hq = list(_HQ_RE.finditer(nd)) if ((not fa or is_fic) and "一" in nd) else []
+    conj = list(_CONJ_RE.finditer(nd)) if ((not fa or not is_frm) and any(w in nd for w in ("因此", "所以", "然而", "此外", "综上所述", "总而言之", "值得注意", "不仅如此", "与此同时", "换言之", "换句话说", "另一方面", "事实上"))) else []
+    pad = list(_PAD_RE.finditer(nd)) if ((not fa or not is_frm) and any(w in nd for w in ("进行", "加以", "予以", "做出", "开展", "实施", "展开"))) else []
+    nom = [] if fa else (list(_NOM_SUBJ_RE.finditer(nd)) if ("的" in nd and any(w in nd for w in ("使", "让", "令", "导致", "促使", "迫使", "意味着", "表明"))) else [])
+    hq = list(_HQ_RE.finditer(nd)) if ((not fa or is_fic) and "一" in nd and any(c in nd for c in "丝抹缕片种股阵团")) else []
     con = list(_ZH_CON_RE.finditer(cb)) if ("而是" in cb or "不如说" in cb or "更是" in cb) else []
     part_n = len(_PART_RE.findall(cb)) if (not fa or reg in ("nonfiction_column", "social_cards")) else 0
     refl = False if is_frm else bool(_ZH_REFL_RE.search(last_p))
@@ -164,10 +164,11 @@ def _analyze_en_cadence(
     ur, _, _ = _uruns(sl, min_len=5, tol=3)
     mat = 0.0 if fa else _mattr(ir.latin_words, 80, 20, True)
     s1k = max(1.0, len(ir.latin_words) / 1000.0)
-    pas = [] if (fa and is_frm) else list(_EN_PAS_RE.finditer(ir.clean_body))
+    cb_low = ir.masked_low or ir.clean_body.lower()
+    pas = [] if (fa and is_frm) else (list(_EN_PAS_RE.finditer(ir.clean_body)) if any(k in cb_low for k in ("is ", "is\n", "are ", "are\n", "was ", "was\n", "were ", "were\n", "be ", "been ", "being ")) else [])
     nom_c = 0 if (fa and is_frm) else sum(1 for w in ir.latin_words if len(w) >= 9 and w.isalpha() and w.lower().endswith(("tion", "sion", "ment", "ness", "ance", "ence")))
-    con = list(_EN_CON_RE.finditer(ir.clean_body))
-    cli = [] if (fa and is_frm) else list(_EN_CLI_RE.finditer(ir.clean_body))
+    con = list(_EN_CON_RE.finditer(ir.clean_body)) if ("not " in cb_low or "not\n" in cb_low or "more than" in cb_low or "it's" in cb_low or "it is" in cb_low) else []
+    cli = [] if (fa and is_frm) else (list(_EN_CLI_RE.finditer(ir.clean_body)) if any(k in cb_low for k in ("delve", "tapestry", "testament", "game-changer", "seamlessly", "elevate", "unlock", "fast-paced", "robust", "revolutionize", "leverage")) else [])
     pr, n1k = round(len(pas) / max(1, len(sl)), 3), round(nom_c / s1k, 2)
     refl = False if (fa or is_frm) else bool(_EN_REFL_RE.search(last_p))
     metrics.update({"uniform_length_runs": ur, "bigram_mattr": mat, "passive_ratio": pr, "nominalization_per_1k": n1k, "contrast_cluster_count": len(con), "en_ai_cliche_count": len(cli), "reflection_tail_detected": refl, "outline_monotony_ratio": out_r})

@@ -173,7 +173,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             if not self._static(pub / "index.html", head_only=head_only):
                 self._send_bytes(b"<!doctype html><html><body><h1>WriteHub</h1></body></html>", "text/html; charset=utf-8", head_only=head_only)
             return
-        if path in ("/styles.css", "/app.js", "/manifest.webmanifest"):
+        if path in ("/styles.css", "/canvas.js", "/gutter.js", "/app.js", "/manifest.webmanifest"):
             if not self._static(pub / path.lstrip("/"), head_only=head_only):
                 self._json({"error": f"Asset not found: {path}"}, status=HTTPStatus.NOT_FOUND, head_only=head_only)
             return
@@ -194,7 +194,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._json({"transport": "streamable-http", "server": "write-hub", "version": __version__, "profile": prof, "tools_count": cnt}, head_only=head_only, extra={"Mcp-Session-Id": sid})
             return
         if path == "/.well-known/agent-card.json":
-            self._json({"name": "WriteHub", "version": __version__, "description": "Independent local-first 32-domain writing, research, manuscript & derivation terminal.", "url": f"http://127.0.0.1:{port}", "protocol": "a2a/1.0", "capabilities": {"domains": len(list_domains()), "recipes": len(list_recipes()), "plugins_loaded": [p.module for p in discover_plugins() if p.loaded], "mcp_endpoint": f"http://127.0.0.1:{port}/mcp", "llms_txt": f"http://127.0.0.1:{port}/llms.txt", "traces_otlp": f"http://127.0.0.1:{port}/api/traces/otlp", "sep1865_ui": True, "standalone": True}, "skills": [{"id": "route_writing_task", "name": "32-Domain Router"}, {"id": "dynamic_calibrate_and_recon", "name": "Exemplar Rubric & Similar Recon"}, {"id": "deep_research_dossier", "name": "Multi-Hop Dossier & Citations"}, {"id": "manuscript_systems_engineering", "name": "Multi-File Cross-Ref, Symbols & RTM"}, {"id": "unified_six_gate_audit", "name": "6-Gate Audit + 16 Plugins"}, {"id": "derive_multi_views", "name": "11-Target Deriver & Arena"}]}, head_only=head_only)
+            self._json({"name": "WriteHub", "version": __version__, "description": "Independent local-first 32-domain modular writing, research, manuscript & 14-view derivation terminal.", "url": f"http://127.0.0.1:{port}", "protocol": "a2a/1.0", "capabilities": {"domains": len(list_domains()), "recipes": len(list_recipes()), "plugins_loaded": [p.module for p in discover_plugins() if p.loaded], "mcp_endpoint": f"http://127.0.0.1:{port}/mcp", "llms_txt": f"http://127.0.0.1:{port}/llms.txt", "traces_otlp": f"http://127.0.0.1:{port}/api/traces/otlp", "sep1865_ui": True, "standalone": True}, "skills": [{"id": "route_writing_task", "name": "32-Domain Router"}, {"id": "dynamic_calibrate_and_recon", "name": "Exemplar Rubric & Similar Recon"}, {"id": "deep_research_dossier", "name": "Multi-Hop Dossier & Citations"}, {"id": "manuscript_systems_engineering", "name": "Multi-File Cross-Ref, Symbols & RTM"}, {"id": "unified_six_gate_audit", "name": "6-Gate Audit + 17 Detachable Plugins"}, {"id": "derive_multi_views", "name": "14-Target Deriver & Arena"}]}, head_only=head_only)
             return
         if path in ("/health", "/api/health"):
             pd = default_packs_dir()

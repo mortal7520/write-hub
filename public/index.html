@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>WriteHub v3.0</title>
+<title>WriteHub v4.0</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="styles.css" />
 </head>
@@ -39,7 +39,7 @@
 <div class="g3"><div><label class="fl" for="domainSelect" data-i18n="i16">32 Domains</label><select id="domainSelect"></select></div><div><label class="fl" for="audienceSelect" data-i18n="i17">Audience</label><select id="audienceSelect"></select></div><div><label class="fl" for="mediumSelect" data-i18n="i18">Medium</label><select id="mediumSelect"></select></div></div>
 <div class="g2i"><div><label class="fl" for="recipientSelect" data-i18n="i19">Recipient</label><select id="recipientSelect"></select></div><div><label class="fl" for="targetWordsInput" data-i18n="i20">Words</label><input id="targetWordsInput" type="number" min="300" max="50000" value="3000" /></div></div>
 <label class="fl" for="evidenceInput" data-i18n="i21">Evidence</label><textarea id="evidenceInput" class="mono" rows="3"></textarea>
-<label class="fl" for="draftInput" data-i18n="i22">Draft</label><textarea id="draftInput" rows="7"></textarea>
+<label class="fl" for="draftInput" data-i18n="i22">Draft</label><div class="canvas-wrap"><div id="draftBackdrop" class="canvas-backdrop" aria-hidden="true"></div><textarea id="draftInput" rows="7"></textarea></div>
 <div class="br"><button id="btnAutoRoute" class="b" type="button" data-i18n="i23">Route</button><button id="btnCompileBrief" class="b" type="button" data-i18n="i24">Brief</button><button id="btnEveryday" class="b" type="button" data-i18n="i25">Everyday</button><button id="btnPlanLongform" class="b" type="button" data-i18n="i26">Longform</button><button id="btnRunAudit" class="b bp" type="button" data-i18n="i27">Audit</button><button id="btnQuickPolish" class="b" type="button" data-i18n="i28">Polish</button></div>
 </div>
 <div class="pn"><div class="ph"><h2 class="pt" data-i18n="i29">Blueprint</h2><span id="routeBadge" class="mn">general_prose_biz</span></div><div id="briefPanel"><p class="mn" data-i18n="i30">Compile Brief.</p></div></div>
@@ -57,12 +57,12 @@
 <div class="ph"><h2 id="auditTitle" class="pt" data-i18n="i36">Audit &amp; X-Ray</h2><div class="br bi"><button id="btnReAudit" class="b bp bs" type="button" data-i18n="i27">Audit</button><button id="btnRunXray" class="b bs" type="button" data-i18n="i37">X-Ray</button><button id="btnClaimGraph" class="b bs" type="button" data-i18n="i38">Claims</button><button id="btnReconCal" class="b bs" type="button" data-i18n="i66">Recon</button><button id="btnDeepRes" class="b bs" type="button" data-i18n="i67">Research</button><button id="btnManuscript" class="b bs" type="button" data-i18n="i68">Manuscript</button><button id="btnHandoffFromAudit" class="b bs" type="button" data-i18n="i39">Handoff</button></div></div>
 <div id="auditVerdict" class="verdict-banner ok"><span data-i18n="i40">Waiting</span><span id="auditDigest" class="mn"></span></div>
 <div id="auditKpis" class="kpi-grid"></div>
-<div class="ge"><div><h3 class="pt st" data-i18n="i41">Findings</h3><div id="findingsBox" class="finding-list"></div></div><div><h3 class="pt st" data-i18n="i42">Telemetry</h3><pre id="telemetryBox" class="code-box">{}</pre></div></div>
+<div class="ge"><div><h3 class="pt st" data-i18n="i41">Findings</h3><div id="findingsBox" class="finding-list"></div><div id="surgicalGutter" class="finding-list cmt"></div></div><div><h3 class="pt st" data-i18n="i42">Telemetry</h3><pre id="telemetryBox" class="code-box">{}</pre></div></div>
 </div>
 </section>
 <section id="ws-derive" class="workspace">
 <div class="pn">
-<div class="ph"><h2 id="deriveTitle" class="pt" data-i18n="i43">11-View Derive</h2><div class="br bi"><select id="wechatThemeSelect" class="si"></select><button id="btnDeriveNow" class="b bp bs" type="button" data-i18n="i44">Generate</button><button id="btnCopyDerived" class="b bs" type="button" data-i18n="i45">Copy</button></div></div>
+<div class="ph"><h2 id="deriveTitle" class="pt" data-i18n="i43">14-View Derive</h2><div class="br bi"><select id="wechatThemeSelect" class="si"></select><button id="btnDeriveNow" class="b bp bs" type="button" data-i18n="i44">Generate</button><button id="btnCopyDerived" class="b bs" type="button" data-i18n="i45">Copy</button></div></div>
 <div id="deriveTabs" class="pr"></div>
 <div class="ge"><div><h3 class="pt st" data-i18n="i46">Source</h3><pre id="deriveSourceBox" class="code-box">-</pre></div><div><h3 class="pt st" data-i18n="i47">Preview</h3><div id="derivePreviewBox" class="preview-box">-</div></div></div>
 </div>
@@ -89,11 +89,13 @@
 </section>
 <section id="ws-recipes" class="workspace">
 <div class="pn"><div class="ph"><h2 id="recipesTitle" class="pt" data-i18n="i61">40 Recipes</h2><div class="fr"><input id="recipeFilterInput" class="if" type="text" placeholder="Filter..." /></div></div><div id="recipesGrid" class="rg"></div></div>
-<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i62">Bench 100x &amp; A2A</h2><div class="br bi"><button id="btnRunBench" class="b bp bs" type="button" data-i18n="i63">Bench 100x</button><button id="btnRefreshFed" class="b bs" type="button" data-i18n="i64">Peers</button><button id="btnBuildHandoff" class="b bs" type="button" data-i18n="i39">Handoff</button><button id="btnViewA2A" class="b bs" type="button">A2A</button><button id="btnViewOtlp" class="b bs" type="button">OTLP</button></div></div><pre id="collabBox" class="code-box">Ready.</pre></div>
+<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i62">Bench 100x &amp; A2A</h2><div class="br bi"><button id="btnRunBench" class="b bp bs" type="button" data-i18n="i63">Bench 100x</button><button id="btnRefreshModules" class="b bs" type="button">Modules</button><button id="btnRefreshFed" class="b bs" type="button" data-i18n="i64">Peers</button><button id="btnBuildHandoff" class="b bs" type="button" data-i18n="i39">Handoff</button><button id="btnViewA2A" class="b bs" type="button">A2A</button><button id="btnViewOtlp" class="b bs" type="button">OTLP</button></div></div><pre id="collabBox" class="code-box">Ready.</pre><div id="moduleSwitchboard" class="rg cmt"></div></div>
 <div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i65">32 Domains</h2><span class="mn">7 families</span></div><div class="tw"><table class="fw-table"><thead><tr><th>Domain</th><th>Family</th><th>Register</th><th>Lang</th><th>Len</th><th>Track</th></tr></thead><tbody id="domainMatrixBody"></tbody></table></div></div>
 </section>
 </main>
 <dialog id="cmdDialog" class="cmd-modal" aria-labelledby="cmdTitle"><div class="ph"><h3 id="cmdTitle" class="pt">Commands</h3><button id="btnCloseCmd" class="b bs" type="button">Esc</button></div><input id="cmdSearch" type="text" /><div id="cmdList" class="cmd-list"></div></dialog>
+<script src="canvas.js"></script>
+<script src="gutter.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

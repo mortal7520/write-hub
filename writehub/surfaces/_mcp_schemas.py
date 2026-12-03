@@ -78,7 +78,7 @@ _MCP_RESOURCES = [
     {
         "uri": "ui://write-hub/studio.html",
         "name": "WriteHub v4.0 Studio",
-        "description": "6-workspace omni-context studio (32 domains, 16 plugins, 11 derive targets, 40 recipes).",
+        "description": "6-workspace omni-context studio (32 domains, 17 detachable plugins, 14 derive targets, 40 recipes).",
         "mimeType": "text/html;profile=mcp-app",
         "_meta": {
             "ui": {"resourceUri": "ui://write-hub/studio.html"},
@@ -114,15 +114,17 @@ def _render_ui(uri: str) -> Optional[str]:
             if (fp := pub / "styles.css").is_file():
                 css = fp.read_text(encoding="utf-8")
                 raw = re.sub(r'<link\s+rel="stylesheet"\s+href="styles\.css"\s*/?>', lambda _: f"<style>\n{css}\n</style>", raw)
-            if (fp := pub / "app.js").is_file():
-                js = fp.read_text(encoding="utf-8")
-                raw = re.sub(r'<script\s+src="app\.js"></script>', lambda _: f"<script>\n{js}\n</script>", raw)
+            for script_name in ("canvas.js", "gutter.js", "app.js"):
+                if (fp := pub / script_name).is_file():
+                    js = fp.read_text(encoding="utf-8")
+                    pat = rf'<script\s+src="{re.escape(script_name)}"></script>'
+                    raw = re.sub(pat, lambda _, code=js: f"<script>\n{code}\n</script>", raw)
             return raw
         return "<!doctype html><html><body><h1>WriteHub Studio</h1><p>Run wh serve --port 5292.</p></body></html>"
     if uri == "ui://write-hub/brief-strip.html":
         return (
             "<!doctype html><html><head><style>body{font-family:sans-serif;background:#faf8f4;color:#181715;padding:12px}</style></head>"
-            "<body><strong>WriteHub v4.0</strong><p>32 domains | 16 plugins | 40 recipes</p>"
+            "<body><strong>WriteHub v4.0</strong><p>32 domains | 17 plugins | 14 views | 40 recipes</p>"
             "<script>window.addEventListener('message',e=>{if(e.data&&e.data.method==='ui/initialize')window.parent.postMessage({jsonrpc:'2.0',id:e.data.id,result:{ready:true}},'*');});</script>"
             "</body></html>"
         )

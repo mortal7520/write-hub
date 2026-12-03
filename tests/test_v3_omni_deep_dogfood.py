@@ -229,6 +229,6 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   for ps in (ex_r["plugins"], da.plugins): self.E(next(p for p in ps if p["module"] == "writehub.dynamic_rubric")["metrics"]["dynamic_calibration_active"], 1)
   with tf.TemporaryDirectory() as tmp:
    tp = Path(tmp) / "p.tex"; tp.write_text("A\u00b7B", "utf-8"); self.IN("middle-dot", hk.run_hook("post-tool-use", {"tool_input": {"path": str(tp)}})["message"])
-  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN('version = "4.0.0"', pp); self.IN("16 specialist plugins", pp); self.IN("30 MCP tools", pp); self.NI("../", pp)
+  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN('version = "4.0.0"', pp); self.IN("16 specialist plugins", pp); self.IN("32 MCP tools", pp); self.NI("../", pp)
 if __name__ == "__main__":
  U.main()

@@ -44,4 +44,11 @@ input,select,textarea{width:100%;max-width:100%;background:var(--c0);color:var(-
 .cmd-item,.recipe-card{text-align:left;padding:8px 10px;border-radius:7px;border:1px solid var(--c7);background:var(--c0);color:var(--c4);cursor:pointer}
 .cmd-item{width:100%}.cmd-item:hover,.recipe-card:hover{border-color:var(--c9);background:var(--cb)}
 .rcm{font-size:.71rem;color:var(--c6);margin-bottom:2px}.rct{font-weight:700;font-size:.86rem}.rcd{font-size:.77rem;color:var(--c5)}
+.canvas-wrap{position:relative;width:100%;border-radius:7px;background:var(--c0)}
+.canvas-backdrop{position:absolute;inset:0;padding:6px 9px;border:1px solid transparent;border-radius:7px;font:.89rem/1.55 var(--f1);white-space:pre-wrap;word-wrap:break-word;overflow:auto;pointer-events:none;color:transparent}
+.canvas-wrap textarea{position:relative;z-index:1;background:transparent;line-height:1.55}
+.wh-shield{background:#2e6b4e22;color:transparent;border-bottom:1px dashed var(--ok);border-radius:2px}
+.wh-slop{background:#9a631526;color:transparent;border-bottom:2px solid var(--wn);border-radius:2px}
+.wh-blk{background:#b63e2e29;color:transparent;border-bottom:2px solid var(--bd);border-radius:2px}
+.mod-ok{border-left:3px solid var(--ok)}.mod-det{border-left:3px solid var(--wn);opacity:.88}
 @media(max-width:900px){.g2,.ge,.g3,.g2i{grid-template-columns:1fr}.tbi,.sh{padding:10px}}

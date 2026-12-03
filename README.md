@@ -1,22 +1,22 @@
-# WriteHub v3.0
-Zero-dependency Python >= 3.10 stdlib + ES2022 omni-context writing, exemplar-calibrated rubric, autonomous deep-research, multi-file manuscript systems, LaTeX-safe polishing, and 11-view derivation terminal (`CLI + Web Studio :5292 + TUI + 29 MCP tools + A2A`).
+# WriteHub v4.0
+Modular, physically detachable, zero-dependency Python >= 3.10 stdlib + ES2022 omni-context writing, anti-checklist vitality, 5-index citation verification, multi-file manuscript systems, LaTeX-safe polishing, and 14-view derivation terminal (`CLI + Web Studio :5292 + TUI + 32 MCP tools + 40 MCP prompts + A2A`).
 
 [English](./README.md) | [**简体中文**](./README.zh-CN.md) | [**Architecture**](./ARCHITECTURE.md) | [**Spec**](./SPEC.md) | [**Design**](./DESIGN.md) | [**Changelog**](./CHANGELOG.md)
 
 ## Key Capabilities
-1. **32 Orthogonal Domains (7 Families) & 4-Axis Matrix**: Academic LaTeX/Thesis/Rebuttal, Patent Claims, Security/OSS/API/Agent specs, Legal/GB-T 9704 Gov/Finance/Resume/Crisis PR, Clinical/Courseware/5W1H News/L10n, WeChat/XHS/SKU/SaaS/Microblog/EDM, Video/Drama/Livestream/Keynote, Fiction/Screenplay/Everyday + **40 recipes** & **23 packs**.
-2. **Dynamic Exemplar Calibration & Autonomous Deep Research (`wh recon`, `wh calibrate`, `wh research`)**: Induces task-specific mechanism-guided rubrics from retrieved/supplied exemplars (`arXiv:2608.29856` / `2610.13375`), executes multi-hop recon (`agent-reach` + OpenAlex/GitHub fallbacks), detects cross-source numeric contradictions, maps section gaps, and exports `BibTeX`/`GB/T 7714`.
-3. **Heavy Multi-File Manuscript & Systems Engineering (`wh manuscript`)**: Verifies cross-file `\label`/`\ref`/`\cite`/Markdown links, cross-chapter math symbol & terminology consistency, acronym first-use expansion, ungrounded assertion density, Requirement Traceability Matrix (`RTM`), and TeX/Pandoc build manifests.
-4. **LaTeX, Code & Placeholder-Safe Polisher (`wh polish`) & 16 Plugins**: PUA-masks frontmatter, fences, math (`$`/`$$`), `\cite`/`\ref`, Mermaid, `{var}`/`{{icu}}`/`%s`, URLs, and tables with SHA-256 rollback; 16 plugins incl. `xray_engine`, `dynamic_rubric`, `research_engine`, `manuscript_engine`, `revision_guard`, SAFE claims, Voice-DNA, Ad-Law, and Bradley-Terry Arena.
-5. **11-View Derive & 3-Tier Performance (`wh derive`, `wh bench`)**: Trie C-regex + `DocumentIR` + PEP 273 `plugins.pyz` (`<=50%` size). Measured 3-tier speedups: **>=100x** warm memoized fast-path, **~3x-15x** cold single-pass unseen text, **>=100x** multi-doc unseen batch stream vs v2 CLI.
+1. **Modular & Physically Detachable Micro-Kernel (`modules.json`, `wh module`)**: 6-layer Directed Acyclic Graph (`DAG`: `kernel -> plugins / renderers / adapters -> surfaces -> facade`), 33 hot-swappable units (`READY | DETACHED | SKIPPED | BROKEN`), `<= 400` lines per `.py` file, Spec-vs-Status separation, and SQLite `set_authorizer` table ownership.
+2. **32 Orthogonal Domains (7 Families) & Anti-Checklist Vitality (`vitality_guard`)**: Empirical Chinese/English de-AI tell detection (`arXiv:2605.12474`, `lieflat` 2.83M-char corpus), dialogue-masked fiction rules (`"md": true`), staccato punch exemption, clinical negation conservation, and **651 compiled Trie rules** across **23 packs** + **40 recipes**.
+3. **5-tuple Numeric Entailment, Live 5-Index Citations & `PARL` Rubric (`wh cite-check`, `wh calibrate`, `wh pipeline`)**: Verifies polarity/entity-swap/SI-unit/ratio claims, checks BibTeX/`DOI` records across Crossref/OpenAlex/Semantic Scholar/arXiv/DBLP (`retracted` / `identifier_hijacked` / `citation_laundering` + `GB/T 7714`), runs `zlib` marginal-gain dynamic rubrics, and executes checkpointed Private Use Area (`PUA`) `prepare -> commit` rewrites.
+4. **14-View Native Derivation & Typst/Quarto Manuscript Systems (`wh derive`, `wh manuscript`)**: Emits zero-dep Open Office XML (`OOXML`) `.docx` (`gbt9704` `37/35/28/26mm` twips, `academic`, `memo`), `1080x1440` 3:4 `xhs_svg` decks, `typst_pdf`, 4 WeChat themes, `SRT`, slides, and audits `.md`/`.tex`/`.typ`/`.qmd` cross-references and Requirement Traceability Matrix (`RTM`).
+5. **5-Pillar Governance & >=100x Speed (`wh arch-audit`, `wh eval`, `wh profile`, `wh review-pack`, `wh upgrade-check`)**: Abstract Syntax Tree (`AST`) architecture linter, gold-corpus F1/FPR regression gate, deterministic code-review pack, shadow `VACUUM INTO` migration canary, inline heatmap Studio Canvas + `/api/span-apply` surgical gutter, and `>=100x` warm/batch speedups.
 
 ## Quickstart
 ```bash
-python scripts/pack_pyz.py --verify && python -m writehub.cli doctor --json
-python -m writehub.cli recon --topic "deterministic rubric synthesis" --json
+python -m writehub.cli arch-audit --strict --json && python -m writehub.cli module verify --json
+python -m writehub.cli eval --strict --json
+python -m writehub.cli pipeline examples/sample_brief.md --action polish --json
+python -m writehub.cli cite-check examples/sample_brief.md --offline --json
 python -m writehub.cli manuscript . --domain tech_security_report --json
-python -m writehub.cli polish examples/sample_brief.md --mode formal-safe --json
-python -m writehub.cli bench --iterations 60 --json
 python -m writehub.cli sanitize . --strict --json
 ```
 License: [MIT](./LICENSE)

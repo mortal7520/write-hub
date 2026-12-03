@@ -10,7 +10,7 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  test-and-sanitize:
+  governance-and-tests:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -21,11 +21,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Verify PEP 273 plugins.pyz archive
-        run: python scripts/pack_pyz.py --verify
-      - name: Run unit tests
+      - name: Verify modular architecture and contracts
+        run: |
+          python -m writehub.cli arch-audit --strict --json
+          python -m writehub.cli module verify --json
+      - name: Run gold eval regression harness
+        run: python -m writehub.cli eval --strict --json
+      - name: Run unit test suite
         run: python -m unittest discover -s tests -p "test_*.py" -v
-      - name: Run strict sanitization gate
-        run: python -m writehub.cli sanitize . --strict --json
-      - name: Run speed and footprint benchmark
+      - name: Run manuscript and strict sanitization gates
+        run: |
+          python -m writehub.cli manuscript . --domain tech_security_report --json
+          python -m writehub.cli sanitize . --strict --json
+      - name: Run speed and modular health benchmark
         run: python -m writehub.cli bench --iterations 60 --json

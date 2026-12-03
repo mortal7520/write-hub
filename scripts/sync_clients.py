@@ -10,13 +10,13 @@ def build_rule_block(repo_dir: str = "<write-hub-repo>", home_dir: str = "~/.wri
  cli, loc = (f"{n}\\bin\\wh.cmd", f"{n}\\local") if w else ("wh", f"{n}/local")
  return (
   f"{BEGIN_MARKER}\n## WriteHub Global Writing & Copywriting Policy\n\n"
-  f"Route writing, papers, specs, messages, and copy via **WriteHub v3.0** (`{repo_dir}`, runtime `{home_dir}`, `:5292`, CLI `{cli}`):\n\n"
-  "1. **Omni-Context & 4-Axis Matrix**: Run `wh route`/`brief`/`context-matrix`/`everyday`/`plan-longform` across 32 domains (7 families); keep firewalls strict.\n"
-  "2. **Dynamic Calibrate, Research & Safe Polish**: Run `wh calibrate`/`recon`/`research`/`manuscript` plus `wh fact-lock`/`claim-graph`/`audit`/`xray`; strip cliches & `U+00B7`/`U+30FB` via `wh polish` preserving math/`\\cite`/`{var}`/URLs/tables.\n"
-  "3. **11 Derive Views & 100x Speed**: Derive 11 views via `wh derive`, rank via `wh arena` (40 recipes), verify `wh bench`.\n"
-  f"4. **Autonomy & Hygiene**: Coordinate loosely with CollabHub (`:5290`); keep overlays in `{loc}`; pass `wh sanitize --strict` before release.\n{END_MARKER}"
+  f"Route writing, papers, specs, messages, and copy via **WriteHub v4.0** (`{repo_dir}`, runtime `{home_dir}`, `:5292`, CLI `{cli}`):\n\n"
+  "1. **Omni-Context & 7-Family Craft**: Run `wh route`/`brief`/`context-matrix`/`everyday`/`plan-longform` across 32 domains (7 families) with anti-checklist `vitality_guard` and dialogue-safe masking.\n"
+  "2. **Dynamic Calibrate, Cite-Check & Safe Pipeline**: Run `wh calibrate`/`recon`/`research`/`cite-check`/`manuscript` plus `wh pipeline`/`fact-lock`/`claim-graph`/`audit`/`xray`; strip cliches & `U+00B7`/`U+30FB` via `wh polish` preserving math/`\\cite`/`{var}`/URLs/tables.\n"
+  "3. **14 Derive Views & Detachable Modules**: Derive 14 views (`docx`, `xhs_svg`, `typst_pdf`, WeChat, etc.) via `wh derive`, rank via `wh arena` (40 recipes), toggle slots via `wh module`, verify `wh bench`.\n"
+  f"4. **5-Pillar Governance & Hygiene**: Coordinate loosely with CollabHub (`:5290`); keep overlays in `{loc}`; pass `wh arch-audit --strict`, `wh eval --strict`, and `wh sanitize --strict` before release.\n{END_MARKER}"
  )
-SKILL_MD = "---\nname: write-hub\ndescription: Standalone WriteHub v3.0 omni-context terminal (32 domains, 4-axis matrix, 16 plugins incl. X-Ray/Dynamic Rubric/Deep Research/Manuscript, LaTeX-safe Polisher, 11 derive views, 40 recipes, 29 MCP tools).\n---\n# WriteHub v3.0\nStudio `http://127.0.0.1:5292` (peer to CollabHub `:5290`). Commands: `wh doctor`, `wh brief`, `wh calibrate`, `wh recon`, `wh research`, `wh manuscript`, `wh everyday`, `wh polish`, `wh audit`, `wh xray`, `wh derive`, `wh arena`, `wh bench`, `wh sanitize --strict`.\n"
+SKILL_MD = "---\nname: write-hub\ndescription: Standalone WriteHub v4.0 modular omni-context terminal (32 domains, 33 detachable modules, 17 plugins incl. Vitality/X-Ray/Dynamic Rubric/Deep Research/Manuscript, 5-index Cite Verifier, PUA Pipeline, 14 derive views incl. DOCX/SVG/Typst, 40 recipes, 32 MCP tools + 40 prompts).\n---\n# WriteHub v4.0\nStudio `http://127.0.0.1:5292` (peer to CollabHub `:5290`). Commands: `wh doctor`, `wh module`, `wh brief`, `wh pipeline`, `wh calibrate`, `wh recon`, `wh research`, `wh cite-check`, `wh manuscript`, `wh everyday`, `wh polish`, `wh audit`, `wh xray`, `wh derive`, `wh arena`, `wh bootstrap`, `wh arch-audit --strict`, `wh eval --strict`, `wh bench`, `wh sanitize --strict`.\n"
 def build_mcp_entry(py: str, repo: str, home: str) -> Dict[str, Any]:
  return {"command": py, "args": ["-m", "writehub.cli", "mcp"], "env": {"PYTHONUTF8": "1", "PYTHONPATH": repo, "WRITEHUB_HOME": home, "WRITEHUB_DATA_DIR": str(Path(home) / "data")}}
 def _backup_file(path: Path, backup_dir: Optional[Path]) -> None:
@@ -117,7 +117,7 @@ def merge_claude_settings_hooks(settings_path: Path, python_exe: str, repo_dir: 
  return str(settings_path)
 def _sync_plugin(pd: Path, py: str, repo: str, home: str) -> None:
  (pd / "rules").mkdir(parents=True, exist_ok=True)
- (pd / "plugin.json").write_text(json.dumps({"name": "write-hub-default", "displayName": "WriteHub v3.0 Terminal", "version": "3.0.0", "description": "Omni-context terminal (32 domains, 16 plugins, 40 recipes, :5292).", "license": "MIT", "suggestedPrompts": ["Compile 4-axis brief via WriteHub", "Recon similar exemplars & dynamic rubric", "Polish LaTeX/tables safely", "Run audit + xray + manuscript"]}, ensure_ascii=False, indent=2) + "\n", "utf-8")
+ (pd / "plugin.json").write_text(json.dumps({"name": "write-hub-default", "displayName": "WriteHub v4.0 Modular Terminal", "version": "4.0.0", "description": "Modular detachable omni-context terminal (32 domains, 17 plugins, 14 views, 32 MCP tools, :5292).", "license": "MIT", "suggestedPrompts": ["Compile 4-axis brief via WriteHub", "Run PUA pipeline + vitality guard", "Verify citations across 5 indexes", "Derive native GB/T 9704 DOCX & XHS SVG"]}, ensure_ascii=False, indent=2) + "\n", "utf-8")
  (pd / "hooks.json").write_text(json.dumps({"write-hub-session": {ev: [{"type": "command", "command": _hc(py, repo, home, cli), "timeout": 4}] for ev, cli in (("SessionStart", "session-start"), ("PostToolUse", "post-tool-use"), ("Stop", "stop"))}}, ensure_ascii=False, indent=2) + "\n", "utf-8")
  (pd / "rules" / "AGENTS.md").write_text("---\ntrigger: always_on\n---\n" + build_rule_block(repo, home).replace(BEGIN_MARKER + "\n", "").replace("\n" + END_MARKER, "") + "\n", "utf-8")
  _ws(pd / "skills" / "write-hub" / "SKILL.md")
@@ -154,7 +154,7 @@ def apply_sync(*, target: str, confirm: bool, python_exe: str, repo_dir: str, ho
    upd.extend([_wm(wr / r, blk, bak) for r in (".dsh/AGENTS.md", ".claude/CLAUDE.md", ".codex/AGENTS.md")] + [_ws(wr / s) for s in (".claude/skills/write-hub/SKILL.md", ".codex/skills/write-hub/SKILL.md")])
  return {"dry_run": False, "target": target, "updated": upd, "warnings": warn, "entry": entry}
 def main(argv: Optional[Sequence[str]] = None) -> int:
- ap = argparse.ArgumentParser(description="Sync WriteHub v3.0.")
+ ap = argparse.ArgumentParser(description="Sync WriteHub v4.0.")
  ap.add_argument("--python", default="python"); ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent)); ap.add_argument("--home", default=str(Path.home() / ".writehub"))
  ap.add_argument("--target", choices=["antigravity", "codex", "claude", "workspace", "wsl", "all", "print-only"], default="print-only")
  ap.add_argument("--workspace", default=""); ap.add_argument("--extra-workspace", action="append", default=[]); ap.add_argument("--wsl-distro", default=""); ap.add_argument("--wsl-user", default=""); ap.add_argument("--confirm", "--apply", dest="confirm", action="store_true")

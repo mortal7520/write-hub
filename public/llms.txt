@@ -1,5 +1,9 @@
-# WriteHub v3.0
-Stdlib Python>=3.10 + ES2022 terminal alongside CollabHub (:5290).
-Studio (?demo=1): http://127.0.0.1:5292/ | /health | /.well-known/agent-card.json | /api/bench | /api/traces/otlp
-MCP (/mcp?profile=core|studio|full): 29 tools (12/21/29)
-32 domains, 16 plugins (dynamic_rubric, research_engine, manuscript_engine, xray_engine), safe Polisher, 11 derive views, 40 recipes, <=50% plugins.pyz.
+# WriteHub v4.0
+> Modular, physically detachable, zero-dependency Python >= 3.10 stdlib + ES2022 omni-context writing, anti-checklist vitality, live 5-index citation verification, and 14-view derivation terminal (`:5292`, peer to CollabHub `:5290`).
+
+## Surface Budgets
+- Domains: 32 orthogonal domains across 7 macro-families + 4-axis Context Matrix (`23` packs, `651` rules, dialogue-aware `"md": true`).
+- Modules: 33 detachable units in `modules.json` (`READY | DETACHED | SKIPPED | BROKEN`), `<= 400` LOC per file, zero external runtime dependencies.
+- MCP (`2025-11-25`): 32 tools (`core=13`, `studio=23`, `full=32`), 40 domain/recipe `prompts`, SEP-1865 UI (`ui://write-hub/studio.html`).
+- Derive Views (14): `wechat` (4 themes), `xhs`, `xhs_svg` (`1080x1440` SVG), `docx` (GB/T 9704 / academic / memo OOXML), `typst_pdf`, `short_video`, `srt`, `slides`, `academic_abstract`, `rebuttal_matrix`, `ecommerce`, `overseas_en`, `tech_security`, `general_prose`.
+- Governance CLI: `wh arch-audit --strict`, `wh module verify`, `wh eval --strict`, `wh profile`, `wh review-pack`, `wh upgrade-check`, `wh sanitize . --strict`.

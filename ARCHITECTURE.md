@@ -1,14 +1,13 @@
-# WriteHub Architecture (v3.0.0)
-Standalone Python >= 3.10 stdlib + ES2022 terminal (`:5292`), peer to CollabHub (`:5290`).
+# WriteHub Architecture (v4.0.0)
+Standalone zero-dependency Python >= 3.10 stdlib + ES2022 modular writing terminal (`:5292`), peer to CollabHub (`:5290`).
 
-## Layered Design
-- **L0 Surfaces**: CLI (`36` cmds) | Studio `:5292` (`?demo=1`) | TUI | MCP (`29` tools) | A2A | `/llms.txt` | Hooks & HUD
-- **L1 Omni-Context (`registry.py`, `recipes.py`, `longform_planner.py`)**: 32 domains across 7 families, 4-axis Context Matrix, 40 recipes, STORM+AgentWrite DAG
-- **L2 Automaton Kernel (`fast_core.py`, `rule_engine.py`)**: Single-pass `DocumentIR`, `bisect_right` line index, Prefix-Trie `_sre` automaton, epoch-guarded LRU (`>=100x` warm & batch, `~3x-15x` cold single-pass)
-- **L3 Polisher & SAFE (`polisher.py`, `claim_graph.py`)**: PUA-invariant masking + rollback (`formal-safe` math/table lock) + unit-bound atomic claim verification (`[NEED: ...]`)
-- **L4 16 Plugins (`writehub/plugins.pyz` PEP 273 + loose core)**: `dynamic_rubric`, `research_engine`, `manuscript_engine`, `xray_engine`, `revision_guard`, `stylometry_v2`, `voice_dna`, `editorial_council`, `compliance_guard`, `conversion_engine`, `span_lock`, `script_bridge`, `degeneration_guard`, `translationese_guard`, `preference_learner`, `copy_arena`
-- **L5 Derive & Storage (`deriver.py`, `store.py`)**: 11 views (`wechat` 4 themes, `xhs`, `short_video`, `srt`, `slides`, `academic_abstract`, `rebuttal_matrix`, `ecommerce`, `overseas_en`, `tech_security`, `general_prose`) + SQLite WAL/FTS5 (calibration specs, research dossiers, memories, voice) + OTLP
-- **L6 Isolation (`sanitize_audit.py`)**: Scans loose files + `.pyz`/`.zip` members; local overlays stay in `$WRITEHUB_HOME/local/`
+## 6-Layer Detachable Micro-Kernel (`modules.json`)
+- **L0 Kernel (`writehub/kernel/`)**: `fast_core.py` (`DocumentIR`, `blake2s` cache), `tokenizer.py` (CJK+Latin reading-beat + `PMI` compounds), `_pack_compiler.py` & `rule_engine.py` (Prefix-Trie `_sre` + `"md"` dialogue mask, `651` rules), `_quant.py` & `evidence_lock.py`, `transcreate_ir.py`, `store.py` + `migrations.py` (`user_version=4`), `module_bus.py`, `arch_linter.py`, `telemetry.py`, `sanitize_audit.py`.
+- **L1 Specialist Plugins (`writehub/plugins/`, 17 detachable slots)**: `vitality_guard`, `dynamic_rubric` (`zlib` `NCD` + `PARL`), `research_engine`, `manuscript_engine` (`.md`/`.tex`/`.typ`/`.qmd` + Requirement Traceability Matrix (`RTM`)), `xray_engine`, `revision_guard` (negation & epistemic locks), `claim_graph` (5-tuple numeric entailment), `canon_engine` (incremental delta + opt-in `SVO`), `stylometry_v2`, `voice_dna`, `editorial_council`, `compliance_guard`, `conversion_engine`, `span_lock`, `script_bridge`, `degeneration_guard`, `translationese_guard`, `preference_learner` (`CIPHER` $k$-NN), `copy_arena` (5-judge Bradley-Terry), `polisher_core` + `rewrite_runner` (`163` reversible passes + Private Use Area (`PUA`) checkpoints).
+- **L2 Renderers (`writehub/renderers/`)**: Zero-dep Open Office XML (`OOXML`) `docx_native` (`gbt9704` / `academic` / `memo`), `svg_cards.py` (`1080x1440` `SVG`), WeChat 4-theme HTML, `SRT`, slides.
+- **L3 External Adapters (`writehub/adapters/`)**: `cite_verifier` (Crossref/OpenAlex/S2/arXiv/DBLP + `GB/T 7714`), `wsc_bridge` (`WebSearchCrawl` / `agent-reach`), `collab_bridge` (`CollabHub` `:5290` consensus), `typst_compiler`.
+- **L4 Surfaces (`writehub/surfaces/`)**: `CLI`, `HTTP` `:5292` (`canvas.js` + `gutter.js` + `/api/span-apply` + `<2ms` `/api/hook`), `MCP` `2025-11-25` (`32` tools + `40` prompts + `SEP-1865` UI), `pipeline.py`, `deriver.py` (`14` views), `bootstrap.py`, `inspector.py`, `TUI`.
+- **L5 Compat Facades (`writehub/*.py`)**: Thin `<= 40` LOC re-export shims preserving every v1-v3 public import (`tombstones`: `writehub/plugins.pyz`, `scripts/pack_pyz.py`).
 
-## 7 Macro-Families (32 Domains)
-Academic/IP (4) | Tech/Agent (4) | Biz/Gov/Legal (6) | Med/Edu/News/L10n (4) | Media/Commerce (6) | AV/Spoken (4) | Narrative/Everyday (4)
+## 5 Governance Pillars
+Audit (`wh arch-audit --strict`) | Eval (`wh eval --strict`) | Profile (`wh profile`) | Review (`wh review-pack`) | Upgrade (`wh upgrade-check`)

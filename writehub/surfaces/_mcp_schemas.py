@@ -1,0 +1,146 @@
+"""MCP JSON-RPC tool schemas, profile filters, SEP-1865 UI bundler & TOON encoder."""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+from ..kernel.fast_core import repo_root
+
+_TOOL_ROWS = """
+writehub_doctor|Inspect health, 32 domains, 23 packs, 16 plugins & overlays.||
+writehub_route|Route prompt across 32 domains.|prompt|prompt,domain_id,channel
+writehub_brief|Compile pre-write brief, 4-axis matrix & EvidenceLedger.|prompt|prompt,domain_id,channel,audience,evidence_text,draft_text,voice_sample,target_length:i,calibration_spec:o,research_dossier:o
+writehub_lint|Run Trie/Vale packs & hygiene checks.|text,domain_id|text,domain_id,extra_packs:@s
+writehub_fact_lock|Verify numbers/versions against EvidenceLedger.|evidence_text,draft_text|evidence_text,draft_text,strict_provenance:b
+writehub_derive|Derive 11 views from canonical master.|master_text,targets|master_text,targets:@s,title,evidence_text,wechat_theme:[classic/tech/warm/minimal]
+writehub_audit|Run 6-gate audit (rules, firewalls, claim graph, 16 plugins incl. X-Ray, rubric, research, manuscript).|text,domain_id|text,domain_id,evidence_text,strict_provenance:b,calibration_spec:o,dossier:o,manuscript_files:o,requirements:@s,exemplars:@s,strict_calibration:b
+writehub_polish|Polish prose keeping code, LaTeX, tables, URLs & placeholders.|text|text,domain_id,mode:[subtle/balanced/full/voice-match/formal-safe],quote_mode:[keep/corner/curly],apply_learned:b
+writehub_everyday|Build everyday writing blueprint by recipient & intent.|prompt|prompt,recipient,intent,tone,key_points,language
+writehub_sanitize|Audit repo for secrets, local paths, copyleft or middle dots.||path,extra_denylist:@s,strict:b
+writehub_xray|Academic cite/BibTeX, patent, GB/T 9704, clinical, l10n & span rewrites.|text|text,domain_id,source_text
+writehub_context_matrix|Compile 4-axis matrix (domain x audience x medium x shift).|domain_id|domain_id,audience,medium,register_shift,goal
+writehub_voice_dna|Extract Voice-DNA or audit drift.|text|text,domain_id,reference_text
+writehub_learn_diff|Learn style preferences from diffs or AnchorWheel.||before_text,after_text,domain_id,from_anchor_wheel:b,source_label
+writehub_plan_longform|Compile STORM/IMRaD/Patent/AgentWrite word-budget DAG.|prompt|prompt,domain_id,target_words:i,evidence_text,perspectives:@s,calibration_spec:o,research_dossier:o
+writehub_claim_graph|Verify atomic factual claims against EvidenceLedger.|draft_text|draft_text,evidence_text,strict_provenance:b
+writehub_recipes|List, search, or inspect 40 writing workflows.||query,slug,category,domain_id
+writehub_memory|Query or upsert governed FTS5/BM25 memories.||action:[list/search/upsert],query,slug,kind,domain_id,title,body,tags:@s,trust_tier:[speculative/observed/verified],supersedes_slug,limit:i
+writehub_revision_check|Enforce deletion budget, cut-log, stock tells & glossary.|before_text,after_text|before_text,after_text,domain_id,budget:[light/medium/heavy],cut_log:@o,glossary:@o
+writehub_calibrate|Induce/evaluate exemplar-calibrated dynamic rubric without fixed rules.||draft_text,domain_id,goal,audience,exemplars:@s,anti_exemplars:@s,calibration_spec:o,strict_calibration:b
+writehub_recon|Autonomously research similar exemplars, build recon queries & induce rubric.|topic|topic,domain_id,draft_text,sources:@o,anti_sources:@o,allow_live_web:b,max_results:i,goal,audience
+writehub_batch|Batch audit/polish directory or in-memory documents.||directory,action:[audit/polish],domain_id,mode,pattern,in_place:b,confirm_write:b,documents:@o
+writehub_bench|Benchmark speed (>=100x) and modular health (<=400 LOC, 0 deps) vs v2.0.||iterations:i
+writehub_canon_check|Validate CanonIR consistency, knowledge floors & hygiene.|canon_ir|canon_ir:o,unit_texts:o,commits:@o
+writehub_collab_status|Probe sibling CollabHub service offline-safely.||
+writehub_collab_handoff|Run audit & build SHA-256 CollabHub handoff + blind review.|text,domain_id|text,domain_id,evidence_text,push_collabhub:b
+writehub_arena|Compile 14-module funnel or rank 2-16 variants via Bradley-Terry.||variants:@s,product_summary,domain_id,evidence_text,awareness_stage,target_channel
+writehub_deep_research|Multi-hop OpenScholar/RAPID/DataSTORM dossier, contradictions & citations.|topic|topic,domain_id,draft_text,sources:@o,max_hops:i,allow_live_web:b,goal
+writehub_manuscript|Multi-file LaTeX/Markdown linker, symbol consistency, RTM & build check.||project_dir,files:o,domain_id,requirements:@s,glossary:@s
+writehub_modules|Inspect, verify, enable, disable, or swap detachable v4.0 modules & capability slots.||action:[list/status/verify/enable/disable/swap],module_id,slot,provider_id,include_disabled:b
+""".strip().splitlines()
+
+
+def _parse_schema(fields: str) -> Dict[str, Any]:
+    props: Dict[str, Any] = {}
+    for tok in (x for x in fields.split(",") if x):
+        k, _, tp = tok.partition(":")
+        if tp.startswith("[") and tp.endswith("]"):
+            props[k] = {"type": "string", "enum": tp[1:-1].split("/")}
+        elif tp == "@s":
+            props[k] = {"type": "array", "items": {"type": "string"}}
+        elif tp == "@o":
+            props[k] = {"type": "array", "items": {"type": "object"}}
+        else:
+            props[k] = {"type": {"i": "integer", "b": "boolean", "o": "object"}.get(tp, "string")}
+    props["_format"] = {"type": "string", "enum": ["json", "toon"]}
+    return props
+
+
+def _load_tools() -> List[Dict[str, Any]]:
+    out = []
+    for row in _TOOL_ROWS:
+        nm, desc, req, flds = row.split("|")
+        sc: Dict[str, Any] = {"type": "object", "properties": _parse_schema(flds)}
+        if req:
+            sc["required"] = req.split(",")
+        out.append({"name": nm, "description": desc, "inputSchema": sc})
+    return out
+
+
+_MCP_TOOLS = _load_tools()
+_CORE_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:12])
+_STUDIO_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:21])
+_MCP_RESOURCES = [
+    {
+        "uri": "ui://write-hub/studio.html",
+        "name": "WriteHub v4.0 Studio",
+        "description": "6-workspace omni-context studio (32 domains, 16 plugins, 11 derive targets, 40 recipes).",
+        "mimeType": "text/html;profile=mcp-app",
+        "_meta": {
+            "ui": {"resourceUri": "ui://write-hub/studio.html"},
+            "com.google.antigravity/ui": {"entrypoint": "aux_pane", "global": True},
+        },
+    },
+    {
+        "uri": "ui://write-hub/brief-strip.html",
+        "name": "WriteHub Brief Strip",
+        "description": "Pre-write blueprint card.",
+        "mimeType": "text/html;profile=mcp-app",
+    },
+]
+
+
+def norm_mcp_profile(profile: Optional[str] = None) -> str:
+    p = (profile or os.environ.get("WRITEHUB_MCP_PROFILE", "full")).strip().lower()
+    if p not in ("core", "studio", "full"):
+        raise ValueError(f"Unsupported MCP profile '{p}'. Choose: core, studio, full.")
+    return p
+
+
+def list_mcp_tools(profile: Optional[str] = None) -> List[Dict[str, Any]]:
+    p = norm_mcp_profile(profile)
+    return list(_MCP_TOOLS) if p == "full" else [t for t in _MCP_TOOLS if t["name"] in (_CORE_TOOLS if p == "core" else _STUDIO_TOOLS)]
+
+
+def _render_ui(uri: str) -> Optional[str]:
+    if uri == "ui://write-hub/studio.html":
+        pub = repo_root() / "public"
+        if (idx := pub / "index.html").is_file():
+            raw = idx.read_text(encoding="utf-8")
+            if (fp := pub / "styles.css").is_file():
+                css = fp.read_text(encoding="utf-8")
+                raw = re.sub(r'<link\s+rel="stylesheet"\s+href="styles\.css"\s*/?>', lambda _: f"<style>\n{css}\n</style>", raw)
+            if (fp := pub / "app.js").is_file():
+                js = fp.read_text(encoding="utf-8")
+                raw = re.sub(r'<script\s+src="app\.js"></script>', lambda _: f"<script>\n{js}\n</script>", raw)
+            return raw
+        return "<!doctype html><html><body><h1>WriteHub Studio</h1><p>Run wh serve --port 5292.</p></body></html>"
+    if uri == "ui://write-hub/brief-strip.html":
+        return (
+            "<!doctype html><html><head><style>body{font-family:sans-serif;background:#faf8f4;color:#181715;padding:12px}</style></head>"
+            "<body><strong>WriteHub v4.0</strong><p>32 domains | 16 plugins | 40 recipes</p>"
+            "<script>window.addEventListener('message',e=>{if(e.data&&e.data.method==='ui/initialize')window.parent.postMessage({jsonrpc:'2.0',id:e.data.id,result:{ready:true}},'*');});</script>"
+            "</body></html>"
+        )
+    return None
+
+
+def _to_toon(obj: Any, ind: int = 0) -> str:
+    pad = "  " * ind
+    if isinstance(obj, Mapping):
+        return "\n".join(f"{pad}{k}:\n{_to_toon(v, ind + 1)}" if isinstance(v, (Mapping, list, tuple)) and v else f"{pad}{k}: {v}" for k, v in obj.items())
+    if isinstance(obj, (list, tuple)):
+        return "\n".join(f"{pad}-\n{_to_toon(x, ind + 1)}" if isinstance(x, (Mapping, list, tuple)) else f"{pad}- {x}" for x in obj)
+    return f"{pad}{obj}"
+
+
+def normalize_str_seq(val: Any) -> Tuple[str, ...]:
+    if val is None:
+        return ()
+    if isinstance(val, str):
+        return (val.strip(),) if val.strip() else ()
+    if isinstance(val, (list, tuple, set)):
+        return tuple(str(x).strip() for x in val if str(x).strip())
+    return (s,) if (s := str(val).strip()) else ()

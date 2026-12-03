@@ -1,0 +1,163 @@
+"""Narrative CanonIR state, propagation debt & homophone hygiene engine."""
+
+from __future__ import annotations
+import re
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+
+MODULE_MANIFEST = {
+    "id": "canon_engine",
+    "slot": "plugin",
+    "version": "4.0.0",
+    "capabilities": ['canon_engine:validate', 'canon_engine:name_hygiene'],
+    "uses_slots": [],
+    "fallback": "detach_and_return_receipt",
+}
+
+GENERIC_TEMPLATE_BANLIST: Tuple[str, ...] = (
+    "陆砚深", "周砚深", "顾沉舟", "傅沉渊", "傅斯年", "陆景深", "顾夜寒",
+    "萧景琰", "谢临渊", "裴九砚", "陆隽深", "林晚", "苏晚", "苏念",
+    "沈清欢", "苏清颜", "沈知意", "姜晚", "林栀", "林薇薇", "白柔",
+    "陈默", "叶辰", "沈惊鸿", "小满", "顾承泽", "国栋", "瀚古拍卖",
+)
+_HOMOPHONES = ("舟周洲州昼", "川穿传船", "陈沉晨尘臣辰", "程城成诚承", "衡恒横", "陆路露鹿录", "林临琳霖", "宁凝柠", "穗岁碎遂", "明名铭鸣", "远元原源圆", "三山杉", "平萍评瓶", "清青轻倾", "宇雨语羽", "轩宣玄", "涵寒韩", "泽哲则")
+_CHAR_TO_KEY = {ch: f"G{gid}" for gid, grp in enumerate(_HOMOPHONES) for ch in grp}
+def _tail_phonetic_key(name: str) -> Optional[str]:
+    cl = re.sub(r"^小", "", name.strip())
+    return _CHAR_TO_KEY.get(cl[-1], f"C:{cl[-1]}") if cl else None
+def audit_name_hygiene(cast_names: Sequence[str], body_text: str = "", *, extra_banned: Sequence[str] = ()) -> Dict[str, Any]:
+    banned = set(GENERIC_TEMPLATE_BANLIST) | {str(x) for x in extra_banned if str(x).strip()}
+    issues: List[Dict[str, Any]] = [{"code": "banned-template-name", "name": nm, "message": f"Cast name '{nm}' hits template banlist."} for nm in cast_names if nm in banned]
+    if body_text:
+        issues.extend({"code": "banned-template-name-in-prose", "name": bn, "message": f"Prose contains template name '{bn}'."} for bn in sorted(banned) if bn in body_text)
+    cands = list(dict.fromkeys(str(n).strip() for n in cast_names if str(n).strip()))
+    if body_text:
+        for m in re.finditer(r"小([\u4e00-\u9fff])", body_text):
+            if (tok := "小" + m.group(1)) not in cands:
+                cands.append(tok)
+    buckets: Dict[str, List[str]] = {}
+    for nm in cands:
+        if (tk := _tail_phonetic_key(nm)):
+            buckets.setdefault(tk, []).append(nm)
+    for k, grp in buckets.items():
+        if len(grp) >= 2:
+            issues.append({"code": "homophone-name-collision", "phonetic_key": k, "names": grp, "message": f"Names share phonetic tail [{k}]: {', '.join(grp)}"})
+    return {"passed": not issues, "issues": issues}
+class CanonStateEngine:
+    def __init__(self, commits: Sequence[Mapping[str, Any]] = ()) -> None:
+        self.commits: List[Dict[str, Any]] = sorted([dict(c) for c in commits], key=lambda item: int(item.get("unit", 0)))
+    def state_at(self, unit_index: int) -> Dict[str, Any]:
+        locs, inv, inj, unlocked, seen_k, open_p, res_p, rules = {}, {}, {}, [], set(), {}, {}, {}
+        last_u, story_day = 0, 0
+        for c in self.commits:
+            u = int(c.get("unit", 0))
+            if u > unit_index:
+                break
+            last_u = u
+            if c.get("story_day") is not None:
+                story_day = int(c["story_day"])
+            for actor, loc in dict(c.get("locations", {})).items():
+                locs[str(actor)] = str(loc)
+            for d in c.get("inventory_deltas", ()):
+                pid = str(d.get("prop_id", "")).strip()
+                if not pid:
+                    continue
+                act = str(d.get("action", "acquire")).lower()
+                if act in ("acquire", "transfer", "craft"):
+                    inv[pid] = {"owner": str(d.get("owner", "")), "material": str(d.get("material", "")), "status": "active", "acquired_unit": u, "note": str(d.get("note", ""))}
+                elif act in ("consume", "lost", "destroyed") and pid in inv:
+                    inv[pid]["status"] = act
+                    inv[pid]["closed_unit"] = u
+            for ir_rec in c.get("injury_deltas", ()):
+                actor = str(ir_rec.get("actor", "")).strip()
+                if not actor:
+                    continue
+                st, arr = str(ir_rec.get("status", "active")).lower(), inj.setdefault(actor, [])
+                if st == "healed":
+                    knd = str(ir_rec.get("kind", "")).strip()
+                    for rec in arr:
+                        if not knd or rec.get("kind") == knd:
+                            rec.update({"status": "healed", "healed_unit": u})
+                else:
+                    arr.append({"kind": str(ir_rec.get("kind", "")), "status": st, "unit": u, "recovery_min_unit": ir_rec.get("recovery_min_unit")})
+            for fid in c.get("knowledge_unlocked", ()):
+                if (s := str(fid).strip()) and s not in seen_k:
+                    seen_k.add(s)
+                    unlocked.append(s)
+            for prm in c.get("promise_deltas", ()):
+                pr_id = str(prm.get("promise_id", "")).strip()
+                if not pr_id:
+                    continue
+                st = str(prm.get("status", "open")).lower()
+                entry = {"promise_id": pr_id, "summary": str(prm.get("summary", "")), "unit": u, "status": st}
+                (res_p if st == "resolved" else open_p)[pr_id] = entry
+                if st == "resolved":
+                    open_p.pop(pr_id, None)
+            for rc in c.get("prop_rule_changes", ()):
+                if (tg := str(rc.get("target", "")).strip()):
+                    rules[tg] = {"target": tg, "rule": str(rc.get("rule", "")), "unit": u}
+        return {"as_of_unit": last_u, "story_day": story_day, "locations": locs, "inventory": inv, "injuries": inj, "unlocked_knowledge": unlocked, "open_promises": open_p, "resolved_promises": res_p, "prop_rules": rules}
+    def collect_propagation_debts(self) -> List[Dict[str, Any]]:
+        debts, fp, fr, held = [], {}, {}, set()
+        for c in self.commits:
+            u = int(c.get("unit", 0))
+            for d in c.get("inventory_deltas", ()):
+                pid, act = str(d.get("prop_id", "")).strip(), str(d.get("action", "acquire")).lower()
+                if not pid:
+                    continue
+                if act == "use" and pid not in held:
+                    debts.append({"debt_type": "ungrounded-prop-use", "source_unit": u, "target": pid, "affected_units": list(range(1, u)), "message": f"Unit {u} uses prop '{pid}' with no prior acquire commit."})
+                elif act in ("acquire", "transfer", "craft"):
+                    held.add(pid)
+                    fp.setdefault(pid, u)
+                elif act in ("consume", "lost", "destroyed"):
+                    held.discard(pid)
+            for rc in c.get("prop_rule_changes", ()):
+                if not (tg := str(rc.get("target", "")).strip()):
+                    continue
+                pu, ep = fr.get(tg) or fp.get(tg), [int(x) for x in rc.get("affects_prior_units", ()) if int(x) < u]
+                if (pu is not None and pu < u) or ep:
+                    aff = sorted(set(ep + ([pu] if pu is not None and pu < u else [])))
+                    debts.append({"debt_type": "retroactive-rule-change", "source_unit": u, "target": tg, "affected_units": aff, "message": f"Unit {u} modifies rule for '{tg}', requiring audit of prior units {aff}."})
+                fr.setdefault(tg, u)
+        return debts
+    def audit_strand_weave(self, *, max_gap_units: int = 3) -> Dict[str, Any]:
+        last, counts, issues = {}, {"quest": 0, "fire": 0, "constellation": 0}, []
+        for c in self.commits:
+            u = int(c.get("unit", 0))
+            for s in (str(x).lower() for x in c.get("strands", ())):
+                if s in counts:
+                    counts[s] += 1
+                if s in last and u - last[s] > max_gap_units:
+                    issues.append(f"Strand '{s}' silent for {u - last[s]} units.")
+                last[s] = u
+        if len(self.commits) >= 3 and counts["quest"] == 0:
+            issues.append("Over >=3 units without Quest progression commit.")
+        if len(self.commits) >= 4 and counts["fire"] == 0:
+            issues.append("Over >=4 units without Fire conflict commit.")
+        return {"passed": not issues, "counts": counts, "issues": issues}
+    def audit_svo_nodes(self) -> Dict[str, Any]:
+        issues = [f"Unit {int(c.get('unit', 0))} missing structural SVO node '{role}'." for c in self.commits for role in ("CBN", "CPN", "CEN") if not (c.get("svo_nodes") or {}).get(role)]
+        return {"passed": not issues, "units_checked": len(self.commits), "issues": issues}
+def validate_canon_consistency(canon_ir: Mapping[str, Any], unit_texts: Optional[Mapping[int, str]] = None, *, commits: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    findings, texts = [], dict(unit_texts or {})
+    for fact in canon_ir.get("knowledge_ledger", ()):
+        if not isinstance(fact, Mapping):
+            continue
+        fid, fl = str(fact.get("fact_id", "fact")), int(fact.get("reveal_floor_unit", 9999))
+        pats = [str(p) for p in fact.get("forbidden_premature_leak_patterns", ()) if str(p)]
+        for unit, txt in sorted(texts.items()):
+            if unit < fl:
+                for p in pats:
+                    if p in txt:
+                        findings.append({"code": "premature-knowledge-leak", "severity": "blocking", "unit": unit, "fact_id": fid, "message": f"Unit {unit} leaks '{fid}' before floor={fl}: '{p}'."})
+    cast = [str(c.get("name", cid)) for cid, c in dict(canon_ir.get("characters", {})).items() if isinstance(c, Mapping)]
+    for iss in audit_name_hygiene(cast, "\n".join(texts.values()))["issues"]:
+        findings.append({"code": iss["code"], "severity": "blocking", "unit": 0, "message": iss["message"]})
+    debts, svo_res = [], {"passed": True, "issues": []}
+    if commits:
+        eng = CanonStateEngine(commits)
+        debts = eng.collect_propagation_debts()
+        findings.extend({"code": d["debt_type"], "severity": "blocking", "unit": d["source_unit"], "message": d["message"]} for d in debts)
+        svo_res = eng.audit_svo_nodes()
+        findings.extend({"code": "missing-svo-node", "severity": "review_required", "unit": 0, "message": msg} for msg in svo_res["issues"])
+    return {"passed": not any(f["severity"] == "blocking" for f in findings), "units_checked": len(texts), "propagation_debts": debts, "svo": svo_res, "findings": findings}

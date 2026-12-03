@@ -1,0 +1,212 @@
+"""Unified 6-gate terminal auditor with detachable module receipts."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from ..kernel.contracts import (
+    EvidenceLedger,
+    PEER_PLUGIN_SPECS,
+    SCHEMA_VERSION,
+    TerminalAuditReport,
+    _load_overlay_ref,
+    run_discovered_plugins,
+)
+from ..kernel.fast_core import DocumentIR, _fast_key, memoize_call, parse_doc
+from ..kernel.module_bus import invoke_capability, is_module_enabled, override_state_signature
+from ..kernel.registry import check_firewalls_and_blacklist
+from ..kernel.rule_engine import builtin_packs_gen, lint_text
+
+MODULE_MANIFEST = {
+    "id": "auditor",
+    "slot": "surface",
+    "version": "4.0.0",
+    "capabilities": ["surface:run_unified_audit", "surface:audit_batch_fast"],
+    "uses_slots": ["nli_verifier"],
+    "fallback": "kernel_lint_only",
+}
+
+
+def filter_editorial_objections(
+    all_findings: Sequence[Mapping[str, Any]],
+    blocking_reasons: Sequence[str],
+) -> List[Dict[str, Any]]:
+    order = {"blocking": 0, "review_required": 1, "advisory": 2}
+    seen: set[tuple[int, str]] = set()
+    filtered: List[Dict[str, Any]] = []
+    has_blocking = len(blocking_reasons) > 0
+    for f in sorted(all_findings, key=lambda x: (order.get(str(x.get("severity", "advisory")), 2), int(x.get("line", 1) or 1))):
+        sev = str(f.get("severity", "advisory"))
+        if has_blocking and sev == "advisory":
+            continue
+        ln = int(f.get("line", 1) or 1)
+        rid = str(f.get("rule_id") or f.get("code") or "rule")
+        if (ln, rid) in seen:
+            continue
+        seen.add((ln, rid))
+        filtered.append({
+            "severity": sev, "line": ln, "target": rid,
+            "action": str(f.get("suggestion") or f.get("need_action") or f.get("message") or ""),
+            "guardrail": "Fix the specific span directly without adding defensive apologies or disclaimers.",
+        })
+        if len(filtered) >= 12:
+            break
+    return filtered
+
+
+def _collect_blocking(
+    lint_rep: Any, fw_rep: Mapping[str, Any], ev_rep: Optional[Mapping[str, Any]],
+    plugin_summaries: Sequence[Mapping[str, Any]], plugin_findings: Sequence[Any],
+) -> List[str]:
+    reasons: List[str] = []
+    if not lint_rep.passed:
+        reasons.extend(f"[{f.pack}/{f.rule_id}:L{f.line}] {f.message}" for f in lint_rep.findings if f.severity == "blocking")
+    if not fw_rep.get("passed", True):
+        reasons.extend(f"[{f.get('code')}:L{f.get('line', 1)}] {f.get('message')}" for f in fw_rep.get("findings", ()) if f.get("severity") == "blocking")
+    if ev_rep is not None and not ev_rep.get("passed", True):
+        reasons.extend(f"[{f.get('code')}] {f.get('message')}" for f in ev_rep.get("findings", ()) if f.get("severity") == "blocking")
+    reasons.extend(f"[{pf.pack}/{pf.rule_id}:L{pf.line}] {pf.message}" for pf in plugin_findings if pf.severity == "blocking")
+    reasons.extend(f"[{ps.get('module')}] Plugin reported failed check." for ps in plugin_summaries if ps.get("passed") is False and ps.get("findings_count", 0) == 0)
+    return reasons
+
+
+def run_unified_audit(
+    text: str,
+    domain_id: str,
+    *,
+    evidence_text: Optional[str] = None,
+    evidence_ledger: Optional[EvidenceLedger] = None,
+    packs_dir: Optional[Path] = None,
+    extra_packs: Sequence[str] = (),
+    overlay: Optional[Mapping[str, Any]] = None,
+    strict_provenance: bool = True,
+    require_anchor_retention: bool = False,
+    context: Optional[Mapping[str, Any]] = None,
+    doc_ir: Optional[DocumentIR] = None,
+    calibration_spec: Optional[Mapping[str, Any]] = None,
+    dossier: Optional[Mapping[str, Any]] = None,
+    manuscript_files: Optional[Mapping[str, str]] = None,
+    requirements: Optional[Sequence[Any]] = None,
+    pack_memo: Optional[Dict[Any, Any]] = None,
+) -> TerminalAuditReport:
+    ov = overlay if overlay is not None else _load_overlay_ref()
+    can_memo = (
+        evidence_ledger is None and packs_dir is None and overlay is None and doc_ir is None
+        and not context and calibration_spec is None and dossier is None
+        and manuscript_files is None and not requirements and pack_memo is None
+    )
+
+    def _run() -> TerminalAuditReport:
+        ir = doc_ir if doc_ir is not None else parse_doc(text)
+        lint_rep = lint_text(text, domain_id, packs_dir=packs_dir, extra_packs=extra_packs, overlay=ov, doc_ir=ir, pack_memo=pack_memo)
+        fw_rep = check_firewalls_and_blacklist(text, domain_id, overlay=ov, doc_ir=ir)
+        receipts: List[Dict[str, Any]] = []
+        ledger = evidence_ledger
+        ev_raw = evidence_text if (evidence_text is not None and evidence_text.strip()) else (str(dossier.get("evidence_text") or "") if isinstance(dossier, Mapping) else "")
+        if ledger is None and ev_raw.strip():
+            ev_call = invoke_capability(
+                "evidence_lock:extract_ledger",
+                {"source_text": ev_raw, "source_label": "dossier" if evidence_text is None and isinstance(dossier, Mapping) else "evidence"},
+                fallback_fn=lambda: None,
+            )
+            ledger = ev_call["result"]
+            receipts.append({"module_id": "evidence_lock", "status": "DETACHED" if ev_call["used_fallback"] else "READY"})
+        else:
+            receipts.append({"module_id": "evidence_lock", "status": "READY" if is_module_enabled("evidence_lock") else "DETACHED"})
+        if ledger is not None:
+            v_call = invoke_capability(
+                "evidence_lock:verify",
+                {"draft_text": text, "ledger": ledger, "strict_provenance": strict_provenance, "require_anchor_retention": require_anchor_retention},
+                fallback_fn=lambda: {"passed": True, "locked_facts_count": len(ledger.facts), "draft_facts_count": 0, "dropped_anchors": [], "ungrounded_claims": [], "blocking_count": 0, "findings": [], "need_unlocks": []},
+            )
+            ev_rep = dict(v_call["result"])
+            cg_call = invoke_capability(
+                "claim_graph:build",
+                {"draft_text": text, "evidence_ledger": ledger, "strict_provenance": strict_provenance, "doc_ir": ir},
+                fallback_fn=lambda: {"schema_version": SCHEMA_VERSION, "skipped": True, "passed": True, "claims_count": 0, "nodes": [], "edges": []},
+            )
+            cg = dict(cg_call["result"])
+            receipts.append({"module_id": "claim_graph", "status": "DETACHED" if cg_call["used_fallback"] else "READY"})
+            ev_rep["claim_graph"] = cg
+            if strict_provenance and not cg.get("passed", True):
+                ev_rep["passed"] = False
+                for nd in cg.get("nodes", ()):
+                    if nd.get("status") in ("contradicted", "unverified"):
+                        ev_rep["blocking_count"] = int(ev_rep.get("blocking_count", 0)) + 1
+                        na = nd.get("need_action", "")
+                        if na and na not in ev_rep["need_unlocks"]:
+                            ev_rep["need_unlocks"].append(na)
+                        ev_rep["findings"].append({"code": f"claim-graph-{nd['status']}", "severity": "blocking", "line": nd.get("line", 1), "message": f"Claim {nd.get('claim_id', '')} ({nd['status']}): {nd.get('conflict') or nd.get('text', '')[:80]}", "observed": nd.get("text", "")[:80], "need_action": na})
+        else:
+            cg_call = invoke_capability(
+                "claim_graph:build",
+                {"draft_text": text, "evidence_text": "", "strict_provenance": False, "doc_ir": ir},
+                fallback_fn=lambda: {"schema_version": SCHEMA_VERSION, "skipped": True, "claims_count": 0, "nodes": [], "edges": []},
+            )
+            cg = dict(cg_call["result"])
+            receipts.append({"module_id": "claim_graph", "status": "DETACHED" if cg_call["used_fallback"] else "READY"})
+            ev_rep = {"passed": True, "locked_facts_count": 0, "draft_facts_count": 0, "dropped_anchors": [], "ungrounded_claims": [], "blocking_count": 0, "findings": [], "need_unlocks": [], "skipped": True, "claim_graph": cg}
+        plugin_ctx: Dict[str, Any] = {"_doc_ir": ir, "register": lint_rep.register, "metrics": lint_rep.metrics, "_module_receipts": receipts}
+        if context:
+            plugin_ctx.update(context)
+            plugin_ctx["_doc_ir"] = ir
+            plugin_ctx["register"] = context.get("register", lint_rep.register)
+            plugin_ctx["metrics"] = context.get("metrics", lint_rep.metrics)
+            plugin_ctx["_module_receipts"] = receipts
+        if calibration_spec is not None:
+            plugin_ctx["calibration_spec"] = dict(calibration_spec)
+        elif isinstance(dossier, Mapping) and isinstance(dossier.get("calibration_spec"), Mapping) and int(dossier["calibration_spec"].get("exemplar_count", 0) or 0) > 0:
+            plugin_ctx["calibration_spec"] = dict(dossier["calibration_spec"])
+        if dossier is not None:
+            plugin_ctx["dossier"] = dict(dossier)
+        if manuscript_files is not None:
+            plugin_ctx["manuscript_files"] = dict(manuscript_files)
+        if requirements:
+            plugin_ctx["requirements"] = list(requirements)
+        plugin_summaries, plugin_findings = run_discovered_plugins(text, domain_id, plugin_ctx)
+        blocking_reasons = _collect_blocking(lint_rep, fw_rep, ev_rep, plugin_summaries, plugin_findings)
+        lint_dict = lint_rep.to_dict()
+        pf_dicts = [pf.to_dict() for pf in plugin_findings]
+        if pf_dicts:
+            lint_dict["plugin_findings"] = pf_dicts
+        combined = list(lint_dict["findings"]) + pf_dicts + list(fw_rep.get("findings", ())) + list(ev_rep.get("findings", ()))
+        surgical_brief = filter_editorial_objections(combined, blocking_reasons)
+        defensive_cnt = sum(1 for item in combined if str(item.get("rule_id", "")) == "over-defensive-disclaimer")
+        return TerminalAuditReport(
+            schema_version=SCHEMA_VERSION,
+            domain_id=lint_rep.domain_id,
+            passed=(len(blocking_reasons) == 0),
+            lint=lint_dict,
+            firewall=fw_rep,
+            evidence=ev_rep,
+            plugins=list(plugin_summaries),
+            need_unlocks=list(ev_rep.get("need_unlocks", ())),
+            blocking_reasons=blocking_reasons,
+            claim_graph=cg,
+            writer_surgical_brief=surgical_brief,
+            defensive_count=defensive_cnt,
+            module_receipts=receipts,
+        )
+
+    if can_memo:
+        ev_k = (len(evidence_text or ""), hash(evidence_text or ""))
+        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS))
+        pg = builtin_packs_gen()
+        key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)
+        return memoize_call("audit", key, _run)
+    return _run()
+
+
+def audit_batch_fast(
+    text: str, domain_id: str, *, overlay: Mapping[str, Any], doc_ir: DocumentIR, pack_memo: Dict[Any, Any],
+) -> Tuple[bool, List[str], int]:
+    lint_rep = lint_text(text, domain_id, overlay=overlay, doc_ir=doc_ir, pack_memo=pack_memo)
+    fw_rep = check_firewalls_and_blacklist(text, domain_id, overlay=overlay, doc_ir=doc_ir)
+    psums, pfnds = run_discovered_plugins(text, domain_id, {"_doc_ir": doc_ir, "_fast_audit": True, "register": lint_rep.register, "metrics": lint_rep.metrics})
+    br = _collect_blocking(lint_rep, fw_rep, None, psums, pfnds)
+    return len(br) == 0, br, len(lint_rep.findings) + len(pfnds)
+
+
+__all__ = ["MODULE_MANIFEST", "audit_batch_fast", "filter_editorial_objections", "run_unified_audit"]

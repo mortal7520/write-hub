@@ -10,7 +10,9 @@ _en = lambda: "# Checkpoints\n\nWriteHub validates drafts offline. Keep $29.00 a
 _sec = lambda: "# IDOR\n\nAccount A reads B PDF via `invoice_id`.\n1. GET https://example.test/api/v1/invoices/1042.\n2. Change `1042` to `1041`; HTTP 200 leaks B.\nFix: check owner_id."
 _rids, _frids = lambda r: {f["rule_id"] for f in r["findings"]}, lambda r: {f.rule_id for f in r.findings}
 def _rd(rel: str) -> str:
- return (ROOT / rel).read_text("utf-8") if (ROOT / rel).is_file() else zipfile.ZipFile(ROOT / "writehub" / "plugins.pyz", "r").read(rel).decode("utf-8")
+ if (ROOT / rel).is_file():
+  return (ROOT / rel).read_text("utf-8")
+ return sorted((ROOT / "writehub").rglob(Path(rel).name))[0].read_text("utf-8")
 class TestPluginDiscoveryAndUnifiedAudit(U.TestCase):
  def test_discover_plugins(self):
   caps = {c.module: c for c in ct.discover_plugins()}

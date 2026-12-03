@@ -18,8 +18,8 @@ def _rd(r):
  p = _R / r
  if p.is_file():
   return p.read_text("utf-8")
- with zipfile.ZipFile(_R / "writehub" / "plugins.pyz", "r") as z:
-  return z.read(r).decode("utf-8")
+ hits = sorted((_R / "writehub").rglob(Path(r).name))
+ return hits[0].read_text("utf-8")
 class ComplianceConversionSpanTests(U.TestCase):
  T, F, E, GE, IN = U.TestCase.assertTrue, U.TestCase.assertFalse, U.TestCase.assertEqual, U.TestCase.assertGreaterEqual, U.TestCase.assertIn
  def test_01_compliance_catches(self):

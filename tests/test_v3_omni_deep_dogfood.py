@@ -77,10 +77,12 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   rep = rua("\\section{Intro}\nHowever, prior work leaves a gap \\cite{s24}.\n\\section{Method}\nText.\n\\section{Result}\nOk.\n\\begin{thebibliography}{9}\n\\bibitem{s24} S 2024.\n\\end{thebibliography}\n", "academic_paper")
   self.E(len(rep.plugins), 16); self.T(rep.passed, rep.blocking_reasons)
  def test_11_pack_pyz_verify(self):
-  info = json.loads(sp.run([sys.executable, str(_R / "scripts" / "pack_pyz.py"), "--verify"], cwd=str(_R), capture_output=True, text=True, check=True).stdout)
-  self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 29))
-  with zipfile.ZipFile(_R / "writehub" / "plugins.pyz", "r") as zf:
-   self.T(all(zi.create_system == 3 for zi in zf.infolist() if not zi.is_dir()))
+  with tf.TemporaryDirectory() as tmp:
+   out_pyz = Path(tmp) / "plugins.pyz"
+   info = json.loads(sp.run([sys.executable, str(_R / "scripts" / "pack_pyz.py"), "--pack", str(out_pyz), "--verify"], cwd=str(_R), capture_output=True, text=True, check=True).stdout)
+   self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 30))
+   with zipfile.ZipFile(out_pyz, "r") as zf:
+    self.T(all(zi.create_system == 3 for zi in zf.infolist() if not zi.is_dir()))
  def test_12_sanitize_inside_pyz(self):
   with tf.TemporaryDirectory() as tmp:
    td = Path(tmp)
@@ -91,7 +93,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
  def test_13_benchmark_100x_50pct(self):
   rep = rbm(50)
   self.T(rep["speed_100x_passed"], json.dumps(rep, indent=2))
-  self.T(rep["size_half_passed"], json.dumps(rep, indent=2))
+  self.T(rep["modular_health_passed"], json.dumps(rep, indent=2))
  def test_14_wave1_regressions(self):
   import os, threading, urllib.request as ur, urllib.error as ue
   self.E(len(gcsl(pdc("Dr. Smith measured 20ms latency. e.g. baseline passed."), is_en=True)), 2)
@@ -160,7 +162,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   self.T(_xp("1. Chip base.\n2. Claim 1 layer.\n3. Claim 1 port.\n4. As in claim 2 or claim 3, add cap."))
   for p_s in ("1. 芯片。\n2. 根据权利要求1或3所述的芯片。", "1. 芯片。\n2. 根据权利要求1或者3所述的芯片。", "1. 芯片。\n3. 根据权利要求1至3所述的芯片。", "\n".join([*(f"{k}. S{k}." for k in range(1, 44) if k != 42), "44. 根据权利要求1至43所述的芯片。"])):
    self.F(_xp(p_s))
-  self.IN("<=50%", bpr().format_help())
+  self.IN("<=400 LOC", bpr().format_help())
   ag = arg("See [S1].", "academic_paper", {"dossier": {"sources": []}})
   self.F(ag["passed"]); self.E(ag["used_references"], 0)
   for bad_b in ("false", None):
@@ -190,9 +192,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
     os.environ.pop("WRITEHUB_PACKS_DIR", None) if old is None else os.environ.__setitem__("WRITEHUB_PACKS_DIR", old)
     lt("reset", "everyday_writing")
   import ast
-  srcs = [(p.name, p.read_text("utf-8")) for p in (_R / "writehub").glob("*.py")]
-  with zipfile.ZipFile(_R / "writehub" / "plugins.pyz") as zf:
-   srcs += [(n, zf.read(n).decode("utf-8")) for n in zf.namelist() if n.endswith(".py")]
+  srcs = [(p.relative_to(_R).as_posix(), p.read_text("utf-8")) for p in sorted((_R / "writehub").rglob("*.py")) if "__pycache__" not in p.parts]
   for nm, src in srcs:
    compile(src, nm, "exec")
    if sys.version_info >= (3, 12):
@@ -229,6 +229,6 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   for ps in (ex_r["plugins"], da.plugins): self.E(next(p for p in ps if p["module"] == "writehub.dynamic_rubric")["metrics"]["dynamic_calibration_active"], 1)
   with tf.TemporaryDirectory() as tmp:
    tp = Path(tmp) / "p.tex"; tp.write_text("A\u00b7B", "utf-8"); self.IN("middle-dot", hk.run_hook("post-tool-use", {"tool_input": {"path": str(tp)}})["message"])
-  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN("16 specialist plugins", pp); self.IN("29 MCP tools", pp); self.NI("../", pp)
+  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN('version = "4.0.0"', pp); self.IN("16 specialist plugins", pp); self.IN("30 MCP tools", pp); self.NI("../", pp)
 if __name__ == "__main__":
  U.main()

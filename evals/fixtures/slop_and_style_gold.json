@@ -1,0 +1,13 @@
+{
+  "cases": [
+    {"id": "slop_zh_1", "domain_id": "wechat_article", "expect_flagged": true, "formal": false, "text": "在这个瞬息万变的技术浪潮中，总而言之我们通过赋能闭环构筑了坚实的护城河。"},
+    {"id": "slop_en_1", "domain_id": "open_source_launch", "expect_flagged": true, "formal": false, "text": "Let us delve into this game-changing paradigm shift that serves as a testament to seamless integration."},
+    {"id": "slop_ad_1", "domain_id": "ecommerce_listing", "expect_flagged": true, "formal": false, "text": "国家级最高级全网最低价，三天彻底根治失眠，稳赚不赔闭眼入！"},
+    {"id": "slop_med_1", "domain_id": "medical_clinical", "expect_flagged": true, "formal": false, "text": "口服 .5 mg 制剂，每日一次 qd 给药，本疗法保证100%彻底治愈绝不复发。"},
+    {"id": "slop_ai_1", "domain_id": "everyday_writing", "expect_flagged": true, "formal": false, "text": "作为一名人工智能语言模型，值得注意的是我将为您进行深入的剖析。"},
+    {"id": "clean_formal_1", "domain_id": "academic_paper", "expect_flagged": false, "formal": true, "text": "\\section{Introduction}\nPrior work leaves tail latency unbounded under burst contention \\cite{smith24}.\n\\section{Method}\nWe partition 64 lock-free ring queues.\n\\section{Evaluation}\nMedian latency drops from 42ms to 3.1ms.\n\\begin{thebibliography}{9}\n\\bibitem{smith24} Smith 2024.\n\\end{thebibliography}\n"},
+    {"id": "clean_formal_2", "domain_id": "gov_official", "expect_flagged": false, "formal": true, "text": "发文字号：某办发〔2026〕18号\n\n一、总体工作要求\n\n各有关单位应当于2026年6月30日前完成台账复核。"},
+    {"id": "clean_formal_3", "domain_id": "tech_security_report", "expect_flagged": false, "formal": true, "text": "# Cache Isolation Postmortem\n\nRoot cause was shared bucket contention above 12,000 QPS. Moving hot keys to dedicated shards cut P99 latency from 48ms to 2.4ms."},
+    {"id": "clean_formal_4", "domain_id": "patent_ip_spec", "expect_flagged": false, "formal": true, "text": "# 权利要求书\n\n1. 一种缓存调度装置，包括分片路由模块与环形队列模块。\n2. 根据权利要求 1 所述的缓存调度装置，所述环形队列模块连接所述分片路由模块。"}
+  ]
+}

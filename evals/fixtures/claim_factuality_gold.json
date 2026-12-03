@@ -1,0 +1,10 @@
+{
+  "cases": [
+    {"id": "cg_comma_si", "draft": "Served 1,200 active users in 1.5s.", "evidence": "Served 1200 active users in 1500ms.", "expect_passed": true},
+    {"id": "cg_wan_gb", "draft": "活跃用户突破 1.2万，内存占用仅 2GB。", "evidence": "活跃用户达 12,000 人，内存占用 2048MB。", "expect_passed": true},
+    {"id": "cg_polarity", "draft": "测试通过率高达 42%，保障 3 个节点零宕机。", "evidence": "测试失败率升至 42%，导致 3 个节点宕机。", "expect_passed": false},
+    {"id": "cg_swap", "draft": "CPU 占用率高达 98%，缓存命中率仅 15%。", "evidence": "CPU 占用率仅 15%，缓存命中率高达 98%。", "expect_passed": false},
+    {"id": "cg_ratio_ok", "draft": "Latency dropped from 120ms to 15ms, an 8x speedup.", "evidence": "Baseline latency 120ms; v4 latency 15ms.", "expect_passed": true},
+    {"id": "cg_ratio_bad", "draft": "Latency dropped from 120ms to 15ms, a 50x speedup.", "evidence": "Baseline latency 120ms; v4 latency 15ms.", "expect_passed": false}
+  ]
+}

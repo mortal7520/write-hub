@@ -1,0 +1,13 @@
+{
+  "index": [
+    {"doi": "10.5555/3295222.3295349", "title": "Attention Is All You Need", "authors": ["Vaswani"], "year": 2017, "venue": "NeurIPS", "retracted": false, "entry_type": "conference", "abstract": "Transformer sequence transduction architecture based solely on attention mechanisms."},
+    {"doi": "10.1038/s41586-023-05742-0", "title": "Room-Temperature Superconductivity Claim", "authors": ["Dias"], "year": 2023, "venue": "Nature", "retracted": true, "entry_type": "journal", "abstract": "Retracted room-temperature superconductor claim."}
+  ],
+  "cases": [
+    {"cite_key": "vaswani2017", "bib": "@inproceedings{vaswani2017, title={Attention Is All You Need}, author={Vaswani, Ashish}, year={2017}, doi={10.5555/3295222.3295349}, booktitle={NeurIPS}}", "expect_healthy": true},
+    {"cite_key": "hijack2025", "bib": "@article{hijack2025, title={Quantum Prompt Alchemy}, author={Smith, John}, year={2025}, doi={10.5555/3295222.3295349}, journal={ICLR}}", "expect_healthy": false},
+    {"cite_key": "retracted2023", "bib": "@article{retracted2023, title={Room-Temperature Superconductivity Claim}, author={Dias, Ranga}, year={2023}, doi={10.1038/s41586-023-05742-0}, journal={Nature}}", "expect_healthy": false},
+    {"cite_key": "ghost2026", "bib": "@article{ghost2026, title={Nonexistent Hyperbolic Slop Transformer}, author={Nobody, A.}, year={2026}, journal={ACL}}", "expect_healthy": false},
+    {"cite_key": "yearmismatch", "bib": "@article{yearmismatch, title={Attention Is All You Need}, author={Vaswani, Ashish}, year={2024}, journal={Nature}}", "expect_healthy": false}
+  ]
+}

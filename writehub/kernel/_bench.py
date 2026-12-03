@@ -102,10 +102,13 @@ def measure_repo_bytes(root: Optional[Path] = None) -> Dict[str, Any]:
 
 
 def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
+    import gc
     from .contracts import _load_overlay_ref
     from .module_bus import invoke_capability
     from .polisher_core import polish_text
     from .rule_engine import lint_text
+
+    gc.collect()
 
     n = max(10, min(500, int(iterations)))
     sample = (

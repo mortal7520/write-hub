@@ -210,6 +210,10 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/modules":
             self._json(emit_status_receipt(), head_only=head_only)
             return
+        if path == "/api/eval":
+            from evals.run_evals import run_all_evals
+            self._json(run_all_evals(strict=qs.get("strict", ["1"])[0] != "0"), head_only=head_only)
+            return
         if path in ("/api/arch-audit", "/api/profile", "/api/review-pack", "/api/upgrade-check"):
             insp = load_optional_module("inspector")
             if insp is None:

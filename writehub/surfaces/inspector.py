@@ -188,5 +188,21 @@ def register_governance_cli(sub: Any, emit_fn: Callable[..., None]) -> None:
     p_upg.add_argument("--json", action="store_true")
     p_upg.set_defaults(func=lambda a: (lambda r: emit_fn(r, as_json=a.json) or (0 if r["passed"] else 1))(check_upgrade_readiness()))
 
+    p_eval = sub.add_parser("eval", help="Run 6-suite offline golden eval & ReDoS/SSRF adversarial harness")
+    p_eval.add_argument("--strict", action="store_true")
+    p_eval.add_argument("--save-baseline", default="")
+    p_eval.add_argument("--compare", default="")
+    p_eval.add_argument("--json", action="store_true")
+    def _run_eval_cli(a: argparse.Namespace) -> int:
+        from evals.run_evals import run_all_evals
+        rep = run_all_evals(
+            compare_path=Path(a.compare) if a.compare else None,
+            save_baseline_path=Path(a.save_baseline) if a.save_baseline else None,
+            strict=bool(a.strict),
+        )
+        emit_fn(rep, as_json=a.json)
+        return 0 if rep["ok"] else 1
+    p_eval.set_defaults(func=_run_eval_cli)
+
 
 __all__ = ["MODULE_MANIFEST", "build_review_pack", "check_upgrade_readiness", "profile_pipeline", "register_governance_cli"]

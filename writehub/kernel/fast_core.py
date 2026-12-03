@@ -170,17 +170,16 @@ def compute_text_metrics(text: str) -> Dict[str, Any]:
     ml, std, cv, ad = _stats_sl(sl)
     pl = [len(p) - p.count(" ") - p.count("\t") for p in nh]
     cp = sum(1 for a, b in zip(sl, sl[1:]) if a >= 6 and abs(a - b) <= 2)
-    return {"char_count": cc, "hanzi_count": hc, "word_count": wc, "dialogue_ratio": round(dial / max(1, cc), 3), "sentence_count": len(sl), "sentence_mean": round(ml, 2), "sentence_stdev": round(std, 2), "sentence_cv": cv, "adj_delta": ad, "max_sentence_len": max(sl) if sl else 0, "paragraph_count": len(nh), "long_mobile_paras": sum(1 for ln in nh if len(ln) > 130), "max_para_chars": max(pl) if pl else 0, "couplet_ratio": round(cp / max(1, len(sl) - 1), 3)}
+    return {"char_count": cc, "hanzi_count": hc, "word_count": wc, "dialogue_ratio": round(dial / max(1, cc), 3), "sentence_count": len(sl), "sentence_mean": round(ml, 2), "sentence_stdev": round(std, 2), "sentence_cv": cv, "adj_delta": ad, "max_sentence_len": max(sl) if sl else 0, "paragraph_count": len(nh), "long_mobile_paras": sum(1 for ln in nh if len(ln) > 130), "max_para_chars": max(pl) if pl else 0, "couplet_ratio": round(cp / max(1, len(sl) - 1), 3), "_sl": tuple(sl) if hc >= wc * 0.4 else None}
 
 
 def get_clean_sentence_lengths(ir: "DocumentIR", *, is_en: bool) -> Tuple[int, ...]:
-    k = (*_fast_key(ir.clean_body), "e" if is_en else "z")
-    if k in _SL_CACHE:
-        return _SL_CACHE[k]
+    attr = "_sl_en" if is_en else "_sl_zh"
+    cached = getattr(ir, attr, None)
+    if cached is not None:
+        return cached
     res = tuple(sentence_beat_lengths(ir.clean_body)) if not is_en else tuple(n for seg in _split_en_sents(ir.clean_body) if (n := LATIN_WORD_RE.subn("", seg)[1]) >= 3)
-    _SL_CACHE[k] = res
-    if len(_SL_CACHE) > 64:
-        _SL_CACHE.popitem(last=False)
+    object.__setattr__(ir, attr, res)
     return res
 
 
@@ -201,6 +200,8 @@ class DocumentIR:
     _ld: Optional[float] = None
     _ce: Optional[float] = None
     masked_low: str = ""
+    _sl_zh: Optional[Tuple[int, ...]] = None
+    _sl_en: Optional[Tuple[int, ...]] = None
 
     @property
     def raw_nl(self) -> Tuple[int, ...]:
@@ -257,7 +258,9 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     cb = "\n".join(prs)
     nd = cb if not any(q in cb for q in ('"', '“', '”', '「', '」', '『', '』')) else "\n".join(QUOTE_STRIP_RE.sub("", ln) for ln in prs)
     hz, lw = "".join(HANZI_RUN_RE.findall(cb)), tuple(LATIN_WORD_RE.findall(cb))
-    ir = DocumentIR(text, mk, None, mb, prs, cb, None, nd, None, hz, lw, compute_text_metrics(text), None, None, mk.lower())
+    mets = compute_text_metrics(text)
+    sl_pre = mets.pop("_sl", None)
+    ir = DocumentIR(text, mk, None, mb, prs, cb, None, nd, None, hz, lw, mets, None, None, mk.lower(), sl_pre, None)
     if not no_c:
         _TLS.raw, _TLS.ir = text, ir
         with _LOCK:

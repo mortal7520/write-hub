@@ -141,7 +141,15 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[Rul
         return []
     sc_low = ir.masked_low or ir.masked.lower()
     lt = pdata.get("_lit_tuple")
-    target_rules = pdata.get("_always_rules", ()) if (lt and not any(s in sc_low for s in lt)) else pdata.get("rules", ())
+    if lt:
+        lit_hit = False
+        for s_lit in lt:
+            if s_lit in sc_low:
+                lit_hit = True
+                break
+        target_rules = pdata.get("rules", ()) if lit_hit else pdata.get("_always_rules", ())
+    else:
+        target_rules = pdata.get("rules", ())
     if not target_rules:
         return []
     fnds, m = [], ir.metrics

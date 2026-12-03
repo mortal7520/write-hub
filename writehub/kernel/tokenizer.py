@@ -48,6 +48,7 @@ _STOP_COMPOUNDS: Set[str] = {
 
 
 _NON_HZ_RE = re.compile(r"[^\u4e00-\u9fff]+")
+_ASCII_ALNUM_RE = re.compile(r"[A-Za-z0-9]")
 _LATIN_NUM_BEAT_RE = re.compile(
     r"\bv?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|ms|us|ns|s|sec|min|hr|KB|MB|GB|TB|Hz|kHz|MHz|GHz|fps|px|x|倍|万|亿))?"
     r"|[A-Za-z][A-Za-z0-9_.'+-]*",
@@ -61,19 +62,14 @@ def tokenize_reading_beats(text: str) -> List[str]:
     return BEAT_TOKEN_RE.findall(text)
 
 
+_FAST_BEAT_RE = re.compile(r"[\u4e00-\u9fff]|[A-Za-z0-9][A-Za-z0-9_.,'%+-]*")
+
+
 def sentence_beat_lengths(text: str) -> List[int]:
     if not text:
         return []
-    out: List[int] = []
-    for seg in _SENT_SEP_RE.split(text):
-        if len(seg) < 2:
-            continue
-        hz_n = len(_NON_HZ_RE.sub("", seg))
-        ln_n = len(_LATIN_NUM_BEAT_RE.findall(seg)) if not seg.isascii() or any(c.isalnum() for c in seg) else 0
-        cnt = hz_n + ln_n
-        if cnt >= 2:
-            out.append(cnt)
-    return out
+    subn = _FAST_BEAT_RE.subn
+    return [cnt for seg in _SENT_SEP_RE.split(text) if len(seg) >= 2 and (cnt := subn("", seg)[1]) >= 2]
 
 
 def _entropy(counter: Counter[str]) -> float:

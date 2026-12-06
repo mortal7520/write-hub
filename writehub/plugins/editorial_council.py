@@ -98,6 +98,36 @@ def evaluate_eco_gate(producer_id: str, critic_id: str, orchestrator_id: Optiona
     if require_cross_family and not x_ok and prod and crit and prod.lower() != crit.lower():
         fnds.append(mk_fnd("eco-same-family-critic", "blocking", 1, f"'{prod}' and '{crit}' share family '{pf}'.", f"family={pf}", "Dispatch different family."))
     return {"passed": not any(f["severity"] == "blocking" for f in fnds), "producer": {"id": prod, "family": pf}, "critic": {"id": crit, "family": cf}, "orchestrator": {"id": orch} if orch else None, "cross_family": x_ok, "findings": fnds}
+def detect_preference_cycles(matches: Sequence[Mapping[str, Any]]) -> List[List[str]]:
+    """Detect directed 3-cycles (Condorcet intransitivity A > B > C > A) in pairwise matches."""
+    net: Dict[Tuple[str, str], float] = {}
+    nodes: set[str] = set()
+    for m in matches:
+        a, b = str(m.get("a") or m.get("candidate_a") or "").strip(), str(m.get("b") or m.get("candidate_b") or "").strip()
+        if not a or not b or a == b:
+            continue
+        nodes.update((a, b))
+        w = str(m.get("winner", "")).strip().lower()
+        if not w and isinstance(m.get("score_a"), (int, float)) and isinstance(m.get("score_b"), (int, float)):
+            w = "a" if float(m["score_a"]) > float(m["score_b"]) else ("b" if float(m["score_b"]) > float(m["score_a"]) else "draw")
+        if w in ("a", a.lower()):
+            net[(a, b)] = net.get((a, b), 0.0) + 1.0
+            net[(b, a)] = net.get((b, a), 0.0) - 1.0
+        elif w in ("b", b.lower()):
+            net[(b, a)] = net.get((b, a), 0.0) + 1.0
+            net[(a, b)] = net.get((a, b), 0.0) - 1.0
+    beats = {u: {v for v in nodes if net.get((u, v), 0.0) > 0.0} for u in nodes}
+    ordered = sorted(nodes)
+    idx_of = {u: i for i, u in enumerate(ordered)}
+    cycles: List[List[str]] = []
+    for a in ordered:
+        for b in sorted(beats[a]):
+            for c in sorted(beats[b]):
+                if a in beats[c] and idx_of[a] < idx_of[b] and idx_of[a] < idx_of[c]:
+                    cycles.append([a, b, c])
+    return cycles
+
+
 def rank_candidates_elo(matches: Sequence[Mapping[str, Any]], *, k_factor: float = 24.0, base_rating: float = 1500.0) -> List[Dict[str, Any]]:
     rat, st = {}, {}
     for m in matches:
@@ -136,13 +166,17 @@ def run_editorial_council(text: str, domain_id: str = "general_prose_biz", conte
     eco = evaluate_eco_gate(str(ctx.get("producer_id", "")), str(ctx.get("critic_id", "")), str(ctx["orchestrator_id"]) if ctx.get("orchestrator_id") is not None else None, family_map=ctx.get("family_map") if isinstance(ctx.get("family_map"), Mapping) else None, require_cross_family=bool(ctx.get("require_cross_family", False))) if (ctx.get("producer_id") is not None or ctx.get("critic_id") is not None) else None
     if eco:
         fnds.extend(eco["findings"])
-    elo = rank_candidates_elo(ctx["elo_matches"]) if isinstance(ctx.get("elo_matches"), Sequence) and not isinstance(ctx.get("elo_matches"), str) else []
-    mets: Dict[str, Any] = {"domain_id": rub["domain_id"], "register": rub["register"], "rubric_personas": [p["id"] for p in rub["personas"]], "need_tags_count": len(nts), "disagreements_count": len(pan["disagreements"]) if pan else 0}
+    elo_in = ctx["elo_matches"] if isinstance(ctx.get("elo_matches"), Sequence) and not isinstance(ctx.get("elo_matches"), str) else ()
+    elo = rank_candidates_elo(elo_in) if elo_in else []
+    cycles = detect_preference_cycles(elo_in) if elo_in else []
+    if cycles:
+        fnds.append(mk_fnd("council-preference-cycle", "review_required", 1, f"Intransitive preference cycle detected across {len(cycles)} triple(s): {' > '.join(cycles[0])} > {cycles[0][0]}.", " > ".join(cycles[0]), "Run position-swapped tie-break or human author adjudication."))
+    mets: Dict[str, Any] = {"domain_id": rub["domain_id"], "register": rub["register"], "rubric_personas": [p["id"] for p in rub["personas"]], "need_tags_count": len(nts), "disagreements_count": len(pan["disagreements"]) if pan else 0, "preference_cycles_count": len(cycles)}
     if pan:
         mets.update({"panel_reviewers": pan["reviewers_count"], "panel_mean_score": pan["mean_score"], "quote_verified_count": pan["quote_verified_count"]})
     if eco:
         mets["eco_cross_family"] = eco["cross_family"]
-    return {"schema_version": SCHEMA_VERSION, "plugin": "editorial_council", "passed": not any(f["severity"] == "blocking" for f in fnds), "rubric": rub, "need_tags": nts, "panel_report": pan, "eco_report": eco, "elo_rankings": elo, "diagnosis": diagnose_revision_tier(fnds, mets), "metrics": mets, "findings": fnds}
+    return {"schema_version": SCHEMA_VERSION, "plugin": "editorial_council", "passed": not any(f["severity"] == "blocking" for f in fnds), "rubric": rub, "need_tags": nts, "panel_report": pan, "eco_report": eco, "elo_rankings": elo, "preference_cycles": cycles, "diagnosis": diagnose_revision_tier(fnds, mets), "metrics": mets, "findings": fnds}
 def run_plugin_audit(text: str, domain_id: str, context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     return run_editorial_council(text, domain_id=domain_id, context=context)
-__all__ = ["build_council_rubric", "diagnose_revision_tier", "evaluate_eco_gate", "rank_candidates_elo", "run_editorial_council", "run_plugin_audit", "scan_need_tags", "validate_cold_read_panel"]
+__all__ = ["build_council_rubric", "detect_preference_cycles", "diagnose_revision_tier", "evaluate_eco_gate", "rank_candidates_elo", "run_editorial_council", "run_plugin_audit", "scan_need_tags", "validate_cold_read_panel"]

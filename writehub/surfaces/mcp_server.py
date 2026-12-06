@@ -132,7 +132,13 @@ def dispatch_tool(
             raise ValueError("canon_ir (non-empty object) and unit_texts (object) required.")
         if (ce := load_optional_module("canon_engine")) is None:
             return detached_receipt("canon_engine")
-        return ce.validate_canon_consistency(dict(rc), {int(k): str(v) for k, v in rt.items()}, commits=args.get("commits"))
+        units = {int(k): str(v) for k, v in rt.items()}
+        res = ce.validate_canon_consistency(dict(rc), units, commits=args.get("commits"))
+        if len(units) >= 2:
+            res["serial_style_stats"] = ce.compute_serial_style_stats([units[k] for k in sorted(units)])
+        if (pov := s("pov_actor")):
+            res["codex_context"] = ce.select_codex_context(dict(rc), s("scene_text"), pov_actor=pov)
+        return res
     if name == "writehub_sanitize":
         root, rp = repo_root().resolve(), args.get("path")
         tgt = Path(str(rp)).resolve() if rp else root

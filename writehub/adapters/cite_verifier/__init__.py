@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ...kernel._cap_handlers import module_manifest
@@ -74,6 +76,10 @@ def _classify_against_record(
     return "verified", []
 
 
+_VALID_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+_STUB_TITLE_RE = re.compile(r"^(?:untitled|paper\s+title|tbd|to\s*do|placeholder|sample\s+title)$", re.I)
+
+
 def verify_bibliography(
     bib_or_tex: str,
     *,
@@ -89,10 +95,17 @@ def verify_bibliography(
     out_entries: List[Dict[str, Any]] = []
     corrected_bib: List[str] = []
     gbt_list: List[str] = []
-    blocking_verdicts = {"fabricated_not_found", "identifier_hijacked", "retracted", "attribute_mismatch", "citation_laundering"}
+    blocking_verdicts = {"fabricated_not_found", "identifier_hijacked", "retracted", "attribute_mismatch", "citation_laundering", "invalid_doi_syntax", "duplicate_cite_key"}
+    seen_keys: set[str] = set()
+    dup_keys: List[str] = []
+    max_yr = date.today().year + 1
 
     for idx, ent in enumerate(parsed, start=1):
         ck = str(ent["cite_key"])
+        is_dup = ck in seen_keys
+        seen_keys.add(ck)
+        if is_dup and ck not in dup_keys:
+            dup_keys.append(ck)
         matched: Optional[Dict[str, Any]] = None
         if custom_index is not None and slot_prov != "noop":
             matched = match_custom_index(ent, custom_index)
@@ -113,8 +126,24 @@ def verify_bibliography(
         elif (custom_index is not None and slot_prov != "noop") or eff_online:
             verdict, notes = "fabricated_not_found", ["Reference could not be located in configured bibliographic index."]
         else:
-            verdict = "offline_syntax_only"
-            notes = [] if ent.get("title") and ent.get("year") else ["Missing title or publication year in offline entry."]
+            raw_doi = normalize_doi(str(ent.get("doi") or ""))
+            raw_title = str(ent.get("title") or "").strip()
+            raw_yr = int(ent.get("year") or 0)
+            notes = []
+            if is_dup:
+                verdict = "duplicate_cite_key"
+                notes.append(f"Duplicate BibTeX cite key '{ck}'.")
+            elif raw_doi and not _VALID_DOI_RE.match(raw_doi):
+                verdict = "invalid_doi_syntax"
+                notes.append(f"Malformed DOI syntax '{raw_doi}'; expected '10.xxxx/...'.")
+            else:
+                verdict = "offline_syntax_only"
+            if not raw_title or not raw_yr:
+                notes.append("Missing title or publication year in offline entry.")
+            if raw_title and _STUB_TITLE_RE.match(raw_title):
+                notes.append(f"Placeholder title '{raw_title}' detected.")
+            if raw_yr and (raw_yr < 1800 or raw_yr > max_yr):
+                notes.append(f"Implausible publication year {raw_yr} (expected 1800..{max_yr}).")
 
         out_entries.append({
             "cite_key": ck,
@@ -133,7 +162,8 @@ def verify_bibliography(
     for item in out_entries:
         v = str(item["verdict"])
         counts[v] = counts.get(v, 0) + 1
-    passed = not any(e["verdict"] in blocking_verdicts for e in out_entries)
+    orphans = sorted({e["cite_key"] for e in out_entries} - set(prose_map.keys())) if prose_text.strip() else []
+    passed = not dup_keys and not any(e["verdict"] in blocking_verdicts for e in out_entries)
     return {
         "schema_version": SCHEMA_VERSION,
         "ok": True,
@@ -141,6 +171,8 @@ def verify_bibliography(
         "mode": "custom_index" if custom_index is not None else ("online_5source" if allow_online else "offline_syntax"),
         "entries_count": len(out_entries),
         "verdict_counts": counts,
+        "duplicate_cite_keys": dup_keys,
+        "orphan_bib_keys": orphans,
         "entries": out_entries,
         "corrected_bibtex": "\n\n".join(corrected_bib),
         "gbt7714": gbt_list,

@@ -235,7 +235,10 @@ def _cmd_canon(a: argparse.Namespace) -> int:
     rc = json.loads(_rfile(a.commits)) if a.commits else None
     cm = rc.get("commits", rc) if isinstance(rc, dict) else rc
     units = {int(m.group(1)): p.read_text(encoding="utf-8-sig") for p in (sorted(Path(a.chapters_dir).glob("*.md")) if a.chapters_dir else ()) if (m := re.search(r"0*(\d+)", p.stem))}
-    return _ret(ce.validate_canon_consistency(json.loads(_rfile(a.canon_ir)), units, commits=cm), a)
+    res = ce.validate_canon_consistency(json.loads(_rfile(a.canon_ir)), units, commits=cm)
+    if len(units) >= 2:
+        res["serial_style_stats"] = ce.compute_serial_style_stats([units[k] for k in sorted(units)])
+    return _ret(res, a)
 
 
 def _cmd_learn(a: argparse.Namespace) -> int:

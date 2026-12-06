@@ -75,6 +75,17 @@ def handle_extra_post(path: str, body: Mapping[str, Any], store: Optional[WriteH
         dom = str(body.get("domain_id") or "general_prose_biz")
         return evolve_local_blueprints(dom, store=store)
 
+    if path == "/api/learned-rules":
+        if store is None:
+            return {"ok": True, "count": 0, "rules": [], "note": "ephemeral mode"}
+        act = str(body.get("action") or "list").strip().lower()
+        if act == "delete":
+            rk = str(body.get("rule_key") or "").strip()
+            return {"ok": True, "deleted": store.delete_learned_rule(rk), "rule_key": rk}
+        dom = str(body.get("domain_id") or "").strip() or None
+        rules = store.list_learned_rules(domain_id=dom, limit=int(body.get("limit", 40) or 40))
+        return {"ok": True, "count": len(rules), "rules": rules}
+
     return None
 
 

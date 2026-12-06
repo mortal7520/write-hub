@@ -102,6 +102,31 @@ function bindAuthorTools(cfg){
   renderSnaps();
   return{refresh:()=>{renderAuth();renderSnaps();}};
 }
+function renderCipherRules(el,rules,onDelete,lbl){
+  if(!el)return;
+  el.replaceChildren();
+  const arr=Array.isArray(rules)?rules:[];
+  if(!arr.length){
+    const p=document.createElement("p");p.className="mn";
+    p.textContent=lbl("尚无已学习的文风规则。","No learned style rules yet.");
+    el.append(p);return;
+  }
+  arr.forEach(r=>{
+    const card=document.createElement("div");card.className="finding-item ok";
+    const hd=document.createElement("div");hd.className="finding-head";
+    const title=document.createElement("span");
+    title.textContent=(r.rule_key||"rule")+" ["+(r.trust_tier||"speculative")+"] x"+(r.occurrences||1);
+    const del=document.createElement("button");del.type="button";del.className="b bs";
+    del.textContent=lbl("删除","Delete");
+    del.onclick=()=>onDelete(r.rule_key);
+    hd.append(title,del);
+    const msg=document.createElement("div");msg.className="finding-msg";
+    msg.textContent=r.summary||"";
+    card.append(hd,msg);
+    el.append(card);
+  });
+}
+window.whRenderCipherRules=renderCipherRules;
 window.whRenderWordDiff=renderWordDiff;
 window.whBindAuthorTools=bindAuthorTools;
 })();

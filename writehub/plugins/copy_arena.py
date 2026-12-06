@@ -84,9 +84,11 @@ def _score_variant(text: str, *, domain_id: str, ledger: Any) -> Dict[str, Any]:
     cr = invoke_capability("compliance_guard:audit", {"text": text, "domain_id": domain_id, "context": {"_doc_ir": ir}}, fallback_fn=lambda: {"blocking_count": 0, "review_required_count": 0})["result"]
     dr = invoke_capability("degeneration_guard:audit", {"text": text, "domain_id": domain_id, "context": {"_doc_ir": ir}}, fallback_fn=lambda: {"metrics": {"blocking_degeneration": 0}})["result"]
     tr = invoke_capability("translationese_guard:audit", {"text": text, "domain_id": domain_id, "context": {"_doc_ir": ir}}, fallback_fn=lambda: {"metrics": {"defensive_hedging_hits": 0, "de_chain_hits": 0}})["result"]
+    ev_blk = 0
     if ledger is not None:
         evr = invoke_capability("evidence_lock:verify", {"draft_text": text, "ledger": ledger, "strict_provenance": True}, fallback_fn=lambda: {"passed": True, "blocking_count": 0})["result"]
-        ev_sc = 100.0 if evr["passed"] else max(20.0, 100.0 - 25.0 * evr["blocking_count"])
+        ev_blk = 0 if evr["passed"] else max(1, int(evr.get("blocking_count", 1)))
+        ev_sc = 100.0 if evr["passed"] else max(20.0, 100.0 - 25.0 * ev_blk)
     else:
         ev_sc = 78.0
     cb, crv = int(cr.get("blocking_count", 0)), int(cr.get("review_required_count", 0))
@@ -96,11 +98,16 @@ def _score_variant(text: str, *, domain_id: str, ledger: Any) -> Dict[str, Any]:
     hook = min(100.0, 62.0 + 10.0 * min(3, len(re.findall(r"\d+", text[:140]))))
     tr_m = tr.get("metrics") or {}
     pure = max(10.0, 100.0 - 15.0 * int(tr_m.get("defensive_hedging_hits", 0)) - 8.0 * int(tr_m.get("de_chain_hits", 0)))
+    total_blk = lr.blocking_count + cb + blk_deg + ev_blk
+    fcp_gated = total_blk > 0
     comp = round(0.28 * ev_sc + 0.28 * slop + 0.16 * burst + 0.14 * hook + 0.14 * pure, 2)
+    if fcp_gated:
+        comp = min(comp, max(10.0, round(45.0 - 5.0 * (total_blk - 1), 2)))
     return {
         "composite_score": comp,
+        "fcp_gated": fcp_gated,
         "dimensions": {"fact_grounding": round(ev_sc, 1), "anti_slop_purity": round(slop, 1), "rhythm_burstiness": round(burst, 1), "hook_specificity": round(hook, 1), "low_defensiveness": round(pure, 1)},
-        "blocking_issues": lr.blocking_count + cb + blk_deg,
+        "blocking_issues": total_blk,
         "excerpt": text.strip().splitlines()[0][:80] if text.strip() else "",
     }
 
@@ -132,24 +139,37 @@ def rank_copy_variants(
     ledger = _extract_ledger_bus(evidence_text, "arena")
     scored = [{"variant_index": i, "label": f"Variant_{i + 1}", "text": t, **_score_variant(t, domain_id=domain_id, ledger=ledger)} for i, t in enumerate(cl)]
     n = len(scored)
-    wm, wins, pairs = [[0.0] * n for _ in range(n)], [0.0] * n, []
+    wm, wins, pairs, beats = [[0.0] * n for _ in range(n)], [0.0] * n, [], {i: set() for i in range(n)}
     for i in range(n):
         for j in range(i + 1, n):
             da, db = scored[i]["dimensions"], scored[j]["dimensions"]
+            ga, gb = bool(scored[i]["fcp_gated"]), bool(scored[j]["fcp_gated"])
             votes_i, votes_j = 0.0, 0.0
             j_votes: Dict[str, str] = {}
             for jid, wmap in JUDGE_PROFILES:
                 ja, jb = _judge_score(da, wmap), _judge_score(db, wmap)
+                if ga != gb:
+                    ja, jb = (ja - 35.0, jb) if ga else (ja, jb - 35.0)
                 p_ij = 1.0 / (1.0 + math.exp(-max(-10.0, min(10.0, (ja - jb) / 6.0))))
                 votes_i += p_ij
                 votes_j += 1.0 - p_ij
                 j_votes[jid] = scored[i]["label"] if ja > jb + 0.05 else (scored[j]["label"] if jb > ja + 0.05 else "tie")
             wm[i][j], wm[j][i] = votes_i + 0.05, votes_j + 0.05
             wi = i if votes_i >= votes_j else j
+            if votes_i > votes_j + 1e-6:
+                beats[i].add(j)
+            elif votes_j > votes_i + 1e-6:
+                beats[j].add(i)
             wins[i] += 1.0 if votes_i > votes_j else (0.5 if votes_i == votes_j else 0.0)
             wins[j] += 1.0 if votes_j > votes_i else (0.5 if votes_i == votes_j else 0.0)
             td = sorted(((k, round(da[k] - db[k], 1)) for k in da), key=lambda kv: abs(kv[1]), reverse=True)[:2]
             pairs.append((i, j, wi, j_votes, f"{scored[wi]['label']} wins ({round(votes_i, 2)}-{round(votes_j, 2)} judges): " + ", ".join(f"{k} delta={v:+.1f}" for k, v in td)))
+    cycles: List[List[str]] = []
+    for a in range(n):
+        for b in beats[a]:
+            for c in beats[b]:
+                if a in beats[c] and a < b and a < c:
+                    cycles.append([scored[a]["label"], scored[b]["label"], scored[c]["label"]])
     pi = [1.0 / n] * n
     for _ in range(30):
         nxt = [sum(wm[i][j] for j in range(n) if j != i) / max(1e-12, sum((wm[i][j] + wm[j][i]) / (pi[i] + pi[j]) for j in range(n) if j != i)) for i in range(n)]
@@ -162,11 +182,12 @@ def rank_copy_variants(
     matches = [{"pair": [scored[i]["label"], scored[j]["label"]], "winner": scored[wi]["label"], "p_first_wins": round(pi[i] / (pi[i] + pi[j]), 3) if (pi[i] + pi[j]) > 0.0 else 0.5, "judge_votes": jv, "reasoning_chain": ch} for i, j, wi, jv, ch in pairs]
     for i, item in enumerate(scored):
         item.update({"copeland_wins": wins[i], "bt_strength": round(pi[i], 4), "elo_estimate": round(1500.0 + (item["composite_score"] - 70.0) * 8.5, 1)})
-    lb = sorted(scored, key=lambda x: (-x["bt_strength"], -x["composite_score"], -x["copeland_wins"], x["variant_index"]))
+    lb = sorted(scored, key=lambda x: (bool(x["fcp_gated"]), -x["bt_strength"], -x["composite_score"], -x["copeland_wins"], x["text"]))
     out: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION, "domain_id": domain_id, "input_count": len(all_c),
         "truncated_count": max(0, len(all_c) - n), "judge_profiles": [j[0] for j in JUDGE_PROFILES],
         "winner_index": lb[0]["variant_index"], "winner_label": lb[0]["label"],
+        "has_preference_cycle": bool(cycles), "preference_cycles": cycles,
         "leaderboard": lb, "pairwise_matches": matches,
     }
     if dispatch_collabhub:

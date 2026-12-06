@@ -103,6 +103,53 @@ def audit_voice_dna(text: str, domain_id: str = "general_prose_biz", *, voice_pr
             fnds.append(mk_fnd("voice-dna-cadence-drift", "blocking" if (strict_voice and tot > max_drift * 1.35) else "review_required", 1, f"Drifted from Voice DNA '{voice_profile.get('profile_name', 'custom')}' ({tot}>{max_drift}).", f"voice_fit={drift['voice_fit_score']}/100", f"Recalibrate {top}."))
     mets: Dict[str, Any] = {"domain_id": prof.domain_id, "register": prof.register, "protected_spans_count": len(spans), "live_voice_dna": live, **({"drift": drift} if drift is not None else {})}
     return {"schema_version": SCHEMA_VERSION, "plugin": "voice_dna", "passed": not any(f["severity"] == "blocking" for f in fnds), "metrics": mets, "protected_spans": spans, "findings": fnds}
+def calibrate_relative_phrase_overuse(
+    draft_text: str,
+    reference_samples: Sequence[str] | str,
+    *,
+    min_draft_count: int = 3,
+    ratio_threshold: float = 3.0,
+) -> Dict[str, Any]:
+    """Compare phrase rates against the author's own corpus so authentic signature phrases are exempted."""
+    refs = [reference_samples] if isinstance(reference_samples, str) else [str(s) for s in reference_samples if str(s).strip()]
+    ref_blob = "\n".join(refs)
+    dr_body = strip_frontmatter(draft_text)
+    is_en = len(re.findall(r"[\u4e00-\u9fff]", dr_body)) < 20 and len(re.findall(r"[A-Za-z]+", dr_body)) > 20
+
+    def _ngrams(txt: str) -> Tuple[Counter[str], float]:
+        if is_en:
+            ws = [w.lower() for w in re.findall(r"\b[a-z]{2,}\b", txt)]
+            cnt = Counter(f"{a} {b}" for a, b in zip(ws, ws[1:]))
+            return cnt, max(1.0, len(ws) / 1000.0)
+        cnt: Counter[str] = Counter()
+        for seg in re.findall(r"[\u4e00-\u9fff]{3,}", txt):
+            for n in (3, 4):
+                for i in range(len(seg) - n + 1):
+                    ph = seg[i : i + n]
+                    if ph not in _STOP_Z:
+                        cnt[ph] += 1
+        return cnt, max(1.0, len(re.findall(r"[\u4e00-\u9fff]", txt)) / 1000.0)
+
+    d_cnt, d_scale = _ngrams(dr_body)
+    r_cnt, r_scale = _ngrams(ref_blob)
+    author_sigs = {ph for ph, c in r_cnt.items() if c >= 2}
+    overused: List[Dict[str, Any]] = []
+    exempted: List[str] = []
+    for ph, cnt in d_cnt.most_common(40):
+        if ph in author_sigs:
+            if ph not in exempted:
+                exempted.append(ph)
+            continue
+        if cnt < min_draft_count:
+            continue
+        d_rate = cnt / d_scale
+        r_rate = (r_cnt.get(ph, 0) + 0.25) / r_scale
+        ratio = round(d_rate / max(0.05, r_rate), 2)
+        if ratio >= ratio_threshold:
+            overused.append({"phrase": ph, "draft_count": cnt, "ref_count": r_cnt.get(ph, 0), "relative_ratio": ratio})
+    return {"overused_phrases": overused[:12], "author_exempted_phrases": exempted[:12]}
+
+
 def run_plugin_audit(text: str, domain_id: str, context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx = context or {}
     vp = ctx.get("voice_profile") if isinstance(ctx.get("voice_profile"), Mapping) else (ctx.get("voice_dna") if isinstance(ctx.get("voice_dna"), Mapping) else None)
@@ -117,4 +164,4 @@ def run_plugin_audit(text: str, domain_id: str, context: Optional[Mapping[str, A
         vp = extract_voice_dna(list(ex), profile_name="context_exemplars", domain_id=domain_id)
     pa = tuple(str(x) for x in pa_raw) if has_pa else ()
     return audit_voice_dna(text, domain_id=domain_id, voice_profile=vp, original_text=str(orig) if orig is not None else None, extra_anchors=pa, max_drift=float(ctx.get("max_voice_drift", 35.0)), strict_voice=bool(ctx.get("strict_voice", False)))
-__all__ = ["audit_voice_dna", "build_protected_spans", "extract_voice_dna", "run_plugin_audit"]
+__all__ = ["audit_voice_dna", "build_protected_spans", "calibrate_relative_phrase_overuse", "extract_voice_dna", "run_plugin_audit"]

@@ -99,6 +99,16 @@ class WriteHubStore:
         min_r = ord_m.get(min_tier, 1)
         rows = self._all("SELECT rule_key,updated_at,domain_id,summary,payload_json FROM learned_diff_rules WHERE domain_id=? OR domain_id='global' ORDER BY updated_at DESC LIMIT ?", (domain_id, lim)) if domain_id else self._all("SELECT rule_key,updated_at,domain_id,summary,payload_json FROM learned_diff_rules ORDER BY updated_at DESC LIMIT ?", (lim,))
         return [{"rule_key": r["rule_key"], "updated_at": r["updated_at"], "domain_id": r["domain_id"], "summary": r["summary"], **p} for r in rows if ord_m.get(str((p := json.loads(r["payload_json"])).get("trust_tier", "speculative")), 1) >= min_r]
+    def delete_learned_rule(self, rule_key: str) -> bool:
+        rk = str(rule_key or "").strip()
+        if not rk:
+            return False
+        with self._connect() as c:
+            cur = c.execute("DELETE FROM learned_diff_rules WHERE rule_key=?", (rk,))
+            removed = cur.rowcount > 0
+        if removed:
+            bump_cache_epoch()
+        return removed
     def has_hunk_hash(self, hunk_sha256: str) -> bool:
         return bool(hunk_sha256 and self._all("SELECT 1 FROM edit_diff_events WHERE hunk_sha256=? LIMIT 1", (hunk_sha256,)))
     def record_edit_diff_event(self, *, domain_id: str, source_label: str, edit_distance_ratio: float, extracted_rules: Sequence[Mapping[str, Any]], unified_diff: str, hunk_sha256: str = "") -> str:

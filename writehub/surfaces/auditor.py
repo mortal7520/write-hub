@@ -28,6 +28,9 @@ MODULE_MANIFEST = module_manifest(
     "auditor", "surface", fallback="kernel_lint_only",
     uses_slots=["nli_verifier"],
 )
+_AUDIT_MOD_NAMES: Tuple[str, ...] = tuple(s["module"] for s in PEER_PLUGIN_SPECS) + (
+    "writehub.vitality_guard", "writehub.evidence_lock", "writehub.claim_graph", "writehub.provenance_boundary",
+)
 
 
 def filter_editorial_objections(
@@ -295,9 +298,9 @@ def run_unified_audit(
         )
 
     if can_memo:
-        ev_k = _fast_key(evidence_text or "")
-        pr_k = _fast_key(prompt_str)
-        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS), *(id(sys.modules.get(m)) for m in ("writehub.vitality_guard", "writehub.evidence_lock", "writehub.claim_graph", "writehub.provenance_boundary")))
+        ev_k = _fast_key(evidence_text) if evidence_text else (0, b"")
+        pr_k = _fast_key(prompt_str) if prompt_str else (0, b"")
+        mod_ids = (override_state_signature(), *(id(sys.modules.get(m)) for m in _AUDIT_MOD_NAMES))
         pg = builtin_packs_gen()
         key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, pr_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)
         return memoize_call("audit", key, _run)

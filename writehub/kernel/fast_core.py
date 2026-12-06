@@ -82,10 +82,13 @@ def _split_en_sents(s: str) -> List[str]:
 
 
 def _fast_key(text: str) -> Tuple[int, bytes]:
+    if not text:
+        return (0, b"")
     if getattr(_TLS, "fk_raw", None) == text and getattr(_TLS, "fk_val", None) is not None:
         return _TLS.fk_val
     val = (len(text), hashlib.blake2s(text.encode("utf-8", errors="surrogatepass"), digest_size=16).digest())
-    _TLS.fk_raw, _TLS.fk_val = text, val
+    if len(text) >= 32:
+        _TLS.fk_raw, _TLS.fk_val = text, val
     return val
 
 

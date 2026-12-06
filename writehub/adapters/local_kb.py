@@ -204,7 +204,8 @@ def check_docs_drift(repo_dir: Path, *, docs_paths: Optional[Sequence[Path]] = N
     for fp in files:
         if not fp.is_file():
             continue
-        rel = fp.relative_to(root).as_posix() if root in fp.resolve().parents else fp.name
+        fp_res = fp.resolve()
+        rel = fp_res.relative_to(root).as_posix() if root in fp_res.parents else fp_res.name
         txt = fp.read_text(encoding="utf-8", errors="replace")
         for ln_no, ln in enumerate(txt.splitlines(), start=1):
             for m in _PATH_TOKEN_RE.finditer(ln):

@@ -1,0 +1,321 @@
+"""Deep upstream publishing compilers: Typst v0.15.1 (multi-template CJK+BibTeX), Marp v4.5.1 (themes/notes/PNG), Wenyan v2.0.13 (8 themes) & Afterwriting."""
+
+from __future__ import annotations
+
+import base64
+import html
+import re
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..core.doc import clean_xml_text, strip_frontmatter
+from ..core.manifest import get_slot_provider, is_module_enabled
+from .registry import find_binary, run_subprocess, validate_safe_token
+
+_TYP_ESC_RE = re.compile(r"([#$*_`<>@\\])")
+_INLINE_MATH_RE = re.compile(r"\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)")
+WENYAN_THEMES = ("default", "lapis", "phycat", "orangeheart", "rainbow", "maize", "purple", "pie")
+
+_TYPST_PREAMBLES: Dict[str, str] = {
+    "default": (
+        '#set page(paper: "a4", margin: (top: 2.4cm, bottom: 2.4cm, x: 2.2cm), numbering: "1")\n'
+        '#set text(font: ("Times New Roman", "SimSun", "Noto Sans SC"), size: 11pt, lang: "zh", region: "CN")\n'
+        '#set par(justify: true, leading: 0.8em)\n'
+    ),
+    "academic": (
+        '#set page(paper: "a4", margin: (x: 1.8cm, y: 2.2cm), columns: 2, numbering: "1")\n'
+        '#set text(font: ("Times New Roman", "SimSun", "Noto Sans SC"), size: 10pt)\n'
+        '#set heading(numbering: "1.1")\n'
+        '#set par(justify: true, leading: 0.65em)\n'
+    ),
+    "zh_report": (
+        '#set page(paper: "a4", margin: (top: 3.7cm, bottom: 3.5cm, left: 2.8cm, right: 2.6cm), numbering: "— 1 —")\n'
+        '#set text(font: ("Times New Roman", "FangSong", "SimSun", "Noto Sans SC"), size: 14pt, lang: "zh", region: "CN")\n'
+        '#set par(justify: true, leading: 1.05em, first-line-indent: 2em)\n'
+    ),
+    "memo": (
+        '#set page(paper: "us-letter", margin: (x: 2.0cm, y: 2.0cm), numbering: "1 / 1")\n'
+        '#set text(font: ("Calibri", "Microsoft YaHei", "Noto Sans SC"), size: 10.5pt)\n'
+        '#set par(justify: false, leading: 0.72em)\n'
+    ),
+}
+
+
+def _esc_typst(raw: str) -> str:
+    cleaned = clean_xml_text(raw)
+    out: List[str] = []
+    pos = 0
+    for m in _INLINE_MATH_RE.finditer(cleaned):
+        out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos : m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos:]))
+    return "".join(out)
+
+
+def markdown_to_typst(
+    markdown_text: str,
+    *,
+    title: str = "Document",
+    template: str = "default",
+    bib_filename: str = "",
+) -> str:
+    """Compile Markdown into publication-grade Typst source with CJK font fallback stack & optional BibTeX."""
+    preamble = _TYPST_PREAMBLES.get((template or "default").strip().lower(), _TYPST_PREAMBLES["default"])
+    body = strip_frontmatter(markdown_text or "").strip()
+    lines = [preamble.rstrip(), "", f"= {_esc_typst(title)}", ""]
+    for blk in re.split(r"\n\s*\n+", body):
+        s = blk.strip()
+        if not s:
+            continue
+        if s.startswith("### "):
+            lines.append(f"=== {_esc_typst(s[4:].strip())}\n")
+        elif s.startswith("## "):
+            lines.append(f"== {_esc_typst(s[3:].strip())}\n")
+        elif s.startswith("# "):
+            continue
+        elif s.startswith("```"):
+            lines.append(s + "\n")
+        elif s.startswith(">"):
+            q = " ".join(ln.lstrip("> ").strip() for ln in s.splitlines())
+            lines.append(f'#block(inset: 10pt, stroke: (left: 2pt + rgb("#B85A3A")), fill: rgb("#FAF8F4"))[{_esc_typst(q)}]\n')
+        else:
+            plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
+            lines.append(_esc_typst(plain) + "\n")
+    if bib_filename:
+        lines.append(f'\n#bibliography("{bib_filename}", style: "ieee")\n')
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def compile_typst(
+    markdown_text: str,
+    *,
+    title: str = "Document",
+    fmt: str = "pdf",
+    template: str = "default",
+    bib_text: str = "",
+    out_path: Optional[Path] = None,
+    raw_typst: bool = False,
+) -> Dict[str, Any]:
+    """Compile Markdown or Typst via real typst/typst (Apache-2.0) with CJK font stacks & native BibTeX."""
+    has_bib = bool((bib_text or "").strip())
+    typ_src = (markdown_text or "") if raw_typst else markdown_to_typst(markdown_text, title=title, template=template, bib_filename="refs.bib" if has_bib else "")
+    norm_fmt = (fmt or "pdf").strip().lower()
+    if norm_fmt not in ("pdf", "svg"):
+        raise ValueError("Typst format must be 'pdf' or 'svg'.")
+    if not is_module_enabled("engines.publish_oss") or get_slot_provider("pdf_typesetter") == "source-only":
+        return {"ok": True, "status": "source_only", "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src}
+    exe = find_binary("typst")
+    if not exe:
+        return {"ok": False, "status": "unavailable", "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src, "error": "typst binary not installed"}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        in_f = Path(tmp) / "doc.typ"
+        if has_bib:
+            (Path(tmp) / "refs.bib").write_text(bib_text, encoding="utf-8")
+        out_f = out_path if out_path is not None else (Path(tmp) / ("doc-{p}.svg" if norm_fmt == "svg" else "doc.pdf"))
+        if norm_fmt == "svg" and "{p}" not in out_f.name and "{0p}" not in out_f.name:
+            out_f = out_f.with_name(f"{out_f.stem}-{{p}}{out_f.suffix}")
+        out_f.parent.mkdir(parents=True, exist_ok=True)
+        in_f.write_text(typ_src, encoding="utf-8")
+        res = run_subprocess([exe, "compile", str(in_f), str(out_f)], timeout_sec=25.0)
+        if norm_fmt == "svg":
+            svg_pages = sorted(out_f.parent.glob(out_f.name.replace("{p}", "*").replace("{0p}", "*")))
+            if res["status"] != "ok" or not svg_pages:
+                return {"ok": False, "status": res["status"], "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
+            pages_b64 = [base64.b64encode(p.read_bytes()).decode("ascii") for p in svg_pages]
+            raw = svg_pages[0].read_bytes()
+            return {
+                "ok": True, "status": "ok", "engine": "typst", "upstream": "typst/typst", "license": "Apache-2.0",
+                "template": template, "format": "svg", "compiled": True, "pages_count": len(svg_pages),
+                "byte_length": sum(p.stat().st_size for p in svg_pages),
+                "out_path": str(svg_pages[0]) if out_path else "", "content_base64": pages_b64[0], "pages_base64": pages_b64,
+            }
+        if res["status"] != "ok" or not out_f.is_file():
+            return {"ok": False, "status": res["status"], "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
+        raw = out_f.read_bytes()
+        return {
+            "ok": True, "status": "ok", "engine": "typst", "upstream": "typst/typst", "license": "Apache-2.0",
+            "template": template, "format": norm_fmt, "compiled": True, "byte_length": len(raw),
+            "out_path": str(out_path) if out_path else "", "content_base64": base64.b64encode(raw).decode("ascii"),
+        }
+
+
+def compile_marp(
+    markdown_text: str,
+    *,
+    fmt: str = "html",
+    theme: str = "default",
+    title: str = "",
+    author: str = "",
+    pdf_notes: bool = True,
+    out_path: Optional[Path] = None,
+    allow_local_files: bool = False,
+) -> Dict[str, Any]:
+    """Compile Markdown slides via real marp-team/marp-cli (MIT) into .html, .pptx, .pdf, presenter .txt notes, or .png."""
+    norm_fmt = (fmt or "html").strip().lower()
+    if norm_fmt not in ("html", "pptx", "pdf", "notes", "png"):
+        raise ValueError("Marp format must be html, pptx, pdf, notes, or png.")
+    safe_theme = validate_safe_token(theme, default="default")
+    if not is_module_enabled("engines.publish_oss") or get_slot_provider("slide_compiler") == "disabled":
+        return {"ok": False, "status": "detached", "engine": "marp-cli", "available": False}
+    exe = find_binary("marp")
+    if not exe:
+        return {"ok": False, "status": "unavailable", "engine": "marp-cli", "available": False, "error": "marp binary not installed"}
+
+    src = markdown_text or ""
+    if not src.lstrip().startswith("---"):
+        src = f"---\nmarp: true\ntheme: {safe_theme}\npaginate: true\n---\n\n{src}"
+    ext_map = {"html": "html", "pptx": "pptx", "pdf": "pdf", "notes": "txt", "png": "png"}
+    with tempfile.TemporaryDirectory() as tmp:
+        in_md = Path(tmp) / "deck.md"
+        out_f = out_path if out_path is not None else (Path(tmp) / f"deck.{ext_map[norm_fmt]}")
+        out_f.parent.mkdir(parents=True, exist_ok=True)
+        in_md.write_text(src, encoding="utf-8")
+        cmd = [exe, "--no-config", "--no-stdin", str(in_md), "-o", str(out_f)]
+        if allow_local_files:
+            cmd.append("--allow-local-files")
+        if title:
+            cmd.extend(["--title", title])
+        if author:
+            cmd.extend(["--author", author])
+        if norm_fmt == "pptx":
+            cmd.append("--pptx")
+        elif norm_fmt == "pdf":
+            cmd.extend(["--pdf", "--pdf-outlines"] + (["--pdf-notes"] if pdf_notes else []))
+        elif norm_fmt == "notes":
+            cmd.append("--notes")
+        elif norm_fmt == "png":
+            cmd.extend(["--image", "png"])
+        res = run_subprocess(cmd, timeout_sec=45.0)
+        if res["status"] != "ok" or not out_f.is_file():
+            return {"ok": False, "status": res["status"], "engine": "marp-cli", "available": True, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
+        raw = out_f.read_bytes()
+        return {
+            "ok": True, "status": "ok", "engine": "marp-cli", "upstream": "marp-team/marp-cli", "license": "MIT",
+            "theme": theme, "format": norm_fmt, "byte_length": len(raw), "out_path": str(out_path) if out_path else "",
+            "html": raw.decode("utf-8", errors="replace") if norm_fmt in ("html", "notes") else "",
+            "content_base64": base64.b64encode(raw).decode("ascii") if norm_fmt not in ("html", "notes") else "",
+        }
+
+
+def _minimal_wechat_html(markdown_text: str) -> str:
+    parts = ["<section style='font-size:15px;line-height:1.75;color:#222;'>"]
+    for blk in re.split(r"\n\s*\n+", strip_frontmatter(markdown_text or "").strip()):
+        s = blk.strip()
+        if not s:
+            continue
+        if s.startswith("# "):
+            parts.append(f"<h1 style='font-size:20px;margin:16px 0 8px;'>{html.escape(s[2:].strip())}</h1>")
+        elif s.startswith("## "):
+            parts.append(f"<h2 style='font-size:17px;border-left:3px solid #b85a3a;padding-left:8px;margin:14px 0 6px;'>{html.escape(s[3:].strip())}</h2>")
+        elif s.startswith("```"):
+            lines = s.splitlines()
+            code = "\n".join(lines[1:-1] if len(lines) >= 2 and lines[-1].startswith("```") else lines[1:])
+            parts.append(f"<pre style='background:#f6f8fa;padding:10px;overflow-x:auto;'><code>{html.escape(code)}</code></pre>")
+        else:
+            parts.append(f"<p style='margin:0 0 10px;'>{html.escape(s)}</p>")
+    parts.append("</section>")
+    return "\n".join(parts)
+
+
+def render_wenyan(
+    markdown_text: str,
+    *,
+    theme: str = "default",
+    highlight: str = "github",
+    mac_style: bool = True,
+    title: str = "",
+    cover: str = "",
+) -> Dict[str, Any]:
+    """Render WeChat Official Account HTML via real caol64/wenyan-cli (8 built-in themes + frontmatter)."""
+    norm_theme = (theme or "default").strip().lower()
+    if norm_theme not in WENYAN_THEMES:
+        norm_theme = "default"
+    if not is_module_enabled("engines.publish_oss") or get_slot_provider("wechat_renderer") == "minimal-html":
+        frag = _minimal_wechat_html(markdown_text)
+        return {"ok": True, "status": "fallback", "engine": "minimal-html", "theme": norm_theme, "html": frag, "byte_length": len(frag.encode("utf-8"))}
+    exe = find_binary("wenyan")
+    if not exe:
+        frag = _minimal_wechat_html(markdown_text)
+        return {"ok": True, "status": "fallback", "engine": "minimal-html", "available": False, "theme": norm_theme, "html": frag, "byte_length": len(frag.encode("utf-8")), "warning": "wenyan CLI not installed"}
+
+    src = markdown_text or ""
+    if (title or cover) and not src.lstrip().startswith("---"):
+        fm_lines = ["---"]
+        if title:
+            fm_lines.append(f'title: "{title.replace(chr(34), chr(39))}"')
+        if cover:
+            fm_lines.append(f'cover: "{cover}"')
+        src = "\n".join(fm_lines + ["---", "", src])
+    with tempfile.TemporaryDirectory() as tmp:
+        in_md = Path(tmp) / "article.md"
+        in_md.write_text(src, encoding="utf-8")
+        safe_hl = validate_safe_token(highlight, default="github")
+        cmd = [exe, "render", "-f", str(in_md), "-t", norm_theme, "-h", safe_hl]
+        if not mac_style:
+            cmd.append("--no-mac-style")
+        res = run_subprocess(cmd, timeout_sec=25.0)
+        if res["status"] != "ok" or not res["stdout"].strip():
+            return {"ok": False, "status": res["status"], "engine": "wenyan-cli", "available": True, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
+        return {"ok": True, "status": "ok", "engine": "wenyan-cli", "upstream": "caol64/wenyan-cli", "license": "Apache-2.0", "available": True, "theme": norm_theme, "html": res["stdout"], "byte_length": len(res["stdout"].encode("utf-8"))}
+
+
+def publish_wenyan_draft(markdown_file: Path, *, theme: str = "default", confirm_draftbox: bool = False) -> Dict[str, Any]:
+    """Human-gated wrapper for `wenyan publish` (WeChat MP draftbox upload; requires explicit confirm)."""
+    exe = find_binary("wenyan")
+    fp = Path(markdown_file)
+    if not fp.is_file():
+        raise FileNotFoundError(f"Markdown file not found: {markdown_file}")
+    cmd = [exe or "wenyan", "publish", "-f", str(fp), "-t", theme]
+    if not confirm_draftbox:
+        return {"ok": True, "status": "dry_run", "human_gate": True, "command_hint": cmd}
+    if not exe:
+        return {"ok": False, "status": "unavailable", "engine": "wenyan-cli", "error": "wenyan CLI not installed"}
+    res = run_subprocess(cmd, timeout_sec=35.0)
+    return {"ok": res["status"] == "ok", "status": res["status"], "engine": "wenyan-cli", "stdout": res["stdout"][:400], "stderr": res["stderr"][:400]}
+
+
+def compile_afterwriting(
+    fountain_text: str,
+    *,
+    out_pdf: Optional[Path] = None,
+    title_page: bool = True,
+    page_numbers: bool = True,
+    scene_numbers: str = "none",
+) -> Dict[str, Any]:
+    """Compile Fountain screenplay via real upstream afterwriting (MIT) with industry settings."""
+    if not is_module_enabled("engines.publish_oss") or get_slot_provider("screenplay_pdf") == "fdx-only":
+        return {"ok": False, "status": "detached", "engine": "afterwriting", "available": False}
+    exe = find_binary("afterwriting") or find_binary("awc")
+    if not exe:
+        return {"ok": False, "status": "unavailable", "engine": "afterwriting", "available": False, "error": "afterwriting CLI not installed"}
+    with tempfile.TemporaryDirectory() as tmp:
+        in_f = Path(tmp) / "script.fountain"
+        out_f = out_pdf if out_pdf is not None else (Path(tmp) / "script.pdf")
+        out_f.parent.mkdir(parents=True, exist_ok=True)
+        in_f.write_text(fountain_text or "", encoding="utf-8")
+        safe_sn = validate_safe_token(scene_numbers, default="none")
+        cmd = [
+            exe, "--source", str(in_f), "--pdf", str(out_f), "--overwrite",
+            "--setting", f"print_title_page={'true' if title_page else 'false'}",
+            "--setting", f"show_page_numbers={'true' if page_numbers else 'false'}",
+            "--setting", f"scenes_numbers={safe_sn}",
+        ]
+        res = run_subprocess(cmd, timeout_sec=35.0)
+        if res["status"] != "ok" or not out_f.is_file():
+            return {"ok": False, "status": res["status"], "engine": "afterwriting", "available": True, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
+        raw = out_f.read_bytes()
+        return {"ok": True, "status": "ok", "engine": "afterwriting", "upstream": "ifrost/afterwriting-labs", "license": "MIT", "byte_length": len(raw), "out_path": str(out_pdf) if out_pdf else "", "pdf_base64": base64.b64encode(raw).decode("ascii")}
+
+
+__all__ = [
+    "WENYAN_THEMES",
+    "compile_afterwriting",
+    "compile_marp",
+    "compile_typst",
+    "markdown_to_typst",
+    "publish_wenyan_draft",
+    "render_wenyan",
+]

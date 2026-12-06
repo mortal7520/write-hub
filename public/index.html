@@ -1,137 +1,119 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>WriteHub v6.0</title>
-<link rel="icon" href="data:," />
-<link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WriteHub v7.0 Studio</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-<header class="tb">
-<div class="tbi">
-<div class="brand"><span class="bm">WriteHub</span><span class="bsb" data-i18n="i0">Omni-Context Terminal</span></div>
-<div class="tc">
-<span id="statusPill" class="ps"><span id="statusDot" class="pd"></span><span id="statusText">Boot</span></span>
-<span id="localResPill" class="mn" title="Local hardware and capability slots"></span>
-<select id="quietModeSelect" class="si bs" aria-label="Writing mode"><option value="polish">Polish</option><option value="spar">Spar</option><option value="draft">Draft</option></select>
-<button id="btnCmdPalette" class="b bs" type="button">Ctrl+K</button>
-<button id="btnLangToggle" class="b bs" type="button">EN</button>
-<button id="btnThemeToggle" class="b bs" type="button" data-i18n="i1">Dark</button>
-</div>
-</div>
-<nav class="ns" aria-label="Workspaces">
-<div class="nt">
-<button class="nav-tab active" data-tab="studio" type="button" data-i18n="i2">Write</button>
-<button class="nav-tab" data-tab="polish" type="button" data-i18n="i3">Polish</button>
-<button class="nav-tab" data-tab="audit" type="button" data-i18n="i4">Audit</button>
-<button class="nav-tab" data-tab="derive" type="button" data-i18n="i5">Derive</button>
-<button class="nav-tab" data-tab="voice" type="button" data-i18n="i6">Voice</button>
-<button class="nav-tab" data-tab="recipes" type="button" data-i18n="i7">Recipes</button>
-</div>
-</nav>
-</header>
-<main class="sh">
-<section id="ws-studio" class="workspace active">
-<div class="g2">
-<div class="pn">
-<div class="ph"><h1 id="studioTitle" class="pt" data-i18n="i8">Draft &amp; Matrix</h1><span class="tc"><span id="authorshipBadge" class="mn"></span><span id="liveCounter" class="mn">0c</span></span></div>
-<div class="pr"><span class="mn" data-i18n="i69">Examples</span><button id="presetWechat" class="b bs" type="button" data-i18n="i9">WeChat</button><button id="presetAcademic" class="b bs" type="button" data-i18n="i10">LaTeX</button><button id="presetPatent" class="b bs" type="button" data-i18n="i11">Patent</button><button id="presetListing" class="b bs" type="button" data-i18n="i12">SKU</button><button id="presetEveryday" class="b bs" type="button" data-i18n="i13">Everyday</button><button id="presetNovel" class="b bs" type="button" data-i18n="i14">Fiction</button></div>
-<label class="fl" for="promptInput" data-i18n="i15">Writing request</label><input id="promptInput" type="text" />
-<div class="g3"><div><label class="fl" for="domainSelect" data-i18n="i16">32 Domains</label><select id="domainSelect"></select></div><div><label class="fl" for="audienceSelect" data-i18n="i17">Audience</label><select id="audienceSelect"></select></div><div><label class="fl" for="mediumSelect" data-i18n="i18">Medium</label><select id="mediumSelect"></select></div></div>
-<div class="g2i"><div><label class="fl" for="recipientSelect" data-i18n="i19">Recipient</label><select id="recipientSelect"></select></div><div><label class="fl" for="targetWordsInput" data-i18n="i20">Words</label><input id="targetWordsInput" type="number" min="300" max="50000" value="3000" /></div></div>
-<label class="fl" for="evidenceInput" data-i18n="i21">Evidence</label><textarea id="evidenceInput" class="mono" rows="3"></textarea>
-<details id="studyTools" class="cmt"><summary data-i18n="i70">Study reference works</summary>
-<label class="fl" for="studyTopic" data-i18n="i71">Work title or public search topic</label><input id="studyTopic" type="text" />
-<label class="fl" for="studyText" data-i18n="i76">Reference passage (local reading)</label><textarea id="studyText" rows="3"></textarea>
-<div class="br"><button id="studyLocal" class="b bs" type="button" data-i18n="i72">Read this passage</button><button id="studyWeb" class="b bs" type="button" data-i18n="i73">Search the web for this topic</button></div>
-<label class="fl" for="studyFile" data-i18n="i74">Import a research dossier (JSON)</label><input id="studyFile" type="file" accept=".json,application/json" />
-<p id="studyStatus" class="mn" role="status"></p><div id="studyResult" class="tw"></div>
-<button id="studyClear" type="button" class="b bs" hidden data-i18n="i75">Remove this dossier</button></details>
-<label class="fl" for="draftInput" data-i18n="i22">Draft</label><div class="canvas-wrap"><div id="draftBackdrop" class="canvas-backdrop" aria-hidden="true"></div><textarea id="draftInput" rows="7"></textarea></div>
-<details id="sceneBinderTools" class="cmt"><summary>Scene tree, stitched scroll &amp; per-scene snapshots</summary>
-<div class="br"><button id="btnSplitScenes" class="b bs" type="button">Split by ##</button><button id="btnAddScene" class="b bs" type="button">+ Scene</button><button id="btnToggleStitch" class="b bs" type="button">Stitched</button><button id="btnSceneSnap" class="b bs" type="button">Snap Scene</button><span id="sceneBinderStatus" class="mn"></span></div>
-<div id="sceneTreeList" class="finding-list cmt"></div>
-<div id="sceneSnapDiff" class="code-box cmt">-</div>
-<div class="br cmt"><button id="btnExportProj" class="b bs" type="button">Save Project JSON</button><button id="btnImportProj" class="b bs" type="button">Load Project JSON</button><input id="importProjFile" type="file" accept=".json,application/json" hidden /><span id="projPersistStatus" class="mn"></span></div></details>
-<details id="selectionSurgeryBar" class="cmt"><summary>Surgical selection rewrite (word diff)</summary>
-<div class="br cmt"><button id="btnSurgicalPolish" class="b bp bs" type="button">Rewrite Selection</button><button id="btnSurgicalAccept" class="b bs" type="button" hidden>Accept</button><button id="btnSurgicalReject" class="b bs" type="button" hidden>Reject</button><span id="surgicalMeta" class="mn"></span></div>
-<div id="surgicalDiffBox" class="code-box cmt">-</div></details>
-<details id="snapshotTools" class="cmt"><summary data-i18n="i77">Local snapshots &amp; word diff</summary>
-<div class="br"><button id="btnSaveSnapshot" class="b bs" type="button" data-i18n="i78">Save snapshot</button></div>
-<div id="snapshotList" class="finding-list cmt"></div>
-<div id="snapshotDiff" class="code-box cmt">-</div></details>
-<div class="br"><button id="btnAutoRoute" class="b" type="button" data-i18n="i23">Route</button><button id="btnCompileBrief" class="b" type="button" data-i18n="i24">Create brief</button><button id="btnEveryday" class="b" type="button" data-i18n="i25">Everyday</button><button id="btnPlanLongform" class="b" type="button" data-i18n="i26">Longform</button><button id="btnRunAudit" class="b bp" type="button" data-i18n="i27">Audit</button><button id="btnQuickPolish" class="b" type="button" data-i18n="i28">Polish</button></div>
-</div>
-<div class="pn"><div class="ph"><h2 class="pt" data-i18n="i29">Writing brief</h2><span id="routeBadge" class="mn"></span></div><div id="briefPanel" class="tw" aria-live="polite"><p class="mn" data-i18n="i30">Enter what you want to say, then choose Create brief. Or try an example.</p></div></div>
-</div>
-</section>
-<section id="ws-polish" class="workspace">
-<div class="pn">
-<div class="ph"><h2 id="polishTitle" class="pt" data-i18n="i31">Polisher</h2><div class="br bi"><select id="polishModeSelect" class="si"></select><button id="btnRunPolish" class="b bp bs" type="button" data-i18n="i28">Polish</button><button id="btnApplyPolish" class="b bs" type="button" data-i18n="i32">Apply</button><button id="btnLearnPolish" class="b bs" type="button" data-i18n="i79">Edit &amp; Learn</button></div></div>
-<div id="polishBanner" class="verdict-banner ok"><span id="polishStatusText" data-i18n="i33">Safe</span><span id="polishDeltaMeta" class="mn"></span></div>
-<div class="ge"><div><h3 class="pt st" data-i18n="i34">Output</h3><pre id="polishOutputBox" class="code-box">-</pre></div><div><h3 class="pt st" data-i18n="i35">Diff</h3><pre id="polishDiffBox" class="code-box">{}</pre></div></div>
-</div>
-</section>
-<section id="ws-audit" class="workspace">
-<div class="pn">
-<div class="ph"><h2 id="auditTitle" class="pt" data-i18n="i36">Audit &amp; X-Ray</h2><div class="br bi"><button id="btnReAudit" class="b bp bs" type="button" data-i18n="i27">Audit</button><button id="btnRunXray" class="b bs" type="button" data-i18n="i37">X-Ray</button><button id="btnClaimGraph" class="b bs" type="button" data-i18n="i38">Claims</button><button id="btnReconCal" class="b bs" type="button" data-i18n="i66">Recon</button><button id="btnDeepRes" class="b bs" type="button" data-i18n="i67">Research</button><button id="btnManuscript" class="b bs" type="button" data-i18n="i68">Manuscript</button><button id="btnHandoffFromAudit" class="b bs" type="button" data-i18n="i39">Handoff</button></div></div>
-<div id="auditVerdict" class="verdict-banner ok"><span data-i18n="i40">Waiting</span><span id="auditDigest" class="mn"></span></div>
-<div id="auditReaderCheck" class="cmt"></div>
-<div id="auditKpis" class="kpi-grid"></div>
-<div class="ge"><div><h3 class="pt st" data-i18n="i41">Findings</h3><div id="findingsBox" class="finding-list"></div><div id="surgicalGutter" class="finding-list cmt"></div></div><div><h3 class="pt st" data-i18n="i42">Telemetry</h3><pre id="telemetryBox" class="code-box">{}</pre></div></div>
-<details id="v5PlaybookDrawer" class="cmt"><summary>Editorial playbooks &amp; Reverse De-Spin reader</summary>
-<div class="br cmt"><select id="v5PlaybookSelect" class="si"><option value="amazon_prfaq">Amazon PR/FAQ</option><option value="mckinsey_ghost_deck">McKinsey Ghost Deck</option><option value="pm_scope_lock">PM Scope Lock</option><option value="controlled_explosion">Controlled Explosion</option><option value="legal_playbook">Legal Green/Amber/Red</option></select><button id="btnRunPlaybook" class="b bp bs" type="button">Run Playbook</button><button id="btnRunDeSpin" class="b bs" type="button">Reverse De-Spin</button><button id="btnLegalToRedline" class="b bs" type="button" hidden>Export Legal Redline (.docx)</button></div>
-<div id="v5PlaybookBox" class="finding-list cmt"><p class="mn">Ready.</p></div></details>
-<details id="v6DeepStudioDrawer" class="cmt"><summary>v6 Visual Diagnostics (4-State Claims, Auto-Pareto, Hostile Review, Perplexity, Sparkline, Golden-3, FDX, Draftbox, Local KB)</summary>
-<div class="br cmt"><input id="v6KbQuery" class="if" type="text" placeholder="Search local KB (21 research docs)..." /><button id="btnV6KbSearch" class="b bs" type="button">Search KB</button><button id="btnV6VerifyClaims" class="b bp bs" type="button">4-State Claims</button><button id="btnV6AutoPareto" class="b bs" type="button">Auto Pareto Evolve</button><select id="v6PersonaSelect" class="si"><option value="reviewer2">Reviewer #2</option><option value="hostile_legal">Hostile Legal</option><option value="skeptical_exec">Skeptical Exec</option><option value="competitor_teardown">Competitor</option></select><button id="btnV6Hostile" class="b bs" type="button">Hostile Review</button><button id="btnV6Perplexity" class="b bs" type="button">Perplexity Bars</button><button id="btnV6Sparkline" class="b bs" type="button">Sparkline</button><button id="btnV6Golden3" class="b bs" type="button">Golden-3</button><button id="btnV6Fdx" class="b bs" type="button">Export .fdx</button><select id="v6DraftboxTarget" class="si"><option value="wechat_clipboard">WeChat Draftbox</option><option value="gmail_draft">Gmail Draft</option><option value="feishu_tsv">Feishu TSV</option><option value="cf_pages_bundle">CF Pages Bundle</option><option value="notebooklm_pack">NotebookLM Pack</option><option value="substack_ghost_md">Ghost/Substack MD</option></select><button id="btnV6Draftbox" class="b bs" type="button">Draftbox</button></div>
-<div id="v6SparkBars" class="cmt"></div>
-<div id="v6ResultCards" class="finding-list cmt"></div></details>
-</div>
-</section>
-<section id="ws-derive" class="workspace">
-<div class="pn">
-<div class="ph"><h2 id="deriveTitle" class="pt" data-i18n="i43">14-View Derive</h2><div class="br bi"><select id="wechatThemeSelect" class="si"></select><button id="btnDeriveNow" class="b bp bs" type="button" data-i18n="i44">Generate</button><button id="btnCopyDerived" class="b bs" type="button" data-i18n="i45">Copy</button></div></div>
-<div id="deriveTabs" class="pr"></div>
-<div id="v5ExportBar" class="br cmt"><button id="btnExportRedline" class="b bs" type="button">Word Redline (.docx)</button><button id="btnExportEpub" class="b bs" type="button">EPUB 3 (.epub)</button><button id="btnExportFeishu" class="b bs" type="button">Feishu TSV</button><button id="btnExportLlms" class="b bs" type="button">llms.txt Bundle</button></div>
-<pre id="v5ExportBox" class="code-box cmt">-</pre>
-<div class="ge"><div><h3 class="pt st" data-i18n="i46">Source</h3><pre id="deriveSourceBox" class="code-box">-</pre></div><div><h3 class="pt st" data-i18n="i47">Preview</h3><div id="derivePreviewBox" class="preview-box">-</div></div></div>
-</div>
-<div class="pn mt">
-<div class="ph"><h2 class="pt" data-i18n="i48">Arena</h2><div class="br bi"><button id="btnRunArena" class="b bp bs" type="button" data-i18n="i49">Rank</button><button id="btnCompileFunnel" class="b bs" type="button" data-i18n="i50">Funnel</button></div></div>
-<div class="ge"><div><label class="fl" for="arenaVarA">Variant A</label><textarea id="arenaVarA" rows="2">6 scripts, Win11, 19.9 CNY.</textarea><label class="fl" for="arenaVarB">Variant B</label><textarea id="arenaVarB" rows="2">全网最低！绝绝子闭眼入！</textarea></div><div><h3 class="pt st" data-i18n="i51">Leaderboard</h3><pre id="arenaOutputBox" class="code-box">-</pre></div></div>
-</div>
-</section>
-<section id="ws-voice" class="workspace">
-<div class="g2">
-<div class="pn">
-<div class="ph"><h2 id="voiceTitle" class="pt" data-i18n="i52">Voice &amp; Memory</h2><button id="btnExtractVoice" class="b bp bs" type="button" data-i18n="i53">Extract</button></div>
-<label class="fl" for="voiceSampleInput" data-i18n="i54">Corpus</label><textarea id="voiceSampleInput" rows="3"></textarea><pre id="voiceResultBox" class="code-box cmt">{}</pre>
-<div class="ph mt"><h3 class="pt st" data-i18n="i55">Memory</h3><button id="btnSearchMem" class="b bs" type="button" data-i18n="i56">Search</button></div>
-<div class="fr"><input id="memQueryInput" type="text" /></div><pre id="memOutputBox" class="code-box">[]</pre>
-</div>
-<div class="pn">
-<div class="ph"><h2 class="pt" data-i18n="i57">Edit-Diff</h2><div class="br bi"><button id="btnLearnDiff" class="b bp bs" type="button" data-i18n="i58">Learn</button><button id="btnSyncAnchorWheel" class="b bs" type="button">AnchorWheel</button></div></div>
-<label class="fl" for="diffBeforeInput" data-i18n="i59">Before</label><textarea id="diffBeforeInput" rows="3">值得注意的是，进行了深入的探讨。</textarea>
-<label class="fl" for="diffAfterInput" data-i18n="i60">After</label><textarea id="diffAfterInput" rows="3">拆解流程，锁进模板。</textarea>
-<pre id="learnDiffBox" class="code-box cmt">-</pre>
-<div class="ph mt"><h3 class="pt st" data-i18n="i80">Learned CIPHER Rules</h3><button id="btnRefreshRules" class="b bs" type="button" data-i18n="i81">Refresh</button></div>
-<div id="cipherRulesBox" class="finding-list"></div>
-</div>
-</div>
-</section>
-<section id="ws-recipes" class="workspace">
-<div class="pn"><div class="ph"><h2 id="recipesTitle" class="pt" data-i18n="i61">40 Recipes</h2><div class="fr"><input id="recipeFilterInput" class="if" type="text" placeholder="Filter..." /></div></div><div id="recipesGrid" class="rg"></div></div>
-<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i62">Bench 100x &amp; A2A</h2><div class="br bi"><button id="btnRunBench" class="b bp bs" type="button" data-i18n="i63">Bench 100x</button><button id="btnRefreshModules" class="b bs" type="button">Modules</button><button id="btnProbeResources" class="b bs" type="button">Resources</button><button id="btnRefreshFed" class="b bs" type="button" data-i18n="i64">Peers</button><button id="btnBuildHandoff" class="b bs" type="button" data-i18n="i39">Handoff</button><button id="btnViewA2A" class="b bs" type="button">A2A</button><button id="btnViewOtlp" class="b bs" type="button">OTLP</button></div></div><pre id="collabBox" class="code-box">Ready.</pre><div id="moduleSwitchboard" class="rg cmt"></div></div>
-<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i65">32 Domains</h2><span class="mn">7 families</span></div><div class="tw"><table class="fw-table"><thead><tr><th>Domain</th><th>Family</th><th>Register</th><th>Lang</th><th>Len</th><th>Track</th></tr></thead><tbody id="domainMatrixBody"></tbody></table></div></div>
-</section>
-</main>
-<dialog id="cmdDialog" class="cmd-modal" aria-labelledby="cmdTitle"><div class="ph"><h3 id="cmdTitle" class="pt">Commands</h3><button id="btnCloseCmd" class="b bs" type="button">Esc</button></div><input id="cmdSearch" type="text" /><div id="cmdList" class="cmd-list"></div></dialog>
-<script src="canvas.js"></script>
-<script src="gutter.js"></script>
-<script src="author.js"></script>
-<script src="v5_workbench.js"></script>
-<script src="v6_studio.js"></script>
-<script src="app.js"></script>
+<body data-mode="spar">
+  <header class="topbar">
+    <div class="brand">
+      <strong>WriteHub</strong>
+      <span class="ver">v7.0</span>
+      <span id="connBadge" class="badge">Connecting...</span>
+    </div>
+    <div class="silence-knob" role="group" aria-label="Writing Mode">
+      <button type="button" class="mode-btn" data-set-mode="draft">Draft (静默)</button>
+      <button type="button" class="mode-btn active" data-set-mode="spar">Spar (切磋)</button>
+      <button type="button" class="mode-btn" data-set-mode="polish">Polish (出版)</button>
+    </div>
+    <div class="controls">
+      <select id="profileSelect" aria-label="Profile">
+        <option value="everyday_bilingual">Everyday Bilingual</option>
+        <option value="editorial_wechat">WeChat / Longform</option>
+        <option value="technical_doc">Technical Doc / RFC</option>
+        <option value="academic">Academic Paper</option>
+        <option value="launch_marketing">OSS Launch Copy</option>
+        <option value="business_memo">Exec Memo / PR-FAQ</option>
+        <option value="legal_patent">Legal / Contract</option>
+        <option value="medical_clinical">Medical / Clinical</option>
+        <option value="fiction_novel">Fiction / Web Novel</option>
+        <option value="screenplay_av">Fountain Screenplay</option>
+      </select>
+      <span id="authorshipMeter" class="meter" title="Local human vs pasted authorship">Human 100%</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="rail" id="leftRail">
+      <section class="rail-box">
+        <div class="rail-head">
+          <h2>Scenes</h2>
+          <button type="button" id="addSceneBtn" class="mini-btn">+ Scene</button>
+        </div>
+        <ul id="sceneList" class="scene-list"></ul>
+      </section>
+      <section class="rail-box">
+        <div class="rail-head">
+          <h2>Local KB</h2>
+        </div>
+        <div class="inline-form">
+          <input id="kbQueryInput" type="search" placeholder="Search local KB...">
+          <button type="button" id="kbSearchBtn" class="mini-btn">Go</button>
+        </div>
+        <div id="kbResults" class="card-stack"></div>
+      </section>
+    </aside>
+
+    <section class="editor-pane">
+      <div class="editor-head">
+        <input id="docTitle" type="text" value="Untitled Draft" aria-label="Document Title">
+        <span id="wordStats" class="muted">0 chars</span>
+      </div>
+      <textarea id="editor" spellcheck="false" placeholder="Start writing... Switch to Draft mode for zero distractions, Spar mode for surgical diff &amp; CIPHER learning, or Polish mode for Harper / Vale / Typst / Marp / Wenyan / Redline DOCX / EPUB 3."></textarea>
+      <div id="diffDrawer" class="diff-drawer hidden">
+        <div class="diff-head">
+          <strong>Selection Surgery</strong>
+          <div class="diff-actions">
+            <button type="button" id="acceptDiffBtn" class="btn-primary">Accept</button>
+            <button type="button" id="learnDiffBtn" class="btn-accent">Accept &amp; Learn Rule</button>
+            <button type="button" id="rejectDiffBtn" class="mini-btn">Reject</button>
+          </div>
+        </div>
+        <div class="diff-cols">
+          <pre id="diffBefore" class="diff-box"></pre>
+          <pre id="diffAfter" class="diff-box"></pre>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="rightInspector">
+      <div class="tool-grid">
+        <button type="button" data-action="lint" class="tool-btn">Lint (Harper+Vale+CN)</button>
+        <button type="button" data-action="polish" class="tool-btn">Polish Selection</button>
+        <button type="button" data-action="fact" class="tool-btn">5-State Fact Check</button>
+        <button type="button" data-action="playbook" class="tool-btn">Playbook Audit</button>
+        <button type="button" data-action="despin" class="tool-btn">Reverse De-Spin</button>
+        <button type="button" data-action="doctor" class="tool-btn">OSS Engine Status</button>
+      </div>
+      <div class="evidence-box">
+        <label for="evidenceInput">Evidence / Reference (for 5-State Fact Check)</label>
+        <textarea id="evidenceInput" rows="3" placeholder="Paste ground-truth facts or leave blank to query local KB..."></textarea>
+      </div>
+      <div class="publish-strip" id="publishStrip">
+        <h3>Publish &amp; Draftbox (Real OSS)</h3>
+        <div class="pub-btns">
+          <button type="button" data-pub="typst_pdf" class="mini-btn">Typst PDF</button>
+          <button type="button" data-pub="marp_pptx" class="mini-btn">Marp PPTX</button>
+          <button type="button" data-pub="wenyan" class="mini-btn">Wenyan WeChat</button>
+          <button type="button" data-pub="afterwriting" class="mini-btn">Afterwriting PDF</button>
+          <button type="button" data-pub="redline_docx" class="mini-btn">Redline DOCX</button>
+          <button type="button" data-pub="epub3" class="mini-btn">EPUB 3</button>
+        </div>
+      </div>
+      <section class="results-section">
+        <div class="rail-head">
+          <h3>Findings &amp; Cards</h3>
+          <button type="button" id="toggleRulesBtn" class="mini-btn">CIPHER Rules</button>
+        </div>
+        <div id="cipherDrawer" class="card-stack hidden"></div>
+        <div id="resultsHost" class="card-stack"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="panels.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

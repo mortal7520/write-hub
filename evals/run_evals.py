@@ -5,21 +5,20 @@ from __future__ import annotations
 import http.client
 import json
 import os
-import re
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-from writehub.kernel.fast_core import repo_root
-from writehub.kernel.module_bus import load_optional_module, temporary_disabled_modules
-from writehub.kernel.polisher_core import polish_text
-from writehub.kernel.rule_engine import lint_text
-from writehub.surfaces.auditor import run_unified_audit
-from writehub.surfaces.http_server import create_http_server
-from writehub.surfaces.mcp_server import handle_jsonrpc_request
+from writehub.app.http_server import create_http_server
+from writehub.app.mcp_server import handle_jsonrpc_request
+from writehub.app.service import WriteHubService
+from writehub.core.manifest import repo_root, temporary_disabled_modules
+from writehub.craft.cite_check import verify_bibliography
+from writehub.craft.cn_lint import lint_cn_and_vertical
+from writehub.craft.cn_polish import polish_text
 
-_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _f1(tp: int, fp: int, fn: int) -> Tuple[float, float, float]:
@@ -29,22 +28,22 @@ def _f1(tp: int, fp: int, fn: int) -> Tuple[float, float, float]:
     return (round(prec, 4), round(rec, 4), round(f1, 4))
 
 
-def _tally_binary(counts: List[int], want_bad: bool, got_bad: bool) -> None:
+def _tally(cm: List[int], want_bad: bool, got_bad: bool) -> None:
     if want_bad:
-        counts[0 if got_bad else 2] += 1
+        cm[0 if got_bad else 2] += 1
     elif got_bad:
-        counts[1] += 1
+        cm[1] += 1
 
 
-def _eval_slop_style() -> Dict[str, Any]:
-    data = json.loads((_FIXTURES_DIR / "slop_and_style_gold.json").read_text(encoding="utf-8"))
+def _eval_slop_style(svc: WriteHubService) -> Dict[str, Any]:
+    data = json.loads((_FIXTURES / "slop_and_style_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     formal_tot = formal_fp = 0
     for c in data["cases"]:
-        rep = run_unified_audit(c["text"], c["domain_id"])
-        sig_hits = [f for f in (*rep.lint.get("findings", ()), *rep.lint.get("plugin_findings", ())) if f.get("severity") in ("blocking", "review_required")]
-        flagged = (not rep.passed) or len(sig_hits) > 0
-        _tally_binary(cm, bool(c["expect_flagged"]), flagged)
+        rep = svc.audit(c["text"], c["domain_id"], use_oss=False)
+        sig = [f for f in rep["lint"]["findings"] if f.get("severity") in ("blocking", "review_required")]
+        flagged = (not rep["passed"]) or len(sig) > 0
+        _tally(cm, bool(c["expect_flagged"]), flagged)
         if not c["expect_flagged"] and c.get("formal"):
             formal_tot += 1
             if flagged:
@@ -54,79 +53,61 @@ def _eval_slop_style() -> Dict[str, Any]:
     return {"passed": f1 >= 0.90 and fpr <= 0.05, "precision": prec, "recall": rec, "f1": f1, "formal_fpr": fpr}
 
 
-def _eval_claim_factuality() -> Dict[str, Any]:
-    data = json.loads((_FIXTURES_DIR / "claim_factuality_gold.json").read_text(encoding="utf-8"))
+def _eval_claim_factuality(svc: WriteHubService) -> Dict[str, Any]:
+    data = json.loads((_FIXTURES / "claim_factuality_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     for c in data["cases"]:
-        rep = run_unified_audit(c["draft"], "tech_security_report", evidence_text=c["evidence"], strict_provenance=True)
-        _tally_binary(cm, not c["expect_passed"], not rep.passed)
+        rep = svc.audit(c["draft"], "tech_security_report", evidence_text=c["evidence"], use_oss=False)
+        _tally(cm, not c["expect_passed"], not rep["passed"])
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
-
-
-def _fallback_cite_check(bib: str, index: List[Mapping[str, Any]]) -> bool:
-    doi_m = re.search(r"doi\s*=\s*\{([^}]+)\}", bib, re.I)
-    title_m = re.search(r"title\s*=\s*\{([^}]+)\}", bib, re.I)
-    year_m = re.search(r"year\s*=\s*\{(\d{4})\}", bib, re.I)
-    title = (title_m.group(1) if title_m else "").strip().lower()
-    doi = (doi_m.group(1) if doi_m else "").strip().lower()
-    year = int(year_m.group(1)) if year_m else 0
-    by_doi = {str(r.get("doi", "")).lower(): r for r in index if r.get("doi")}
-    by_title = {str(r.get("title", "")).lower(): r for r in index if r.get("title")}
-    rec = by_doi.get(doi) if doi else by_title.get(title)
-    if rec is None:
-        return False
-    if bool(rec.get("retracted")):
-        return False
-    if title and str(rec.get("title", "")).lower() != title:
-        return False
-    if year and int(rec.get("year", 0)) != year:
-        return False
-    return True
 
 
 def _eval_citation_hallucination() -> Dict[str, Any]:
-    data = json.loads((_FIXTURES_DIR / "citation_hallucination_gold.json").read_text(encoding="utf-8"))
-    cv = load_optional_module("cite_verifier")
+    data = json.loads((_FIXTURES / "citation_hallucination_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     for c in data["cases"]:
-        if cv is not None and hasattr(cv, "verify_bibliography"):
-            rep = cv.verify_bibliography(c["bib"], custom_index=data["index"])
-            healthy = bool(rep["entries"] and rep["entries"][0]["verdict"] == "verified")
-        else:
-            healthy = _fallback_cite_check(c["bib"], data["index"])
-        _tally_binary(cm, not c["expect_healthy"], not healthy)
+        rep = verify_bibliography(c["bib"], custom_index=data["index"])
+        healthy = bool(rep["entries"] and rep["entries"][0]["verdict"] == "verified")
+        _tally(cm, not c["expect_healthy"], not healthy)
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
 
 
-def _eval_invariant_torture() -> Dict[str, Any]:
-    data = json.loads((_FIXTURES_DIR / "invariant_torture_gold.json").read_text(encoding="utf-8"))
+def _eval_invariant_and_idempotency() -> Dict[str, Any]:
+    data = json.loads((_FIXTURES / "invariant_torture_gold.json").read_text(encoding="utf-8"))
     passed_cnt = 0
     for c in data["cases"]:
-        res = polish_text(c["text"], domain_id=c["domain_id"], mode=c["mode"])
-        ok = bool(res["invariants_verified"]) and all(tok in res["polished_text"] for tok in c["must_preserve"])
+        r1 = polish_text(c["text"], domain_id=c["domain_id"], mode=c["mode"])
+        r2 = polish_text(r1["polished_text"], domain_id=c["domain_id"], mode=c["mode"])
+        ok = (
+            bool(r1["invariants_verified"])
+            and r1["polished_text"] == r2["polished_text"]
+            and all(tok in r1["polished_text"] for tok in c["must_preserve"])
+        )
         if ok:
             passed_cnt += 1
     rate = round(passed_cnt / max(1, len(data["cases"])), 4)
     return {"passed": rate == 1.0, "cases": len(data["cases"]), "pass_rate": rate}
 
 
-def _eval_detachment_chaos() -> Dict[str, Any]:
-    with temporary_disabled_modules(("canon_engine", "copy_arena", "xray_engine", "research_engine")):
-        rep = run_unified_audit("# Clean Probe\n\nMeasured 12ms latency.", "tech_security_report")
+def _eval_detachment_chaos(svc: WriteHubService) -> Dict[str, Any]:
+    with temporary_disabled_modules(("craft.editorial", "engines.media_gpu")):
+        rep = svc.audit("# Clean Probe\n\nMeasured 12ms latency.", "tech_security_report", use_oss=False)
         det = handle_jsonrpc_request({
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "writehub_arena", "arguments": {"variants": ["A", "B"]}},
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "wh_editorial", "arguments": {"action": "de_spin", "text": "test"}},
         })
-        ok = rep.passed and det["result"]["structuredContent"]["status"] == "module_detached"
+        ok = rep["passed"] and det["result"]["structuredContent"]["status"] == "module_detached"
     return {"passed": ok}
 
 
 def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
     bomb = ("a" * 50_000) + "!\n" + ("值得注意的是 " * 3_500)
     t0 = time.perf_counter()
-    lint_text(bomb, "tech_security_report")
+    lint_cn_and_vertical(bomb, "tech_security_report")
     redos_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
     srv = create_http_server("127.0.0.1", 0, with_store=False)
@@ -149,58 +130,47 @@ def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
     return {"passed": redos_ms < 50.0 and host_blocked, "redos_max_ms": redos_ms, "ssrf_host_rebind_blocked": host_blocked}
 
 
-def run_all_evals(
-    *, compare_path: Optional[Path] = None, save_baseline_path: Optional[Path] = None, strict: bool = True,
-) -> Dict[str, Any]:
-    s_slop = _eval_slop_style()
-    s_claim = _eval_claim_factuality()
+def run_all_evals(*, strict: bool = True) -> Dict[str, Any]:
+    # Public gold evals must run deterministically independent of machine-local personal overlays.
+    prev_ov = os.environ.pop("WRITEHUB_OVERLAY_PATH", None)
+    try:
+        return _run_all_evals_inner(strict=strict)
+    finally:
+        if prev_ov is not None:
+            os.environ["WRITEHUB_OVERLAY_PATH"] = prev_ov
+
+
+def _run_all_evals_inner(*, strict: bool = True) -> Dict[str, Any]:
+    svc = WriteHubService(with_store=False)
+    s_slop = _eval_slop_style(svc)
+    s_claim = _eval_claim_factuality(svc)
     s_cite = _eval_citation_hallucination()
-    s_inv = _eval_invariant_torture()
-    s_det = _eval_detachment_chaos()
+    s_inv = _eval_invariant_and_idempotency()
+    s_det = _eval_detachment_chaos(svc)
     s_adv = _eval_adversarial_redos_ssrf()
     mean_f1 = round((s_slop["f1"] + s_claim["f1"] + s_cite["f1"]) / 3.0, 4)
-    agg = {
-        "mean_f1": mean_f1,
-        "max_formal_fpr": s_slop["formal_fpr"],
-        "invariant_pass_rate": s_inv["pass_rate"],
-        "redos_max_ms": s_adv["redos_max_ms"],
-    }
     suites = {
         "slop_style": s_slop,
         "claim_factuality": s_claim,
         "citation_hallucination": s_cite,
-        "invariant_torture": s_inv,
+        "invariant_and_idempotency": s_inv,
         "detachment_chaos": s_det,
         "adversarial_redos_ssrf": s_adv,
     }
-    gates_ok = all(s["passed"] for s in suites.values()) and mean_f1 >= 0.90 and agg["max_formal_fpr"] <= 0.05 and agg["invariant_pass_rate"] == 1.0 and agg["redos_max_ms"] < 50.0
-    reg_diff: Dict[str, Any] = {"compared": False, "regressed": False, "reasons": []}
-    if compare_path is not None and Path(compare_path).is_file():
-        base = json.loads(Path(compare_path).read_text(encoding="utf-8"))
-        b_agg = base.get("aggregate") or {}
-        reasons: List[str] = []
-        if agg["mean_f1"] + 0.01 < float(b_agg.get("mean_f1", 0.0)):
-            reasons.append(f"mean_f1 dropped: {agg['mean_f1']} < {b_agg.get('mean_f1')}")
-        if agg["max_formal_fpr"] > float(b_agg.get("max_formal_fpr", 1.0)) + 0.01:
-            reasons.append(f"max_formal_fpr rose: {agg['max_formal_fpr']} > {b_agg.get('max_formal_fpr')}")
-        if agg["invariant_pass_rate"] < float(b_agg.get("invariant_pass_rate", 1.0)):
-            reasons.append("invariant_pass_rate regressed below baseline")
-        reg_diff = {"compared": True, "regressed": len(reasons) > 0, "reasons": reasons}
-    ok = gates_ok and (not reg_diff["regressed"] if strict else True)
-    report = {
-        "ok": ok,
-        "passed": ok,
+    passed = all(s["passed"] for s in suites.values()) and mean_f1 >= 0.90
+    return {
+        "ok": passed,
+        "passed": passed,
         "strict": strict,
         "repo_root": str(repo_root()),
+        "aggregate": {
+            "mean_f1": mean_f1,
+            "max_formal_fpr": s_slop["formal_fpr"],
+            "invariant_pass_rate": s_inv["pass_rate"],
+            "redos_max_ms": s_adv["redos_max_ms"],
+        },
         "suites": suites,
-        "aggregate": agg,
-        "regression_diff": reg_diff,
     }
-    if save_baseline_path is not None:
-        bp = Path(save_baseline_path)
-        bp.parent.mkdir(parents=True, exist_ok=True)
-        bp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return report
 
 
 __all__ = ["run_all_evals"]

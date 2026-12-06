@@ -8,6 +8,7 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  WRITEHUB_DISABLE_OSS_BINS: "1"
 
 jobs:
   governance-and-tests:
@@ -33,9 +34,9 @@ jobs:
         run: |
           python -m writehub.cli manuscript . --domain tech_security_report --json
           python -m writehub.cli sanitize . --strict --json
-      - name: Run speed and modular health benchmark
+      - name: Run speed benchmark
         run: python -m writehub.cli bench --iterations 60 --json
       - name: Verify isolated wheel packaging and bundled assets
         run: |
           python setup.py build_py --build-lib build_wheel_check
-          python -c "import sys; sys.path.insert(0, 'build_wheel_check'); from writehub.kernel.module_bus import verify_modules; assert verify_modules()['passed']"
+          python -c "import sys; sys.path.insert(0, 'build_wheel_check'); from writehub.core.manifest import verify_modules; assert verify_modules()['passed']"

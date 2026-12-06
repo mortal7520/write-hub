@@ -1,0 +1,98 @@
+/* Pure-DOM visual card renderers (zero innerHTML, zero JSON walls). */
+(function (global) {
+  "use strict";
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function makeCard(tone, title, body, actions) {
+    var c = el("div", "card " + (tone || ""));
+    c.appendChild(el("div", "card-title", title));
+    if (body) c.appendChild(el("div", "card-body", body));
+    if (actions && actions.length) {
+      var bar = el("div", "pub-btns");
+      actions.forEach(function (act) {
+        var b = el("button", "mini-btn", act.label);
+        b.type = "button";
+        b.addEventListener("click", act.onClick);
+        bar.appendChild(b);
+      });
+      c.appendChild(bar);
+    }
+    return c;
+  }
+
+  function renderLint(host, data) {
+    clear(host);
+    var tone = data.passed ? "ok" : (data.blocking_count > 0 ? "err" : "warn");
+    var oss = data.oss_english || {};
+    var summary = "Blocking: " + (data.blocking_count || 0) + " | Review: " + (data.review_count || 0) + " | OSS English: " + (oss.status || "skipped");
+    host.appendChild(makeCard(tone, data.passed ? "Lint Passed" : "Lint Findings", summary));
+    (data.findings || []).slice(0, 30).forEach(function (f) {
+      var sev = f.severity === "blocking" ? "err" : (f.severity === "review_required" ? "warn" : "");
+      var head = "[" + (f.engine || "rule") + "] " + (f.rule || "") + (f.line ? " (L" + f.line + ")" : "");
+      var msg = (f.message || "") + (f.match ? "\nMatch: " + f.match : "");
+      host.appendChild(makeCard(sev, head, msg));
+    });
+  }
+
+  function renderFact(host, data) {
+    clear(host);
+    var c = data.counts || {};
+    var sum = "SUPPORTED: " + (c.SUPPORTED || 0) + " | PARTIAL: " + (c.PARTIALLY_SUPPORTED || 0) + " | CONTRADICTED: " + (c.CONTRADICTED || 0) + " | UNVERIFIED: " + (c.UNVERIFIED || 0) + " | ABSTAINED: " + (c.ABSTAINED || 0);
+    host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Claims Verified" : "Fact Conflicts Found", sum));
+    (data.claims || []).slice(0, 25).forEach(function (cl) {
+      var tone = cl.verdict === "SUPPORTED" ? "ok" : (cl.verdict === "CONTRADICTED" ? "err" : "warn");
+      host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason));
+    });
+  }
+
+  function renderDoctor(host, data) {
+    clear(host);
+    var oss = data.oss_engines || {};
+    host.appendChild(makeCard(data.ok ? "ok" : "warn", "WriteHub v" + (data.version || "7.0.0"), "OSS Ready: " + (oss.ready_count || 0) + "/" + (oss.total || 0)));
+    var engines = oss.engines || {};
+    Object.keys(engines).forEach(function (k) {
+      var e = engines[k];
+      host.appendChild(makeCard(e.available ? "ok" : "warn", e.binary + " (" + e.license + ")", e.role + " | " + (e.available ? "READY" : "NOT INSTALLED")));
+    });
+  }
+
+  function renderKB(host, hits, onInsert) {
+    clear(host);
+    if (!hits || !hits.length) {
+      host.appendChild(makeCard("warn", "No KB hits", "Try another query or run `wh kb reindex`."));
+      return;
+    }
+    hits.forEach(function (h) {
+      host.appendChild(makeCard("ok", h.title || h.slug || h.rel_path, (h.rel_path || "") + "\n" + (h.excerpt || ""), [
+        { label: "Insert Quote", onClick: function () { onInsert(h); } }
+      ]));
+    });
+  }
+
+  function renderCipherRules(host, rules, onToggle, onDelete) {
+    clear(host);
+    if (!rules || !rules.length) {
+      host.appendChild(makeCard("", "No learned CIPHER rules yet", "Edit a suggestion and click 'Accept & Learn Rule'."));
+      return;
+    }
+    rules.forEach(function (r) {
+      var st = r.enabled ? "ACTIVE" : "PAUSED";
+      host.appendChild(makeCard(r.enabled ? "ok" : "warn", st + " (" + r.hits + "x)", r.before_pat + " -> " + r.after_pat, [
+        { label: r.enabled ? "Pause" : "Enable", onClick: function () { onToggle(r.rule_key, !r.enabled); } },
+        { label: "Delete", onClick: function () { onDelete(r.rule_key); } }
+      ]));
+    });
+  }
+
+  global.WHPanels = { clear: clear, makeCard: makeCard, renderLint: renderLint, renderFact: renderFact, renderDoctor: renderDoctor, renderKB: renderKB, renderCipherRules: renderCipherRules };
+})(window);

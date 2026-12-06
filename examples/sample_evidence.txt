@@ -1,5 +1,0 @@
-Verified Release Manifest (v1.0.0)
-Package: batch-utils-v1.0.0.zip (1.4 MB)
-Files included: 5 Python scripts
-Verified test execution: 32 unit tests passed in 0.8s on Windows PowerShell 7 and Ubuntu 24.04
-Listing price: 19.9 元 (MIT source scripts)

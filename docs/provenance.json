@@ -1,46 +1,20 @@
 {
-  "schema_version": "writehub-provenance/v1",
+  "schema_version": "7.0",
   "project": "write-hub",
-  "version": "4.0.0",
+  "version": "7.0.0",
   "license": "MIT",
-  "runtime_dependencies": [],
-  "forbidden_spdx_prefixes": ["GPL", "AGPL", "LGPL", "SSPL"],
-  "architectural_references": [
-    {
-      "id": "tach",
-      "upstream": "https://github.com/tach-org/tach",
-      "license": "MIT",
-      "role": "Inspirational reference for WriteHub zero-dep AST module boundary & DAG contract linter (writehub/kernel/arch_linter.py)"
-    },
-    {
-      "id": "sepia",
-      "upstream": "https://github.com/Nanako0129/sepia",
-      "license": "MIT",
-      "role": "3-pass Outline/Refactor/Polish syntactic architecture adapted under PUA span locks"
-    },
-    {
-      "id": "refchecker",
-      "upstream": "https://github.com/markrussinovich/refchecker",
-      "license": "MIT",
-      "role": "Multi-source Crossref/OpenAlex/SemanticScholar/arXiv/DBLP bibliography verification pattern"
-    },
-    {
-      "id": "citegate",
-      "upstream": "https://github.com/chrisyangsong/citegate",
-      "license": "MIT",
-      "role": "Pre-submission retraction and citation-laundering gate design"
-    },
-    {
-      "id": "typst",
-      "upstream": "https://github.com/typst/typst",
-      "license": "Apache-2.0",
-      "role": "Optional external subprocess typesetter invoked by writehub/adapters/typst_compiler.py"
-    },
-    {
-      "id": "parl-cipher-gepa",
-      "upstream": "arXiv:2605.31545 / arXiv:2404.15269 / arXiv:2507.19457 / arXiv:2610.36717",
-      "license": "Academic-Paper-Reference",
-      "role": "Algorithmic references for discriminative rubric self-validation, k-NN preference retrieval, local blueprint curation, and objection isolation"
-    }
+  "note": "Public upstream SPDX provenance catalog. Machine-local binary paths and SHA-256 receipts live out-of-tree under WRITEHUB_HOME/bin/provenance.json.",
+  "upstream_engines": [
+    {"id": "harper", "repo": "https://github.com/Automattic/harper", "version": "3.3.0", "license": "Apache-2.0", "role": "Rust English grammar/spelling linter (harper-cli) and native LSP (harper-ls)"},
+    {"id": "vale", "repo": "https://github.com/errata-ai/vale", "version": "3.30.0", "license": "MIT", "role": "AST-scoped prose style linter with Google, write-good, proselint, alex, and WriteHub Vocab"},
+    {"id": "autocorrect", "repo": "https://github.com/huacnlee/autocorrect", "version": "2.16.3", "license": "MIT", "role": "Rust CJK-English typography linter and formatter for Markdown, HTML, LaTeX, and Obsidian"},
+    {"id": "rumdl", "repo": "https://github.com/rvben/rumdl", "version": "0.3.11", "license": "MIT", "role": "Rust Markdown AST linter and formatter (60+ rules + fmt)"},
+    {"id": "typos", "repo": "https://github.com/crate-ci/typos", "version": "1.53.0", "license": "MIT OR Apache-2.0", "role": "Rust zero-false-positive code and prose spell checker"},
+    {"id": "typst", "repo": "https://github.com/typst/typst", "version": "0.15.1", "license": "Apache-2.0", "role": "Sub-second publication PDF and SVG typesetter"},
+    {"id": "marp", "repo": "https://github.com/marp-team/marp-cli", "version": "4.5.1", "license": "MIT", "role": "Markdown slide deck compiler (HTML, PPTX, PDF)"},
+    {"id": "wenyan", "repo": "https://github.com/caol64/wenyan-cli", "version": "2.0.13", "license": "Apache-2.0", "role": "WeChat Official Account Markdown renderer and draftbox CLI"},
+    {"id": "afterwriting", "repo": "https://github.com/ifrost/afterwriting-labs", "version": "latest", "license": "MIT", "role": "Fountain screenplay to Hollywood PDF compiler"},
+    {"id": "markitdown", "repo": "https://github.com/microsoft/markitdown", "version": "0.1.9", "license": "MIT", "role": "PDF, Office, and HTML document extraction to Markdown"},
+    {"id": "llama_cpp", "repo": "https://github.com/ggml-org/llama.cpp", "version": "b12921", "license": "MIT", "role": "Local Vulkan/CUDA GPU server and perplexity scorer"}
   ]
 }

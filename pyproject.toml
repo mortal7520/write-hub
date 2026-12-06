@@ -4,22 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "write-hub"
-version = "6.0.0"
-description = "Modular plug-and-play local-first omni-context writing OS: capture-to-KB, human-gated draftbox, local GPU perplexity & Pareto evolution, data-bound prose, 4-state claim verifier, Toulmin & hostile review, origin proof, Final Draft .fdx, Golden-3/Lorebook, Sparkline/Podcast, AST WeChat HTML, Word Track Changes, EPUB 3, Writing LSP, 32 domains, 16 specialist plugins, 40 recipes, and 43 MCP tools."
+version = "7.0.0"
+description = "Thin, zero-dependency Python writing orchestrator (<10k LOC) connecting real MIT/Apache-2.0 OSS engines (Harper, Vale, Typst, Marp, Wenyan, Afterwriting, MarkItDown, llama.cpp) with genuine CJK/fact/editorial/narrative/OOXML/EPUB3 craft kernels."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
 keywords = [
   "writing-terminal",
-  "copywriting",
-  "academic-writing",
-  "style-guide",
-  "humanizer",
+  "harper",
+  "vale",
+  "typst",
+  "marp",
+  "fact-checking",
   "mcp-server",
   "editorial-pipeline",
-  "fact-checking",
-  "multi-agent",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",

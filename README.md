@@ -1,40 +1,46 @@
-# WriteHub v4.0
+# WriteHub v7.0
 
-WriteHub helps a writer study a field and make an original piece for its audience. A paper needs an argument that survives scrutiny. A buyer needs enough evidence to decide. A novelist can let a reader notice a discrepancy before a character gives it a name.
+A thin, zero-dependency Python writing orchestrator (`< 10,000` LOC across the entire repository, `<= 400` LOC per file, `dependencies = []`) that wires real, battle-tested **MIT / Apache-2.0 open-source writing engines** together with genuine CJK, fact-checking, editorial, narrative, and Word/EPUB craft kernels.
 
-A research dossier records why each example was selected, how much of it was available to read, and which editorial moves are worth trying. Recent publication, emerging methods, audience popularity and representative status each call for different evidence. The writer supplies the new work's material and makes the final choices. Short messages can go straight to a brief.
+## Real Upstream Engines Orchestrated (Zero Reinvention)
+- **English Grammar & LSP**: `Automattic/harper` (`harper-cli` + `harper-ls`, Rust, Apache-2.0)
+- **AST-Scoped Prose Style**: `errata-ai/vale` (Go, MIT, profile-scoped `Google`, `write-good`, `proselint`, `alex` + `WriteHub` Vocab)
+- **CJK-English Typography**: `huacnlee/autocorrect` (Rust, MIT — AST-safe CJK spacing & fullwidth punctuation)
+- **Markdown AST Lint & Format**: `rvben/rumdl` (Rust, MIT — 60+ Markdown rules + `fmt` autofix)
+- **Code & Prose Spellcheck**: `crate-ci/typos` (Rust, MIT/Apache-2.0 — zero-false-positive typo catcher & fixer)
+- **Publication PDF / SVG**: `typst/typst` (Rust, Apache-2.0 — 4 templates with CJK font stack + native BibTeX)
+- **Slide Decks (PPTX / HTML / PDF / Notes / PNG)**: `marp-team/marp-cli` (MIT)
+- **WeChat Official Account**: `caol64/wenyan-cli` (Apache-2.0 — 8 themes + Draftbox publish) + Win32 `CF_HTML`
+- **Hollywood Screenplay PDF**: `ifrost/afterwriting-labs` (MIT)
+- **Capture & Local GPU**: `microsoft/markitdown` (MIT), `defuddle` (MIT), `llama.cpp` Vulkan (`llama-server` / `llama-perplexity`), `yt-dlp`, `ffmpeg`
 
+## Genuine Custom Kernels (`writehub/craft/`)
+Built only where MIT/Apache-2.0 upstream engines do not cover the gap (or where GPL tools like Pandoc cannot be bundled):
+1. **Chinese & Vertical Compliance (`cn_lint.py`, `cn_polish.py`)**: Canonical source-line mapping, PUA-safe idempotent polishing (`polish(polish(x)) == polish(x)`), pure-English paragraph skip, 4-layer plain-text user dictionary, CIPHER editable diff rules, 6-signal AIGC false-positive audit, and Human Origin Proof ZIP.
+2. **Fact & Citation Forensics (`fact_verify.py`, `cite_check.py`)**: 5-state atomic claim verification (`SUPPORTED`, `PARTIALLY_SUPPORTED`, `CONTRADICTED`, `UNVERIFIED`, `ABSTAINED`), signed numeric deltas, SI/CJK/currency normalization, entity-swap checks, data-bound living prose (`{{csv/json/kv}}` with SHA-256 drift), multi-compressor summary disagreement audit, and fail-honest BibTeX/DOI verification.
+3. **Editorial & Argumentation (`editorial.py`)**: 5 human editorial playbooks (Amazon PR/FAQ, McKinsey Ghost Deck, PM Scope Lock, Controlled Explosion, negation-aware Legal Red/Amber/Green), Reverse De-Spin, Neuro-Symbolic DF-QuAD acceptability propagation, and calibrated Hostile Review.
+4. **Narrative & Screenplay (`narrative.py`)**: Golden Three Chapters pacing, bilingual Lorebook with dead-character/destroyed-item detection, Novelcrafter Epistemic POV Firewall (`known_by`, `revealed_in_chapter`), 2-arc rolling outline, and Fountain <-> Final Draft (`.fdx`) XML.
+5. **Zero-Dep Native Publishing (`redline_docx.py`, `epub3.py`)**: Native Word `.docx` (GB/T 9704-2012, academic, memo) with Track Changes (`w:ins`, `w:del`, `comments.xml`), and spec-valid EPUB 3.
 
-[English](./README.md) | [**简体中文**](./README.zh-CN.md) | [**Changelog**](./CHANGELOG.md) | [**Security**](./SECURITY.md)
+## Architecture (4 Folders, 26 Python Files)
+- `writehub/core/`: `manifest.py`, `doc.py`, `store.py`, `sanitize.py`, `arch_audit.py`, `profiles.py`
+- `writehub/engines/`: `registry.py`, `lint_oss.py`, `publish_oss.py`, `draftbox.py`, `capture_oss.py`, `kb.py`, `media_gpu.py`
+- `writehub/craft/`: `cn_lint.py`, `cn_polish.py`, `fact_verify.py`, `cite_check.py`, `editorial.py`, `narrative.py`, `redline_docx.py`, `epub3.py`
+- `writehub/app/`: `service.py`, `cli.py`, `http_server.py`, `mcp_server.py` (12 KV-cache-friendly tools), `hooks.py`
 
-## Start with something you need to say
-
+## Quick Start
 ```bash
-python -m writehub.cli brief --prompt "Write a message to Mum. I'll be home late. Please eat without me." --domain everyday_writing --audience "Mum"
+python -m writehub.cli module doctor --json
+python -m writehub.cli lint --file draft.md --domain technical_doc
+python -m writehub.cli publish typst_pdf --file draft.md --out draft.pdf
+python -m writehub.cli serve --host 127.0.0.1 --port 5292
 ```
 
-The brief keeps the assignment in your words. One possible message is “Home late tonight, Mum. Eat without me.” The writer supplies the final wording.
-
-For a product listing, pass the source material separately. Here the requested 80% saving is a target. The supplied file describes what the buyer actually gets.
-
+## Verification Gates
 ```bash
-python -m writehub.cli brief --prompt "Describe the product. We hope to save 80% of the time but have not measured it." --domain ecommerce_listing --evidence examples/sample_evidence.txt
-```
-
-## Key Capabilities
-1. **Modular & Physically Detachable Micro-Kernel (`modules.json`, `wh module`)**: 6-layer Directed Acyclic Graph (`DAG`: `kernel -> plugins / renderers / adapters -> surfaces -> facade`), 45 manifest units (`41` detachable + `4` core surfaces) & `8` capability slots (`READY | DETACHED | SKIPPED | BROKEN`), `<= 400` lines per `.py` file, Spec-vs-Status separation, and SQLite `set_authorizer` table ownership.
-2. **32 Orthogonal Domains (7 Families) & Anti-Checklist Vitality (`vitality_guard`)**: Empirical Chinese/English de-AI tell detection (`arXiv:2605.12474`, `lieflat` 2.83M-char corpus), dialogue-masked fiction rules (`"md": true`), staccato punch exemption, clinical negation conservation, and **653 compiled Trie rules** across **23 packs** + **40 recipes**.
-3. **5-tuple Numeric Entailment, Live 5-Index Citations & `PARL` Rubric (`wh cite-check`, `wh calibrate`, `wh pipeline`)**: Verifies polarity/entity-swap/SI-unit/ratio claims, checks BibTeX/`DOI` records across Crossref/OpenAlex/Semantic Scholar/arXiv/DBLP (`retracted` / `identifier_hijacked` / `citation_laundering` + `GB/T 7714`), runs `zlib` marginal-gain dynamic rubrics, and executes checkpointed Private Use Area (`PUA`) `prepare -> commit` rewrites.
-4. **14-View Native Derivation & Typst/Quarto Manuscript Systems (`wh derive`, `wh manuscript`)**: Emits zero-dep Open Office XML (`OOXML`) `.docx` (`gbt9704` `37/35/28/26mm` twips, `academic`, `memo`), `1080x1440` 3:4 `xhs_svg` decks, `typst_pdf`, 4 WeChat themes, `SRT`, slides, and audits `.md`/`.tex`/`.typ`/`.qmd` cross-references and Requirement Traceability Matrix (`RTM`).
-5. **5-Pillar Governance & >=100x Speed (`wh arch-audit`, `wh eval`, `wh profile`, `wh review-pack`, `wh upgrade-check`)**: Abstract Syntax Tree (`AST`) architecture linter, gold-corpus F1/FPR regression gate, deterministic code-review pack, SQLite backup migration verifier, inline heatmap Studio Canvas + `/api/span-apply` surgical gutter, and `>=100x` warm/batch speedups.
-
-## Quickstart
-```bash
-python -m writehub.cli arch-audit --strict --json && python -m writehub.cli module verify --json
+python -m writehub.cli arch-audit --strict --json
+python -m writehub.cli module verify --json
 python -m writehub.cli eval --strict --json
-python -m writehub.cli pipeline examples/sample_brief.md --action polish --json
-python -m writehub.cli cite-check examples/sample_brief.md --offline --json
-python -m writehub.cli manuscript . --domain tech_security_report --json
 python -m writehub.cli sanitize . --strict --json
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
-License: [MIT](./LICENSE)

@@ -1,0 +1,5 @@
+include modules.json LICENSE README.md README.zh-CN.md AGENTS.md
+recursive-include packs *.json
+recursive-include public *
+recursive-include docs *.json
+recursive-include evals/fixtures *.json

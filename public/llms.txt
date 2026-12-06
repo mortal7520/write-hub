@@ -1,6 +1,17 @@
-# WriteHub
-> Zero-dependency Python >= 3.10 stdlib + ES2022 modular writing, citation, audit, polish, and derivation terminal (`:5292`).
+# WriteHub v7.0
 
-- Entrypoints: `wh --help` (CLI), `http://127.0.0.1:5292` (HTTP + Studio UI), `wh mcp` (MCP JSON-RPC + SEP-1865 UI).
-- Manifest & slots: `modules.json` (`wh module list | status | verify`).
-- Gates: `wh arch-audit --strict`, `wh eval --strict`, `wh sanitize . --strict`.
+> Thin, zero-dependency Python shell (< 10,000 LOC) orchestrating real MIT/Apache-2.0 writing OSS engines (Harper, Vale, Typst, Marp, Wenyan, Afterwriting, MarkItDown, llama.cpp, ffmpeg) plus genuine CJK/fact/editorial/narrative/OOXML/EPUB3 craft kernels.
+
+## CLI Verbs
+- `wh lint` (Harper + Vale + Chinese/vertical compliance gates)
+- `wh polish` (PUA-safe idempotent CJK/bilingual polisher)
+- `wh audit` (Unified lint + 5-state fact verification + BibTeX check)
+- `wh fact` (`verify`, `cite`, `bind`, `drift`, `disagreement`)
+- `wh editorial` (`playbook`, `de_spin`, `hostile`)
+- `wh narrative` (`golden3`, `lorebook`, `fountain_to_fdx`, `fdx_to_fountain`, `arc_plan`)
+- `wh capture` / `wh kb` (Obsidian-compatible KB + SQLite FTS5 + LLM-Wiki lint + Granola anchors)
+- `wh publish` (`typst_pdf`, `marp_pptx`, `wenyan`, `afterwriting`, `docx`, `redline_docx`, `epub3`, `origin_proof`)
+- `wh draftbox` (`wechat_clipboard`, `gmail_draft`, `feishu_tsv`, `cf_pages_bundle`, `notebooklm_pack`, `substack_ghost_md`)
+- `wh gpu` (`perplexity`, `av_timeline`)
+- `wh lsp` (native Rust `harper-ls`)
+- `wh serve` (`:5292`) / `wh mcp` (12 tools) / `wh module verify|enable|disable|swap|doctor`

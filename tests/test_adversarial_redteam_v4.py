@@ -89,7 +89,7 @@ class AdversarialRedTeamV4Tests(unittest.TestCase):
             self.assertEqual(proc_run.returncode, 0, proc_run.stderr)
             res = json.loads(proc_run.stdout.strip())
             self.assertEqual(res["packs"], 23)
-            self.assertEqual(res["slots"], 8)
+            self.assertEqual(res["slots"], len(load_modules_manifest(REPO)["capability_slots"]))
             self.assertTrue(res["verified"])
             self.assertEqual(res["checked"], len(load_modules_manifest(REPO)["modules"]))
             self.assertTrue(res["pub_index"])

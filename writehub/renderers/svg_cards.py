@@ -27,6 +27,21 @@ def _tok_weight(tok: str) -> float:
     return sum(0.56 if ord(c) < 128 else 1.0 for c in tok)
 
 
+def _split_overlong_tok(tok: str, width: float) -> List[str]:
+    chunks, buf, bw = [], "", 0.0
+    for ch in tok:
+        cw = 0.56 if ord(ch) < 128 else 1.0
+        if buf and (bw + cw) > width:
+            chunks.append(buf)
+            buf, bw = ch, cw
+        else:
+            buf += ch
+            bw += cw
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
 def _wrap_lines(text: str, width: int = 20, max_lines: int = 4) -> List[str]:
     s = re.sub(r"\s+", " ", clean_xml_text(text)).strip()
     if not s:
@@ -34,19 +49,21 @@ def _wrap_lines(text: str, width: int = 20, max_lines: int = 4) -> List[str]:
     lines: List[str] = []
     cur, cur_w = "", 0.0
     for m in _SVG_TOK_RE.finditer(s):
-        tok = m.group(0)
-        if tok.isspace() and not cur:
-            continue
-        tw = _tok_weight(tok)
-        if cur and (cur_w + tw) > float(width):
-            lines.append(cur.rstrip())
-            if len(lines) >= max_lines:
-                return lines
-            cur = "" if tok.isspace() else tok
-            cur_w = 0.0 if tok.isspace() else tw
-        else:
-            cur += tok
-            cur_w += tw
+        raw_tok = m.group(0)
+        pieces = _split_overlong_tok(raw_tok, float(width)) if _tok_weight(raw_tok) > float(width) else [raw_tok]
+        for tok in pieces:
+            if tok.isspace() and not cur:
+                continue
+            tw = _tok_weight(tok)
+            if cur and (cur_w + tw) > float(width):
+                lines.append(cur.rstrip())
+                if len(lines) >= max_lines:
+                    return lines
+                cur = "" if tok.isspace() else tok
+                cur_w = 0.0 if tok.isspace() else tw
+            else:
+                cur += tok
+                cur_w += tw
     if cur.strip() and len(lines) < max_lines:
         lines.append(cur.rstrip())
     return lines[:max_lines]

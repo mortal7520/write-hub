@@ -86,6 +86,13 @@
       "allowed_providers": ["svg_cards", "markdown_views", "noop"],
       "env_override": "WRITEHUB_SLOT_VISUAL_CARD_RENDERER",
       "fallback_mode": "json_card_spec"
+    },
+    "wechat_publisher": {
+      "description": "WeChat MP inline-HTML compiler and optional draft-box publisher (e.g. Apache-2.0 wenyan-mcp)",
+      "default_provider": "inline-html",
+      "allowed_providers": ["inline-html", "wenyan-mcp", "noop"],
+      "env_override": "WRITEHUB_SLOT_WECHAT_PUBLISHER",
+      "fallback_mode": "inline_html_only"
     }
   },
   "modules": [
@@ -627,7 +634,7 @@
       "entrypoint": "writehub/renderers/wechat_html.py",
       "import_path": "writehub.renderers.wechat_html",
       "required_paths": ["writehub/renderers/wechat_html.py"],
-      "uses_slots": [],
+      "uses_slots": ["wechat_publisher"],
       "capabilities": ["renderer:wechat", "wechat_html:compat_audit"],
       "contracts": {
         "inputs": ["title", "sections", "theme"],

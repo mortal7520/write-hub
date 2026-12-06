@@ -20,7 +20,7 @@ from ...kernel.fast_core import mk_fnd, parse_doc
 from ...kernel.module_bus import invoke_capability
 from ...kernel.registry import get_domain, route_task
 from ._research_sources import _fiction_role, _identify_passage, _norm_sources, _parse_ar_json, _passage_priority
-from ._work_study import build_work_study
+from ._work_study import build_work_study, check_cross_source_inference, summarize_source_diversity
 
 MODULE_MANIFEST = module_manifest(
     "research_engine", "adapter", fallback="offline_gap_plan",
@@ -347,7 +347,7 @@ def compile_deep_research_dossier(
                                 anti_exemplars=[s["text"] for s in passages if s["source_role"] == "anti_exemplar"],
                                 domain_id=prof.domain_id, goal=goal, task_context={"topic": topic, "dossier": True})
     identity = json.dumps([topic, prof.domain_id, goal, draft_text, h1, h2, norm], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return {"schema_version": SCHEMA_VERSION, "dossier_id": f"dos_{hashlib.sha256(identity.encode()).hexdigest()[:20]}", "domain_id": prof.domain_id, "topic": topic, "providers_used": prov or ["offline_gap_plan"], "sources_count": len(norm), "sources": norm, "hop1_queries": h1, "hop2_queries": h2, "contradictions": cons, "coverage_matrix": cm, "coverage_ratio": round(sum(1 for r in cm if r["covered"]) / max(1, len(cm)), 3), "knowledge_gaps": gaps, "work_study": build_work_study(prof.domain_id, topic, studies), "evidence_text": "\n".join(f"[{s['source_id']}] ({s['cite_key']}) {s['text'] or s['abstract'] or s['snippet']} {s['url']}".strip() for s in facts), "bibtex": "\n\n".join(bib), "gbt7714": gb, "calibration_spec": spec}
+    return {"schema_version": SCHEMA_VERSION, "dossier_id": f"dos_{hashlib.sha256(identity.encode()).hexdigest()[:20]}", "domain_id": prof.domain_id, "topic": topic, "providers_used": prov or ["offline_gap_plan"], "sources_count": len(norm), "sources": norm, "source_diversity": summarize_source_diversity(norm), "hop1_queries": h1, "hop2_queries": h2, "contradictions": cons, "coverage_matrix": cm, "coverage_ratio": round(sum(1 for r in cm if r["covered"]) / max(1, len(cm)), 3), "knowledge_gaps": gaps, "work_study": build_work_study(prof.domain_id, topic, studies), "evidence_text": "\n".join(f"[{s['source_id']}] ({s['cite_key']}) {s['text'] or s['abstract'] or s['snippet']} {s['url']}".strip() for s in facts), "bibtex": "\n\n".join(bib), "gbt7714": gb, "calibration_spec": spec}
 
 
 def audit_research_grounding(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
@@ -382,6 +382,7 @@ def audit_research_grounding(text: str, domain_id: str = "general_prose_biz", co
         vals = [str(s.get("value", "")) for s in (con.get("sources") or ())]
         if any(v in ir.masked for v in vals) and not any(k in ir.masked.lower() for k in ("however", "contrast", "range", "caveat", "condition", "相比", "差异", "条件", "区间", "对比")):
             fnds.append(mk_fnd("research-cherrypicked-contradiction", "review_required", 1, f"Conflicting evidence on '{con.get('topic_metric', '')}' lacks disclosure.", str(con.get("topic_metric", "")), str(con.get("resolution_rule", "Disclose conditions/range."))))
+    fnds.extend(check_cross_source_inference(ir.masked))
     return {"schema_version": SCHEMA_VERSION, "plugin": "research_engine", "passed": not any(f["severity"] == "blocking" for f in fnds), "skipped": False, "used_references": refs, "dossier_sources_count": len(srcs), "coverage_ratio": float(dos.get("coverage_ratio", 0.0) or 0.0), "findings": fnds, "metrics": {"research_dossier_active": 1, "dossier_sources_count": len(srcs), "used_references": refs, "contradictions_count": len(dos.get("contradictions") or ())}}
 
 

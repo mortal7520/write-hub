@@ -87,6 +87,7 @@ class ModularDetachmentTests(unittest.TestCase):
             "pdf_typesetter",
             "docx_renderer",
             "visual_card_renderer",
+            "wechat_publisher",
         }
         self.assertEqual(set(manifest["capability_slots"].keys()), expected_cap_slots)
         self.assertTrue(any("used_by" in v for v in manifest["capability_slots"].values()))

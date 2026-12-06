@@ -36,7 +36,9 @@ _URL_STOP_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef\u00b7\u30fb
 _LATEX_BLK_RE = re.compile(r"^\s*(?:\$\$|\\\[|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|tikzpicture|tabular|thebibliography|verbatim|lstlisting|minted)\})")
 _PAREN_TEX_RE = re.compile(r"\\\(.*?\\\)")
 _INLINE_RE = re.compile(
-    r"(?P<ticks>`+)|(?P<url>(?i:https?://))|(?P<html>(?i:<(?P<tag>pre|script|style)\b[^>]*>.*?</\s*(?P=tag)\s*>))|"
+    r"(?P<ticks>`+)|(?P<url>(?i:https?://))|(?P<mdlink>(?<=\])\((?:[^()\s]+|\([^()\s]*\))+\))|"
+    r"(?P<html>(?i:<(?P<tag>pre|script|style)\b[^>]*>.*?</\s*(?P=tag)\s*>)|<!--.*?-->|"
+    r"</?(?!(?:thinking|analysis|reasoning|scratchpad)\b)[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*)?/?>)|"
     r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)"
     r"|\$(?!\s)(?:(?=[^$\n]*[\\^_{}=<>+\-*/])[^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)"
     r"|\\(?:cite[a-zA-Z]*\*?(?:\[[^\]]*\])*|ref|eqref|autoref|label|bibitem(?:\[[^\]]*\])?|texttt|url)\{[^}\n]+\}"
@@ -93,7 +95,7 @@ def _url_end(line: str, start: int) -> int:
     return end
 
 def _mask_line_inlines(line: str, alloc: Callable[[str, str], str]) -> str:
-    if not any(ch in line for ch in ("`", "$", "\\", "{", "%", ":", "<")):
+    if not any(ch in line for ch in ("`", "$", "\\", "{", "%", ":", "<", "]")):
         return line
     pieces, cursor, pos, pairs = [], 0, 0, None
     while match := _INLINE_RE.search(line, pos):
@@ -105,6 +107,8 @@ def _mask_line_inlines(line: str, alloc: Callable[[str, str], str]) -> str:
             pos, kind = pairs[start], "inline_code"
         elif lg == "url":
             pos, kind = _url_end(line, pos), "urls"
+        elif lg == "mdlink":
+            kind = "urls"
         elif lg == "html":
             kind = "html_blocks"
         else:
@@ -228,12 +232,8 @@ def _restore_masked(masked: str, reg: Sequence[str], nonce: str, *, original_mas
     return out
 
 
-def extract_structural_invariants(text: str) -> Dict[str, List[str]]:
-    return _mask_and_extract(text)[2]
-
-
-def verify_invariants_preserved(before: str, after: str) -> Dict[str, Any]:
-    return _verify_mask(before, after, _mask_and_extract(before))
+def extract_structural_invariants(text: str) -> Dict[str, List[str]]: return _mask_and_extract(text)[2]
+def verify_invariants_preserved(before: str, after: str) -> Dict[str, Any]: return _verify_mask(before, after, _mask_and_extract(before))
 
 
 def _verify_mask(before: str, after: str, prepared: MaskedDocument) -> Dict[str, Any]:

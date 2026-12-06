@@ -163,24 +163,110 @@ def extract_incremental_canon_delta(
     }
 
 
+_SERIAL_TICS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("矫正句『不是…而是…』", re.compile(r"不是[^。！？\n]{1,24}?[，、]?(?:而)?是")),
+    ("神态模板『眼底闪过/目光一凝/瞳孔一缩』", re.compile(r"眼[中底]闪过|目光一凝|瞳孔[微骤一]?缩|嘴角[微轻一]?[勾扬翘]|咬了咬唇")),
+    ("躯体反应『心头一紧/身子一颤/倒吸凉气』", re.compile(r"心头一[紧沉颤]|身子一[颤震僵]|倒吸(?:了)?一口凉气")),
+    ("明喻高频『仿佛/如同/宛如』", re.compile(r"仿佛|如同|宛如")),
+)
+
+
+def select_codex_context(
+    canon_ir: Mapping[str, Any],
+    scene_text: str = "",
+    *,
+    pov_actor: str = "",
+    manual_ids: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """4-tier Codex context scoping (always|detected|manual|never) + POV knowledge firewall."""
+    manual_set = {str(x) for x in manual_ids}
+    included: List[Dict[str, Any]] = []
+    for cid, entry in dict(canon_ir.get("characters", {})).items():
+        if not isinstance(entry, Mapping):
+            continue
+        mode = str(entry.get("context_mode", "detected")).lower()
+        name = str(entry.get("name", cid))
+        aliases = [str(a) for a in (entry.get("aliases") or ()) if str(a)]
+        if mode == "never":
+            continue
+        if mode == "always" or (mode == "manual" and (cid in manual_set or name in manual_set)) or (
+            mode == "detected" and (cid in manual_set or name in scene_text or any(a in scene_text for a in aliases))
+        ):
+            included.append({"id": str(cid), "name": name, "context_mode": mode, "summary": str(entry.get("summary", ""))})
+    visible_knowledge: List[Dict[str, Any]] = []
+    for fact in canon_ir.get("knowledge_ledger", ()):
+        if not isinstance(fact, Mapping):
+            continue
+        known_by = [str(x) for x in (fact.get("known_by") or ()) if str(x)]
+        if pov_actor and known_by and pov_actor not in known_by:
+            continue
+        visible_knowledge.append(dict(fact))
+    return {"pov_actor": pov_actor, "included_characters": included, "visible_knowledge": visible_knowledge}
+
+
+def compute_serial_style_stats(chapters: Sequence[str], *, stopwords: Sequence[str] = ()) -> Dict[str, Any]:
+    """Deterministic longitudinal style counters across chapters (facts only, zero prescriptive scores)."""
+    _ = stopwords
+    n = len(chapters)
+    pat_rows = []
+    for name, rx in _SERIAL_TICS:
+        tot = sum(len(rx.findall(ch)) for ch in chapters)
+        if tot:
+            pat_rows.append({"name": name, "total": tot, "per_chapter": round(tot / max(1, n), 2)})
+    sent_map: Dict[str, Set[int]] = {}
+    sent_cnt: Dict[str, int] = {}
+    short_ends, end_lens = 0, []
+    for idx, ch in enumerate(chapters):
+        lines = [ln.strip() for ln in ch.splitlines() if ln.strip()]
+        if lines:
+            el = len(lines[-1])
+            end_lens.append(el)
+            if el <= 24:
+                short_ends += 1
+        for seg in re.split(r"[。！？!?；;\n]+", ch):
+            s = seg.strip()
+            if len(s) >= 10:
+                sent_map.setdefault(s, set()).add(idx)
+                sent_cnt[s] = sent_cnt.get(s, 0) + 1
+    repeated = [
+        {"text": s[:60], "chapters": len(chs), "count": sent_cnt[s]}
+        for s, chs in sorted(sent_map.items(), key=lambda kv: (-len(kv[1]), -sent_cnt[kv[0]]))
+        if len(chs) >= 2
+    ][:10]
+    end_lens.sort()
+    med = end_lens[len(end_lens) // 2] if end_lens else 0
+    return {
+        "chapters": n, "patterns": pat_rows, "repeated_sentences": repeated,
+        "ending": {"short_ratio": round(short_ends / max(1, n), 3), "median_chars": med},
+    }
+
+
 def validate_canon_consistency(
     canon_ir: Mapping[str, Any],
     unit_texts: Optional[Mapping[int, str]] = None,
     *,
     commits: Optional[Sequence[Mapping[str, Any]]] = None,
     enforce_svo: bool = False,
+    unit_povs: Optional[Mapping[int, str]] = None,
 ) -> Dict[str, Any]:
     findings, texts = [], dict(unit_texts or {})
+    raw_povs = unit_povs if unit_povs is not None else (canon_ir.get("unit_povs") or {})
+    pov_map = {int(k): str(v) for k, v in dict(raw_povs).items() if str(v).strip()}
     for fact in canon_ir.get("knowledge_ledger", ()):
         if not isinstance(fact, Mapping):
             continue
         fid, fl = str(fact.get("fact_id", "fact")), int(fact.get("reveal_floor_unit", 9999))
         pats = [str(p) for p in fact.get("forbidden_premature_leak_patterns", ()) if str(p)]
+        known_by = {str(x) for x in (fact.get("known_by") or ()) if str(x)}
         for unit, txt in sorted(texts.items()):
-            if unit < fl:
-                for p in pats:
-                    if p in txt:
-                        findings.append({"code": "premature-knowledge-leak", "severity": "blocking", "unit": unit, "fact_id": fid, "message": f"Unit {unit} leaks '{fid}' before floor={fl}: '{p}'."})
+            pov = pov_map.get(int(unit), "")
+            for p in pats:
+                if p not in txt:
+                    continue
+                if unit < fl:
+                    findings.append({"code": "premature-knowledge-leak", "severity": "blocking", "unit": unit, "fact_id": fid, "message": f"Unit {unit} leaks '{fid}' before floor={fl}: '{p}'."})
+                elif known_by and pov and pov not in known_by:
+                    findings.append({"code": "pov-knowledge-leak", "severity": "blocking", "unit": unit, "fact_id": fid, "pov": pov, "message": f"Unit {unit} POV '{pov}' accesses '{fid}' known only by {sorted(known_by)}: '{p}'."})
     cast = [str(c.get("name", cid)) for cid, c in dict(canon_ir.get("characters", {})).items() if isinstance(c, Mapping)]
     for iss in audit_name_hygiene(cast, "\n".join(texts.values()))["issues"]:
         findings.append({"code": iss["code"], "severity": "blocking", "unit": 0, "message": iss["message"]})
@@ -195,4 +281,4 @@ def validate_canon_consistency(
     return {"passed": not any(f["severity"] == "blocking" for f in findings), "units_checked": len(texts), "propagation_debts": debts, "svo": svo_res, "findings": findings}
 
 
-__all__ = ["CanonStateEngine", "GENERIC_TEMPLATE_BANLIST", "MODULE_MANIFEST", "audit_name_hygiene", "extract_incremental_canon_delta", "validate_canon_consistency"]
+__all__ = ["CanonStateEngine", "GENERIC_TEMPLATE_BANLIST", "MODULE_MANIFEST", "audit_name_hygiene", "compute_serial_style_stats", "extract_incremental_canon_delta", "select_codex_context", "validate_canon_consistency"]

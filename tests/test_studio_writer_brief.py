@@ -251,3 +251,27 @@ class StudioWriterBriefTests(unittest.TestCase):
         self.assertIn("读完再问", rc_text)
         self.assertIn("不能替代目标读者", rc_text)
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+
+    def test_studio_quiet_dial_authorship_snapshots_and_word_diff(self):
+        page = self.open_page(width=390)
+        page.locator("#draftInput").fill("值得注意的是，我们先测一遍。")
+        page.locator("#snapshotTools > summary").click()
+        page.locator("#btnSaveSnapshot").click()
+        self.assertIn("快照 #1", page.locator("#snapshotList").inner_text())
+        page.locator("#draftInput").fill("我们先测一遍。")
+        page.locator("#snapshotList button").first.click()
+        self.assertGreater(page.locator("#snapshotDiff del.wh-del").count(), 0)
+        # Quiet dial Draft mode hides Audit KPI cards & raw telemetry
+        page.locator("#quietModeSelect").select_option("draft")
+        page.locator('.nav-tab[data-tab="audit"]').click()
+        self.assertFalse(page.locator("#auditKpis").is_visible())
+        self.assertFalse(page.locator("#telemetryBox").is_visible())
+        page.locator("#quietModeSelect").select_option("polish")
+        self.assertTrue(page.locator("#telemetryBox").is_visible())
+        # Word-level diff in Polish tab + Edit & Learn bridge
+        page.locator('.nav-tab[data-tab="studio"]').click()
+        page.locator("#draftInput").fill("值得注意的是，这是一次测试。")
+        with page.expect_response(lambda r: r.url.endswith("/api/polish")):
+            page.locator("#btnQuickPolish").click()
+        self.assertGreater(page.locator("#polishDiffBox del.wh-del").count(), 0)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)

@@ -98,6 +98,20 @@ def audit_domain_vitality(
                         "在冲突爆点、反转或冷笑反问处拆出 <=20 字的单句独立段，拉开长短节奏。",
                     )
                 )
+        non_diag_paras = [p for p in paras if p and not p.startswith(("“", '"', "「", "『"))]
+        if len(non_diag_paras) >= 8 and float(ir.metrics.get("dialogue_ratio", 0.0)) < 0.25:
+            one_sent = sum(1 for p in non_diag_paras if len([x for x in re.split(r"[。！？!?]+", p) if x.strip()]) <= 1 and len(p) <= 32)
+            if one_sent / len(non_diag_paras) >= 0.85:
+                fnds.append(
+                    mk_fnd(
+                        "novel-single-sentence-sprawl",
+                        "advisory",
+                        1,
+                        f"连续 {one_sent}/{len(non_diag_paras)} 个叙述段均退化为单句一行，节奏碎散。",
+                        non_diag_paras[0][:50],
+                        "把同属一个动作链的观察合并成呼吸饱满的自然段，把单句成段留给真正的转折或爆点。",
+                    )
+                )
 
     # 2. Empirically validated modern LLM structural tells (A2 / A3 / A9) across Chinese prose/media/everyday
     if prof.language == "zh" and fam not in ("academic_ip",) and prof.domain_id not in ("gov_official", "legal_contract"):

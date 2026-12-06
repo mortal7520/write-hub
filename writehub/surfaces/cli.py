@@ -176,9 +176,9 @@ def _rsrcs(raw: Optional[Sequence[str]]) -> list[Any]:
 
 def _cmd_lint(a: argparse.Namespace) -> int:
     txt = _rtxt(a.file, a.text)
-    if a.fast and not a.pack and (hit := _fast_post("/api/lint", {"text": txt, "domain_id": a.domain})) is not None:
+    if a.fast and not a.pack and not getattr(a, "profile", False) and (hit := _fast_post("/api/lint", {"text": txt, "domain_id": a.domain})) is not None:
         return _ret(hit, a)
-    return _ret(lint_text(txt, a.domain, extra_packs=a.pack or ()).to_dict(), a)
+    return _ret(lint_text(txt, a.domain, extra_packs=a.pack or (), profile=bool(getattr(a, "profile", False))).to_dict(), a)
 
 
 def _cmd_xray(a: argparse.Namespace) -> int:
@@ -328,7 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("init", "Scaffold project workspace", _cmd_init, "workspace", "--domain=general_prose_biz", "--title=Untitled Project", "J"),
         ("brief", "Compile pre-write brief", _cmd_brief, "--project", "--prompt", "--domain", "--audience", "--evidence", "--draft", "--voice-sample", "--dossier", "J"),
         ("voice-dna", "Extract Voice-DNA or check drift", lambda a: _ret(dispatch_tool("writehub_voice_dna", {"text": _rtxt(a.file, a.text), "domain_id": a.domain, "reference_text": _rfile(a.reference)}), a), "file=?", "--text", "--reference", "--domain=general_prose_biz", "J"),
-        ("lint", "Run rule packs & hygiene", _cmd_lint, "file=?", "--text", "--domain=REQ", "--pack=+", "FB", "J"),
+        ("lint", "Run rule packs & hygiene", _cmd_lint, "file=?", "--text", "--domain=REQ", "--pack=+", "--profile=!", "FB", "J"),
         ("fact-lock", "Verify draft against EvidenceLedger", _cmd_fact_lock, "--evidence=REQ", "--draft", "--draft-text", "--relaxed=!", "--require-anchors=!", "--gaps-out", "FB", "J"),
         ("derive", "Derive 14 channel views", _cmd_derive, "master=?", "--text", "--targets=REQ", "--title", "--evidence", "--out", "--wechat-theme=classic", "--docx-style=[gbt9704/academic/memo]gbt9704", "J"),
         ("audit", "Run unified 6-gate audit", _cmd_audit, "file=?", "--text", "--domain=REQ", "--prompt", "--evidence", "--spec", "--dossier", "--exemplar=+", "--pack=+", "--relaxed=!", "--require-anchors=!", "--persist=!", "--push-collabhub=!", "FB", "J"),

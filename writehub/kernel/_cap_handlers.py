@@ -108,6 +108,7 @@ CAPABILITY_SLOTS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "renderer:docx": ("docx_renderer", ("noop",)),
     "renderer:xhs_svg": ("visual_card_renderer", ("noop",)),
     "renderer:typst_pdf": ("pdf_typesetter", ("noop",)),
+    "renderer:wechat": ("wechat_publisher", ("noop",)),
 }
 
 # Module descriptors describe the built-in contract even after a runtime handler override.

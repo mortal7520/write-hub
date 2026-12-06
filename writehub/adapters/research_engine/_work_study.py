@@ -171,3 +171,39 @@ def build_work_study(domain_id: str, topic: str, sources: Sequence[Mapping[str, 
             "original_assignment": {"topic": topic, "author_material_prompt": material,
                 "composition_prompt": composition,
                 "readback_prompt": readback + " 标出属于你的新观察、证据或情节，核对借用的事实和引文。"}}
+
+
+_CAUSAL_LEAP_RE = re.compile(r"(?:直接证明|证明了|导致|因此说明|从而证明|\b(?:proves?\s+that|causes?|therefore\s+confirms?)\b)", re.I)
+_INFER_MARK_RE = re.compile(r"(?:\[Inference\]|推测|可能|或许|假设|\b(?:hypothesis|might|may|suggests?|plausibly)\b)", re.I)
+_MULTI_CITE_RE = re.compile(r"\[S\d+\]|\\cite[a-zA-Z]*\{[^}]+\}")
+
+
+def summarize_source_diversity(sources: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    hosts: Dict[str, int] = {}
+    for s in sources:
+        if (u := _http_url(s.get("url"))):
+            h = (urlsplit(u).hostname or "").lower()
+            if h:
+                hosts[h] = hosts.get(h, 0) + 1
+    total = sum(hosts.values())
+    dom_host, dom_cnt = max(hosts.items(), key=lambda kv: kv[1], default=("", 0))
+    share = round(dom_cnt / total, 3) if total else 0.0
+    return {"urls_count": total, "unique_hosts": len(hosts), "dominant_host": dom_host, "dominant_share": share, "concentrated": total >= 3 and share > 0.75}
+
+
+def check_cross_source_inference(text: str) -> List[Dict[str, Any]]:
+    hits: List[Dict[str, Any]] = []
+    for ln_no, line in enumerate(text.splitlines(), start=1):
+        for sent in re.split(r"[。！？!?；;]+|(?<!\d)\.\s+", line):
+            s = sent.strip()
+            if not s or _INFER_MARK_RE.search(s):
+                continue
+            cites = set(_MULTI_CITE_RE.findall(s))
+            if len(cites) >= 2 and _CAUSAL_LEAP_RE.search(s):
+                hits.append({
+                    "rule_id": "research-unmarked-cross-source-inference", "severity": "advisory", "line": ln_no,
+                    "message": "Sentence combines multiple sources into an unhedged causal inference.",
+                    "excerpt": s[:64], "suggestion": "Mark cross-source synthesis with [Inference] or hedge causal strength.",
+                })
+                return hits
+    return hits

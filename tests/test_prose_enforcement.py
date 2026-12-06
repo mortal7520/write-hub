@@ -41,7 +41,8 @@ class ProseEnforcementTests(unittest.TestCase):
         self.assertEqual(len(list_mcp_tools("full")), 32)
         self.assertEqual(len(list_mcp_prompts()), 40)
         mf = load_modules_manifest(REPO)
-        self.assertEqual(len(mf["capability_slots"]), 8)
+        self.assertGreaterEqual(len(mf["capability_slots"]), 9)
+        self.assertIn("wechat_publisher", mf["capability_slots"])
         self.assertEqual(DEFAULT_HOST, "127.0.0.1")
         self.assertEqual(DEFAULT_PORT, 5292)
         all_targets = [

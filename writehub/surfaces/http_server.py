@@ -188,7 +188,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             if not self._static(pub / "index.html", head_only=head_only):
                 self._send_bytes(b"<!doctype html><html><body><h1>WriteHub</h1></body></html>", "text/html; charset=utf-8", head_only=head_only)
             return
-        if path in ("/styles.css", "/canvas.js", "/gutter.js", "/app.js", "/manifest.webmanifest"):
+        if path in ("/styles.css", "/canvas.js", "/gutter.js", "/author.js", "/app.js", "/manifest.webmanifest"):
             if not self._static(pub / path.lstrip("/"), head_only=head_only):
                 self._json({"error": f"Asset not found: {path}"}, status=HTTPStatus.NOT_FOUND, head_only=head_only)
             return

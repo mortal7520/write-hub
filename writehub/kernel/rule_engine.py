@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ._lint_filters import filter_findings, load_accepted_vocab
 from ._pack_compiler import _UNSAFE_LOWER
 from itertools import islice
 from .contracts import LintReport, RuleFinding, SCHEMA_VERSION, _load_overlay_ref, default_packs_dir
@@ -264,12 +265,13 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str,
                 fnds.append(RuleFinding("invalid-rule-pack", pid, "review_required", 1,
                                         f"Invalid rule {r.get('id', 'rule')}: {exc}"))
     return fnds
-def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, extra_packs: Sequence[str] = (), overlay: Optional[Mapping[str, Any]] = None, ban_middle_dot: bool = True, doc_ir: Optional[DocumentIR] = None, pack_memo: Optional[Dict[Tuple[str, ...], Tuple[Dict[str, Any], ...]]] = None) -> LintReport:
+def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, extra_packs: Sequence[str] = (), overlay: Optional[Mapping[str, Any]] = None, ban_middle_dot: bool = True, doc_ir: Optional[DocumentIR] = None, pack_memo: Optional[Dict[Tuple[str, ...], Tuple[Dict[str, Any], ...]]] = None, profile: bool = False) -> LintReport:
     prof, ov = get_domain(domain_id), (overlay if overlay is not None else _load_overlay_ref())
     no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
     use_built = packs_dir is None and not ov.get("extra_packs_dirs")
     pg = builtin_packs_gen() if (use_built and pack_memo is None) else (0, 0)
-    use_memo = use_built and overlay is None and doc_ir is None and pack_memo is None and not no_c
+    vocab, v_sig = load_accepted_vocab(ov)
+    use_memo = use_built and overlay is None and doc_ir is None and pack_memo is None and not no_c and not profile
     def _run() -> LintReport:
         ir = doc_ir if (doc_ir is not None and doc_ir.raw == text) else get_ir(text)
         fnds: List[RuleFinding] = []
@@ -312,12 +314,20 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
                 _BUILTIN_PACKS[bk] = compiled
         if pack_memo is not None and not no_c and len(compiled) == len(pnames):
             pack_memo[pnames] = compiled
+        prof_rows: List[Dict[str, Any]] = []
         for pd in compiled:
             loaded.append(pd["pack_id"])
-            fnds.extend(_run_pack(pd, ir=ir, reg=prof.register, lowered=lowered))
+            t0 = time.perf_counter() if profile else 0.0
+            pf = _run_pack(pd, ir=ir, reg=prof.register, lowered=lowered)
+            if profile:
+                prof_rows.append({"pack_id": pd["pack_id"], "rules": len(pd["rules"]), "hits": len(pf), "ms": round((time.perf_counter() - t0) * 1000.0, 3)})
+            fnds.extend(pf)
+        fnds = filter_findings(fnds, raw_text=text, accepted_vocab=vocab)
         blk, rev, adv = sum(1 for f in fnds if f.severity == "blocking"), sum(1 for f in fnds if f.severity == "review_required"), sum(1 for f in fnds if f.severity == "advisory")
-        m = ir.metrics
-        return LintReport(SCHEMA_VERSION, prof.domain_id, prof.register, blk == 0, int(m["char_count"]), int(m["hanzi_count"]), int(m["word_count"]), blk, rev, adv, loaded, fnds, dict(m))
-    return memoize_call("lint", (*_fast_key(text), prof.domain_id, tuple(extra_packs), ban_middle_dot, ov.get("_ov_sig", ""), pg), _run) if use_memo else _run()
+        m_out = dict(ir.metrics)
+        if profile:
+            m_out["_profile_top_rules"] = sorted(prof_rows, key=lambda x: -x["ms"])[:10]
+        return LintReport(SCHEMA_VERSION, prof.domain_id, prof.register, blk == 0, int(m_out["char_count"]), int(m_out["hanzi_count"]), int(m_out["word_count"]), blk, rev, adv, loaded, fnds, m_out)
+    return memoize_call("lint", (*_fast_key(text), prof.domain_id, tuple(extra_packs), ban_middle_dot, ov.get("_ov_sig", ""), v_sig, pg), _run) if use_memo else _run()
 _load_pack_nocache = get_compiled_pack
 __all__ = ["_load_pack_nocache", "builtin_packs_gen", "compute_text_metrics", "lint_text", "mask_protected_spans", "strip_frontmatter"]

@@ -20,6 +20,7 @@ MODULE_MANIFEST = module_manifest(
 _CLAUSE_SPLIT_RE = re.compile(r"[。！？!?；;\n]+|(?<!\d)\.\s+")
 _SIGNAL_RE = re.compile(r"(?:\d|[¥$元秒天%]|小时|版本|ms|v\d|http\s*\d{3}|通过|支持|内置|零依赖|最[大小高快强低])", re.I)
 _HEDGE_RE = re.compile(r"(?:可能|或许|估计|大概|通常|倾向于|建议|个人觉得|\b(?:might|maybe|likely|estimate|suggest|recommend|probably)\b)", re.I)
+_OPINION_ABSTAIN_RE = re.compile(r"(?:感觉|觉得|看来|读起来|更顺手|更克制|更优雅|值得尝试|体验更好|主观|审美|\b(?:feels?|seems?|looks?\s+(?:cleaner|calmer|better)|easier\s+to\s+read|in\s+my\s+view|worth\s+trying|more\s+readable|calmer|elegant)\b)", re.I)
 _RATIO_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|\bslower\b|提速|加速|倍率|提升|缩减|降至|dropped)", re.I)
 _SPEEDUP_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|提速|加速)", re.I)
 _DELTA_PCT_CUE_RE = re.compile(r"(?:\breduction\b|\bdecreas(?:e[sd]?|ing)\b|\bincreas(?:e[sd]?|ing)\b|\bdrop(?:ped|s)?\b|\bcut(?:s|ting)?\b|\bgrowth\b|\bgrew\b|\brose\b|下降|降低|缩减|减少|提升|增长|上升|增加|降幅|增幅)", re.I)
@@ -268,6 +269,8 @@ def build_claim_evidence_graph(
                 st, unv, conflict = "unverified", unv + 1, f"ungrounded numbers: {', '.join(unm[:4])}"
         elif c["hedged"]:
             st, hdg = "hedged_opinion", hdg + 1
+        elif _OPINION_ABSTAIN_RE.search(c["text"]):
+            st, hdg = "abstained_opinion", hdg + 1
         else:
             cw = {w.lower() for w in re.findall(r"[A-Za-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", c["text"])}
             ov = [f.fact_id for f in ledger.facts if any(w in f"{f.raw_value} {f.context}".lower() for w in cw)]
@@ -295,7 +298,7 @@ def build_claim_evidence_graph(
         nodes.append({
             "claim_id": c["claim_id"], "line": c["line"], "text": c["text"], "status": st,
             "matched_facts": list(dict.fromkeys(m_ids)), "conflict": conflict,
-            "need_action": "" if st in ("supported", "hedged_opinion") else f"[NEED: 核验命题 {c['claim_id']}「{c['text'][:48]}」的一手出处]",
+            "need_action": "" if st in ("supported", "hedged_opinion", "abstained_opinion") else f"[NEED: 核验命题 {c['claim_id']}「{c['text'][:48]}」的一手出处]",
         })
 
     v_tot = max(1, sup + con + unv)

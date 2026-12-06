@@ -13,6 +13,7 @@
 <div class="brand"><span class="bm">WriteHub</span><span class="bsb" data-i18n="i0">Omni-Context Terminal</span></div>
 <div class="tc">
 <span id="statusPill" class="ps"><span id="statusDot" class="pd"></span><span id="statusText">Boot</span></span>
+<select id="quietModeSelect" class="si bs" aria-label="Writing mode"><option value="polish">Polish</option><option value="spar">Spar</option><option value="draft">Draft</option></select>
 <button id="btnCmdPalette" class="b bs" type="button">Ctrl+K</button>
 <button id="btnLangToggle" class="b bs" type="button">EN</button>
 <button id="btnThemeToggle" class="b bs" type="button" data-i18n="i1">Dark</button>
@@ -33,7 +34,7 @@
 <section id="ws-studio" class="workspace active">
 <div class="g2">
 <div class="pn">
-<div class="ph"><h1 id="studioTitle" class="pt" data-i18n="i8">Draft &amp; Matrix</h1><span id="liveCounter" class="mn">0c</span></div>
+<div class="ph"><h1 id="studioTitle" class="pt" data-i18n="i8">Draft &amp; Matrix</h1><span class="tc"><span id="authorshipBadge" class="mn"></span><span id="liveCounter" class="mn">0c</span></span></div>
 <div class="pr"><span class="mn" data-i18n="i69">Examples</span><button id="presetWechat" class="b bs" type="button" data-i18n="i9">WeChat</button><button id="presetAcademic" class="b bs" type="button" data-i18n="i10">LaTeX</button><button id="presetPatent" class="b bs" type="button" data-i18n="i11">Patent</button><button id="presetListing" class="b bs" type="button" data-i18n="i12">SKU</button><button id="presetEveryday" class="b bs" type="button" data-i18n="i13">Everyday</button><button id="presetNovel" class="b bs" type="button" data-i18n="i14">Fiction</button></div>
 <label class="fl" for="promptInput" data-i18n="i15">Writing request</label><input id="promptInput" type="text" />
 <div class="g3"><div><label class="fl" for="domainSelect" data-i18n="i16">32 Domains</label><select id="domainSelect"></select></div><div><label class="fl" for="audienceSelect" data-i18n="i17">Audience</label><select id="audienceSelect"></select></div><div><label class="fl" for="mediumSelect" data-i18n="i18">Medium</label><select id="mediumSelect"></select></div></div>
@@ -47,6 +48,10 @@
 <p id="studyStatus" class="mn" role="status"></p><div id="studyResult" class="tw"></div>
 <button id="studyClear" type="button" class="b bs" hidden data-i18n="i75">Remove this dossier</button></details>
 <label class="fl" for="draftInput" data-i18n="i22">Draft</label><div class="canvas-wrap"><div id="draftBackdrop" class="canvas-backdrop" aria-hidden="true"></div><textarea id="draftInput" rows="7"></textarea></div>
+<details id="snapshotTools" class="cmt"><summary data-i18n="i77">Local snapshots &amp; word diff</summary>
+<div class="br"><button id="btnSaveSnapshot" class="b bs" type="button" data-i18n="i78">Save snapshot</button></div>
+<div id="snapshotList" class="finding-list cmt"></div>
+<div id="snapshotDiff" class="code-box cmt">-</div></details>
 <div class="br"><button id="btnAutoRoute" class="b" type="button" data-i18n="i23">Route</button><button id="btnCompileBrief" class="b" type="button" data-i18n="i24">Create brief</button><button id="btnEveryday" class="b" type="button" data-i18n="i25">Everyday</button><button id="btnPlanLongform" class="b" type="button" data-i18n="i26">Longform</button><button id="btnRunAudit" class="b bp" type="button" data-i18n="i27">Audit</button><button id="btnQuickPolish" class="b" type="button" data-i18n="i28">Polish</button></div>
 </div>
 <div class="pn"><div class="ph"><h2 class="pt" data-i18n="i29">Writing brief</h2><span id="routeBadge" class="mn"></span></div><div id="briefPanel" class="tw" aria-live="polite"><p class="mn" data-i18n="i30">Enter what you want to say, then choose Create brief. Or try an example.</p></div></div>
@@ -54,7 +59,7 @@
 </section>
 <section id="ws-polish" class="workspace">
 <div class="pn">
-<div class="ph"><h2 id="polishTitle" class="pt" data-i18n="i31">Polisher</h2><div class="br bi"><select id="polishModeSelect" class="si"></select><button id="btnRunPolish" class="b bp bs" type="button" data-i18n="i28">Polish</button><button id="btnApplyPolish" class="b bs" type="button" data-i18n="i32">Apply</button></div></div>
+<div class="ph"><h2 id="polishTitle" class="pt" data-i18n="i31">Polisher</h2><div class="br bi"><select id="polishModeSelect" class="si"></select><button id="btnRunPolish" class="b bp bs" type="button" data-i18n="i28">Polish</button><button id="btnApplyPolish" class="b bs" type="button" data-i18n="i32">Apply</button><button id="btnLearnPolish" class="b bs" type="button" data-i18n="i79">Edit &amp; Learn</button></div></div>
 <div id="polishBanner" class="verdict-banner ok"><span id="polishStatusText" data-i18n="i33">Safe</span><span id="polishDeltaMeta" class="mn"></span></div>
 <div class="ge"><div><h3 class="pt st" data-i18n="i34">Output</h3><pre id="polishOutputBox" class="code-box">-</pre></div><div><h3 class="pt st" data-i18n="i35">Diff</h3><pre id="polishDiffBox" class="code-box">{}</pre></div></div>
 </div>
@@ -104,6 +109,7 @@
 <dialog id="cmdDialog" class="cmd-modal" aria-labelledby="cmdTitle"><div class="ph"><h3 id="cmdTitle" class="pt">Commands</h3><button id="btnCloseCmd" class="b bs" type="button">Esc</button></div><input id="cmdSearch" type="text" /><div id="cmdList" class="cmd-list"></div></dialog>
 <script src="canvas.js"></script>
 <script src="gutter.js"></script>
+<script src="author.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

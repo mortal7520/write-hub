@@ -14,14 +14,11 @@ from typing import Any, Dict, List, Optional, Sequence
 DEFAULT_LLAMA_SIDECAR = "http://127.0.0.1:8081"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
-MODULE_MANIFEST = {
-    "id": "wsc_bridge",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ["wsc:probe", "wsc:claim_packs", "nli_entailment"],
-    "uses_slots": ["search_crawl", "nli_verifier"],
-    "fallback": "offline_deterministic_fallback",
-}
+from ..kernel._cap_handlers import module_manifest
+MODULE_MANIFEST = module_manifest(
+    "wsc_bridge", "adapter", fallback="offline_deterministic_fallback",
+    uses_slots=["search_crawl", "nli_verifier"],
+)
 
 
 def _find_cli(name: str) -> Optional[str]:
@@ -70,23 +67,36 @@ def fetch_claim_packs(urls_or_queries: Sequence[str], *, max_docs: int = 4) -> L
     items = [str(x).strip() for x in (urls_or_queries or ()) if str(x).strip()][: max(0, int(max_docs))]
     if not items:
         return []
-    crawl_bin = _find_cli("crawl") or _find_cli("defuddle")
+    native_bin = _find_cli("wsc")
+    crawl_bin = native_bin or _find_cli("crawl")
     packs: List[Dict[str, Any]] = []
     for idx, target in enumerate(items, start=1):
-        if not crawl_bin or not target.startswith(("http://", "https://")):
+        if not crawl_bin:
             continue
         try:
+            address = urllib.parse.urlsplit(target)
+            if address.scheme not in ("http", "https") or not address.hostname or address.username is not None:
+                continue
+            # Windows batch wrappers interpret shell metacharacters even with an argv list.
+            if crawl_bin.lower().endswith((".cmd", ".bat")) and any(c in target for c in '"%!&|<>^()\r\n\t '):
+                continue
+            cmd = [crawl_bin, "fetch", target, "--engine", "http"]
+            if not native_bin:
+                cmd.extend(["--format", "json", "--timeout", "6"])
             proc = subprocess.run(
-                [crawl_bin, target],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=6.0,
-                check=False,
+                cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8.0, check=False,
             )
-            body = (proc.stdout or "").strip()
-            if proc.returncode == 0 and body:
+            if proc.returncode:
+                continue
+            result = json.loads(proc.stdout)
+            if native_bin:
+                result = result.get("result") or {}
+            signals = (result.get("meta") or {}).get("content_signals") or {}
+            if signals.get("ai_input_allowed") is False or signals.get("allow_persistent_storage") is False:
+                continue
+            body = (result.get("markdown") or "").strip()
+            if (result.get("status") == 200 and not result.get("error") and body
+                    and body != result.get("title") and result.get("engine") == "http"):
                 excerpt = body[:1600]
                 packs.append({
                     "source_id": f"WSC{idx}",

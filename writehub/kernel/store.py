@@ -116,7 +116,14 @@ class WriteHubStore:
                 c.execute("UPDATE writing_memories SET superseded_by=?,updated_at=? WHERE slug=?", (cs, now, supersedes_slug))
             ex = c.execute("SELECT mem_id,created_at FROM writing_memories WHERE slug=?", (cs,)).fetchone()
             mid, cr = (ex["mem_id"], ex["created_at"]) if ex is not None else (f"mem_{uuid.uuid4().hex[:12]}", now)
-            c.execute("INSERT INTO writing_memories VALUES (?,?,?,?,?,?,?,?,?,'',?,?) ON CONFLICT(slug) DO UPDATE SET kind=excluded.kind,domain_id=excluded.domain_id,title=excluded.title,body=excluded.body,tags_json=excluded.tags_json,trust_tier=excluded.trust_tier,supersedes_slug=excluded.supersedes_slug,superseded_by='',updated_at=excluded.updated_at", (mid, cs, kind, domain_id, title, body, _JD([str(t) for t in tags]), trust_tier, supersedes_slug, cr, now))
+            c.execute(
+                "INSERT INTO writing_memories (mem_id,slug,kind,domain_id,title,body,tags_json,trust_tier,"
+                "supersedes_slug,superseded_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'',?,?) "
+                "ON CONFLICT(slug) DO UPDATE SET kind=excluded.kind,domain_id=excluded.domain_id,"
+                "title=excluded.title,body=excluded.body,tags_json=excluded.tags_json,trust_tier=excluded.trust_tier,"
+                "supersedes_slug=excluded.supersedes_slug,superseded_by='',updated_at=excluded.updated_at",
+                (mid, cs, kind, domain_id, title, body, _JD([str(t) for t in tags]), trust_tier, supersedes_slug, cr, now),
+            )
             if self.fts5_enabled:
                 c.execute("DELETE FROM writing_memories_fts WHERE slug=?", (cs,))
                 c.execute("INSERT INTO writing_memories_fts(slug,title,body,domain_id) VALUES (?,?,?,?)", (cs, title, body, domain_id))

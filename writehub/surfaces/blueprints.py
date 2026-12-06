@@ -4,19 +4,13 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Optional, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.module_bus import invoke_capability
-from ..kernel.registry import compile_context_matrix, get_domain, route_task
+from ..kernel.registry import compile_context_matrix, get_domain, list_domains, route_task
 from .recipes import list_recipes
 
-MODULE_MANIFEST = {
-    "id": "blueprints",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:compile_writing_brief"],
-    "uses_slots": [],
-    "fallback": "registry_fallback",
-}
+MODULE_MANIFEST = module_manifest("blueprints", "surface", fallback="registry_fallback")
 
 _BP_ROWS = """
 academic_paper|SCI/ACL/IEEE/arXiv LaTeX Paper|CARS Intro: Territory->Gap->Contribution;Method: objective, notation & assumptions;Evaluation: ablations, CI & bounds|Verify \\cite/BibTeX keys & monotonic Fig/Table numbering;Keep math hype-free|Can an adversarial reviewer reproduce baselines and check every cite?
@@ -47,8 +41,8 @@ short_video_script|Spoken Short-Video Narration|[0-3s] Concrete loss/contrast ho
 drama_vertical|9:16 Vertical Micro-Drama Script|0-3s Frame-one visual hook;3-25s Shootable micro-acting stakes;25-60s Prop reveal + cliffhanger|Dialogue 35%-90%; VO <=30%; <=4.2 chars/s|Can a muted viewer grasp conflict in 3s?
 livestream_podcast|Livestream & Podcast Cue Sheet|15s retention hook + agenda;Talking bullets + Q&A pivot cues;Timed wrap & callback|Spoken bullet cues only, no read essays|Can host glance at any beat in 1s live?
 keynote_speech|Keynote, Talk & Pitch Script|Concrete story stake in 30s;3 oral structural pillars;Close on live demo/metric|Keep clauses breathable; mark [PAUSE]|Does every line breathe comfortably aloud?
-novel_male|Male-Skew Serial Fiction|开篇300字直入利益/生死压迫;用信息差或狠辣筹码掀桌兑现爽点;单句重锤拉开节奏，断在异常钩子|对白与字数随张力弹性伸缩；设定账本退居成稿后静默提取|读者半夜读到最后一行会不会忍不住往后滑？
-novel_female|Literary Emotional Fiction|从烟火气器物或失态细节切入关系错位;话留三分刺，用微动作代替心理说明书;停在未说破的情绪破口|允许高密度交锋对白与单句留白；严禁凑字数写景物过渡段|删掉最后一句总结感慨是不是更有后劲？
+novel_male|Male-Skew Serial Fiction|先写人物眼下想办成的事;让一次选择改变人物手里的筹码;如果这场冲突已经了结，可以就地收笔|对白与字数随张力弹性伸缩；设定账本退居成稿后静默提取|读完这一场，人物得到或失去了什么？
+novel_female|Literary Emotional Fiction|从两个人此刻在做的事入场;挑一句对白或一个动作，让读者看见他们的关系;把最后一句留给这场戏真正发生的变化|允许高密度交锋对白与单句留白；严禁凑字数写景物过渡段|读者能从哪个动作看出两个人的关系变了？
 screenplay_stage|Screenplay, Stage & Game Script|INT./EXT. location-time slugline;Present-tense visible blocking;Subtext-driven concise dialogue|Separate stage action from spoken cues|Does every scene turn value charge (+/-)?
 everyday_writing|Everyday Messages, Emails & Notes|Direct answer or context upfront;Plain varied lines, no slide decks;Natural human close|Ban robotic templates & stiff sign-offs|Would you say this aloud to the recipient?
 """.strip().splitlines()
@@ -67,6 +61,164 @@ def diagnose_situation(draft_text: str, voice_sample: str = "") -> Dict[str, str
     return {"mode": "C_surgical_point_edit", "strategy": "Targeted clarity fixes preserving crisp short phrasing."}
 
 
+def dossier_evidence_text(dossier: Optional[Mapping[str, Any]]) -> str:
+    if dossier is None:
+        return ""
+    if not isinstance(dossier, Mapping):
+        raise ValueError("research_dossier must be a JSON object")
+    if "work_study" in dossier and not any(
+        isinstance(source, Mapping) and source.get("source_role") in ("evidence", "evidence_only")
+        for source in (dossier.get("sources") or ())
+    ):
+        return ""
+    return str(dossier.get("evidence_text") or "")
+
+
+def _writer_blueprint(dom_id: str, request: str):
+    bp = _BP_SPECS.get(dom_id, _BP_SPECS["general_prose_biz"])
+    chinese = any("\u3400" <= ch <= "\u9fff" for ch in request)
+    if dom_id in ("academic_paper", "academic_thesis_zh") and chinese:
+        if any(cue in request for cue in ("实验设计", "实验方法", "方法段", "方法部分", "材料与方法")):
+            bp = ("学术方法段", ("说明这次采用什么设计来回答哪个研究问题，再交代对象、对照和测量方法。",),
+                  ("只写实际采用的步骤。",), ("读者能依照这些条件复现实验，并判断对照是否公平吗？",))
+        elif dom_id == "academic_paper":
+            bp = ("学术论文", ("先交代要回答的研究问题，以及它为何还值得研究。",),
+                  ("让每项结论对应实际证据。",), ("证据能支持这个结论到什么范围？",))
+    if dom_id == "ecommerce_listing" and chinese:
+        bp = ("商品说明", ("先写买家要完成的事，再用一项实际交付的内容说明它适配什么情况。",),
+              ("规格、交付方式和适用限制都应能核实。",),
+              ("买家能判断它是否适配自己的设备或用途，以及付款后会收到什么吗？",))
+    if dom_id == "general_prose_biz" and chinese:
+        bp = ("商务备忘录", ("先写清这次要决定的事项，再给出建议和支持它的根据。",),
+              ("区分已有根据和仍待确认的条件。",),
+              ("读者能说出要作什么决定、依据是什么、还缺哪条信息吗？",))
+    if dom_id == "everyday_writing" and chinese:
+        bp = ("日常消息", ("先说要告诉对方的事。", "如果需要对方回应，说清希望对方怎么做。"),
+              ("保留平时的称呼和原话。",), ("当面见到这个人，你会这么说吗？",))
+    return bp
+
+
+def study_for_writer(dossier: Optional[Mapping[str, Any]], request: str = "", domain_id: str = "") -> Optional[Dict[str, Any]]:
+    study = dossier.get("work_study") if isinstance(dossier, Mapping) else None
+    if not isinstance(study, Mapping):
+        return None
+
+    def fields(item, keys):
+        return {key: item[key] for key in keys if isinstance(item.get(key), str)}
+
+    def records(items):
+        return [item for item in items if isinstance(item, Mapping)] if isinstance(items, list) else []
+
+    works = []
+    for work in records(study.get("works")):
+        note = fields(work, ("source_id", "title", "author", "url", "reading_scope", "source_role"))
+        if isinstance(work.get("discovered_via"), list):
+            note["discovered_via"] = [s for s in work["discovered_via"] if isinstance(s, str)]
+        note["selection_evidence"] = [fields(item, ("axis", "basis", "url", "as_of"))
+                                      for item in records(work.get("selection_evidence"))]
+        note["observations"] = []
+        for item in records(work.get("observations")):
+            observation = fields(item, ("move", "basis", "transfer", "origin"))
+            if type(item.get("offset")) is int:
+                observation["offset"] = item["offset"]
+            note["observations"].append(observation)
+        works.append(note)
+    assignment = study.get("original_assignment")
+    result = {"works": works, "original_assignment": fields(assignment, (
+        "topic", "author_material_prompt", "composition_prompt", "readback_prompt",
+    )) if isinstance(assignment, Mapping) else {}}
+    for key in ("craft_questions", "selection_gaps"):
+        items = study.get(key)
+        result[key] = [s for s in items if isinstance(s, str)] if isinstance(items, list) else []
+    if "comparison" in study:
+        result["comparison"] = [fields(row, ("source_id", "move", "transfer"))
+                                for row in records(study["comparison"])]
+    if "shared_moves" in study:
+        result["shared_moves"] = [{"move": row["move"], "source_ids": [s for s in row["source_ids"] if isinstance(s, str)]}
+                                  for row in records(study["shared_moves"])
+                                  if isinstance(row.get("move"), str) and isinstance(row.get("source_ids"), list)]
+    if request and domain_id and dossier.get("domain_id") and domain_id != dossier["domain_id"]:
+        zh = any("\u3400" <= ch <= "\u9fff" for ch in request)
+        assignment = result["original_assignment"]
+        assignment["topic"] = request
+        if zh and domain_id in ("academic_paper", "academic_thesis_zh"):
+            assignment["author_material_prompt"] = "列出你自己的研究问题、观测对象和测量记录。"
+        else:
+            assignment["author_material_prompt"] = ("你有哪些自己的观察、材料或经历可以写进这篇稿？" if zh else
+                                                   "Which observations, records or experiences of your own belong in this piece?")
+        questions = list(_writer_blueprint(domain_id, request)[3])
+        result["craft_questions"] = [*questions, assignment["author_material_prompt"]]
+        assignment["readback_prompt"] = " ".join([*questions, (
+            "标出自己的观察和推论，核对引用的出处。" if zh else
+            "Identify your own observations and inferences, and check the sources of quotations."
+        )])
+        references = []
+        for work in works:
+            if work.get("source_role") == "anti_exemplar" or not work.get("source_id"):
+                continue
+            note = next((obs for obs in work["observations"] if obs.get("move")), None)
+            if note:
+                label = f"{work['source_id']}「{note['move']}」" if zh else f"{work['source_id']} ({note['move']})"
+                if transfer := note.get("transfer"):
+                    label += f" — 阅读笔记的转用设想「{transfer}」" if zh else f' — the reading note proposes “{transfer}”'
+                elif basis := note.get("basis"):
+                    label += f" — {basis}"
+                references.append(label)
+        if references:
+            assignment["composition_prompt"] = (
+                "参考作品的做法\n" + "\n".join(references) + "\n请判断这些设想能否转用于这篇稿子。只用适合本次读者的做法和你自己的材料。"
+                if zh else "Techniques from the reference works\n" + "\n".join(references)
+                + "\nDecide whether these suggestions fit this piece. Use your own material to try what serves these readers."
+            )
+        else:
+            assignment["composition_prompt"] = (
+                "先补读并标出一处可复查的写法，再判断它能否用于自己的材料。" if zh else
+                "Identify a technique in a passage you have read, then judge whether it suits your material."
+            )
+    return result
+
+
+def format_writer_study(study: Mapping[str, Any], zh: bool) -> str:
+    scopes = {"full_text": "全文", "excerpt": "节选", "abstract": "摘要", "snippet": "片段", "metadata": "书目信息"}
+    axes = {"frontier": "前沿", "recent": "近期", "popular": "热门", "representative": "代表性"}
+    lines = []
+    for work in study["works"]:
+        scope = work.get("reading_scope", "")
+        lines.append(f"{work.get('title') or work.get('source_id', '')} ({scopes.get(scope, scope) if zh else scope})")
+        for evidence in work["selection_evidence"]:
+            if basis := evidence.get("basis"):
+                axis = evidence.get("axis", "")
+                label = axes.get(axis, axis) if zh else axis
+                lines.append(f"{label} — {basis} {evidence.get('url', '')}".rstrip())
+        if not work["selection_evidence"]:
+            lines.append("该作品的入选理由尚待核实。" if zh else "Its selection is still unverified.")
+        for item in work["observations"][:1]:
+            lines.append(" — ".join(item[k] for k in ("move", "transfer") if item.get(k)))
+    assignment = study["original_assignment"]
+    lines.extend(assignment[k] for k in ("author_material_prompt", "composition_prompt", "readback_prompt") if assignment.get(k))
+    if study["selection_gaps"]:
+        missing = [axes.get(axis, axis) if zh else axis for axis in study["selection_gaps"]]
+        lines.append(("尚缺选样依据：" if zh else "Selection evidence still needed for ") + ", ".join(missing))
+    return "\n".join(lines)
+
+
+def route_brief(request: str, domain: Optional[str], channel: Optional[str], dossier: Optional[Mapping[str, Any]]) -> dict:
+    route = route_task(request, explicit_domain=domain, channel=channel)
+    hint = (dossier or {}).get("domain_id")
+    fiction = {"novel_male", "novel_female"}
+    if route["matched_by"] == "keyword_match" and route["domain_id"] in fiction:
+        audience = [("男频", "novel_male"), ("女频", "novel_female")]
+        indicated = [(term, genre) for term, genre in audience if term in request]
+        if len(indicated) == 1:
+            term, genre = indicated[0]
+            return {**route, "domain_id": genre, "profile": get_domain(genre).to_dict(), "matched_terms": [term]}
+        if isinstance(hint, str) and hint in fiction and set(route["matched_terms"]) <= {"小说", "novel", "chapter", "连载", "章纲"}:
+            return {"domain_id": hint, "confidence": route["confidence"], "matched_by": "dossier_context", "matched_terms": route["matched_terms"]}
+    if route["matched_by"] == "default_fallback" and isinstance(hint, str) and hint in {p.domain_id for p in list_domains()}:
+        return {"domain_id": hint, "confidence": route["confidence"], "matched_by": "dossier_context", "matched_terms": []}
+    return route
+
+
 def compile_writing_brief(
     prompt: str, *, domain_id: Optional[str] = None, channel: Optional[str] = None, audience: str = "",
     evidence_text: str = "", draft_text: str = "", voice_sample: str = "", target_length: int = 0,
@@ -74,12 +226,24 @@ def compile_writing_brief(
     calibration_spec: Optional[Mapping[str, Any]] = None,
     research_dossier: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    routed = route_task(prompt or draft_text, explicit_domain=domain_id, channel=channel)
+    dossier_text = dossier_evidence_text(research_dossier)
+    routed = route_brief(prompt or draft_text, domain_id, channel, research_dossier)
     dom_id = str(routed["domain_id"])
-    prof, bp = get_domain(dom_id), _BP_SPECS.get(dom_id, _BP_SPECS["general_prose_biz"])
-    ev_src = evidence_text.strip() or str((research_dossier or {}).get("evidence_text") or "").strip() or prompt.strip()
-    ledger = invoke_capability("evidence_lock:extract_ledger", {"source_text": ev_src, "source_label": "brief_input"}, fallback_fn=lambda: None)["result"] if ev_src else None
-    facts = [f.to_dict() for f in ledger.facts[:24]] if ledger is not None else []
+    prof, bp = get_domain(dom_id), _writer_blueprint(dom_id, prompt or draft_text)
+
+    def source_facts(text: str, label: str):
+        if not text.strip():
+            return []
+        ledger = invoke_capability("evidence_lock:extract_ledger", {"source_text": text, "source_label": label}, fallback_fn=lambda: None)["result"]
+        return ledger.facts if ledger is not None else []
+
+    material = evidence_text.strip()
+    sourced = (source_facts(material, "supplied_material") if material else
+               source_facts(dossier_text, "research_dossier"))
+    facts = [f.to_dict() for f in sourced[:24]]
+    # A number in the assignment can be a length, a hypothesis or a fictional detail.
+    # Keep these mentions separate even if the same digits occur in unrelated source material.
+    mentions = [f.to_dict() for f in source_facts(prompt, "author_request")[:24]]
     voice_sum = None
     if voice_sample.strip():
         voice_sum = invoke_capability("voice_dna:extract", {"samples": voice_sample, "domain_id": dom_id}, fallback_fn=lambda: {"status": "module_detached"})["result"]
@@ -100,11 +264,18 @@ def compile_writing_brief(
         "med_edu_l10n": "safety_conservation_and_clarity",
     }
     craft_mode = _CRAFT_MODES.get(prof.family, "empirical_tradeoff_first")
-    if prof.family in ("narrative_everyday", "av_spoken"):
+    if dom_id == "everyday_writing":
+        craft_mode = "recipient_and_message_first"
+        chk = ["先说收件人需要知道的那件事。用两个人平时会用的称呼，说清就可以收笔。"]
+    elif dom_id == "screenplay_stage":
+        craft_mode = "scene_and_dialogue_first"
+        chk = ["把场景里的变化写成演员可以做的动作，给对白留出言外之意。"]
+    elif prof.family == "av_spoken":
+        chk = ["把原稿念一遍；改拗口的地方。停顿、画面和时长跟着这次录制的用途走。"]
+    elif prof.family == "narrative_everyday":
         chk = [
-            "爽感/张力与真人口气第一：严禁按质检清单凑字数、写大纲汇报腔或总结式结尾。",
-            "人物对白完全放开生活口语与短促交锋；设定账本在成稿后静默提取，正文中绝不报账。",
-            "宁短勿水：冲突或情绪到位立刻收刀断章。",
+            "照作者选定的视角和节奏写。人物此刻愿意说出口的话，可以和心里想的不同。",
+            "保留对白里的口头习惯。完稿后再核对已有设定。",
         ]
     elif prof.family == "media_commerce":
         chk = [
@@ -118,11 +289,19 @@ def compile_writing_brief(
             "信息守恒：Anchor numbers/dates/cites in EvidenceLedger or mark [NEED: ...]，绝不擅自拔高论断强度或删减 ❌ 安全警示。",
             "Run writehub audit before delivery.",
         ]
+    study = study_for_writer(research_dossier, prompt, dom_id)
+    study_domain = (research_dossier or {}).get("domain_id")
+    same_context = not study_domain or study_domain == dom_id
+    selected_spec = calibration_spec or ((research_dossier or {}).get("calibration_spec") if same_context else None)
+    rubric = dict(selected_spec) if isinstance(selected_spec, Mapping) and selected_spec else None
+    if study is not None and rubric:
+        rubric.pop("exemplar_texts_preview", None)
     return {
-        "schema_version": SCHEMA_VERSION, "domain_id": dom_id,
+        **({"work_study": study} if study is not None else {}),
+        "schema_version": SCHEMA_VERSION, "domain_id": dom_id, "author_request": prompt, "prompt_claims": mentions,
         "binge_craft_mode": craft_mode,
         "craft_priority": craft_mode,
-        "ledger_mode": "post_draft_silent" if prof.family == "narrative_everyday" else "evidence_locked",
+        "ledger_mode": "post_draft_silent" if dom_id in ("novel_male", "novel_female", "screenplay_stage") else "evidence_locked",
         "routing": {"confidence": routed.get("confidence", 0.5), "matched_by": routed.get("matched_by", "default"), "matched_terms": routed.get("matched_terms", [])},
         "profile": prof.to_dict(), "context_matrix": compile_context_matrix(dom_id, audience=audience or "general", medium=channel or "desktop_doc"),
         "audience": audience.strip() or "Primary domain reader", "diagnosis": diagnose_situation(draft_text, voice_sample),
@@ -130,7 +309,7 @@ def compile_writing_brief(
         "structural_beats": list(bp[1]), "hard_limits": list(bp[2]), "cold_read_questions": list(bp[3]),
         "locked_evidence_count": len(facts), "locked_evidence": facts, "voice_dna": voice_sum, "learned_preferences": learned,
         "recommended_recipes": list_recipes(domain_id=dom_id)[:4], "canon_context": dict(canon_summary) if canon_summary else None, "prewrite_checklist": chk,
-        "calibration_spec": dict(calibration_spec) if calibration_spec else (dict(research_dossier["calibration_spec"]) if isinstance(research_dossier, Mapping) and research_dossier.get("calibration_spec") else None),
+        "calibration_spec": rubric,
         "research_summary": {"dossier_id": research_dossier.get("dossier_id"), "sources_count": research_dossier.get("sources_count"), "coverage_ratio": research_dossier.get("coverage_ratio"), "knowledge_gaps": list(research_dossier.get("knowledge_gaps") or ())} if isinstance(research_dossier, Mapping) and research_dossier else None,
     }
 

@@ -76,31 +76,22 @@ class AdversarialRedTeamV4Tests(unittest.TestCase):
                 "'pub_index': (repo_root() / 'public' / 'index.html').is_file(), "
                 "'lint_packs': len(lr.packs_loaded), 'has_evals': hasattr(revals, 'run_all_evals')}))"
             )
+            # Keep the interpreter's stdlib and load only the newly built distribution.
+            probe = f"import sys; sys.path.insert(0, {str(site_dir)!r}); " + probe
             proc_run = subprocess.run(
-                [sys.executable, "-I", "-c", probe],
+                [sys.executable, "-I", "-S", "-c", probe],
                 cwd=str(run_cwd),
-                
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=20,
             )
-            # Note: -I ignores PYTHONPATH, so pass -S/normal with isolated sys.path instead:
-            if proc_run.returncode != 0:
-                probe_isolated = f"import sys; sys.path[:] = [{str(site_dir)!r}] + [p for p in sys.path if 'workspace' not in p.lower()]; " + probe
-                proc_run = subprocess.run(
-                    [sys.executable, "-c", probe_isolated],
-                    cwd=str(run_cwd),
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=20,
-                )
             self.assertEqual(proc_run.returncode, 0, proc_run.stderr)
             res = json.loads(proc_run.stdout.strip())
             self.assertEqual(res["packs"], 23)
             self.assertEqual(res["slots"], 8)
             self.assertTrue(res["verified"])
-            self.assertEqual(res["checked"], 45)
+            self.assertEqual(res["checked"], len(load_modules_manifest(REPO)["modules"]))
             self.assertTrue(res["pub_index"])
             self.assertGreaterEqual(res["lint_packs"], 2)
             self.assertTrue(res["has_evals"])

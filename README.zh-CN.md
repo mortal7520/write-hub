@@ -1,7 +1,25 @@
 # WriteHub v4.0
-零第三方运行时依赖（Python >= 3.10 标准库 + ES2022）、全模块化可拆卸的 32 域全语境写作、反清单八股鲜活度守护、五源真实文献核验、多文件手稿工程、公式无损净稿与 14 视图原生派生终端（`CLI + Studio :5292 + TUI + 32 MCP 工具 + 40 MCP 提示词模板 + A2A`）。
 
-[**English**](./README.md) | [简体中文](./README.zh-CN.md) | [**架构设计**](./ARCHITECTURE.md) | [**工程规范**](./SPEC.md) | [**视觉规范**](./DESIGN.md) | [**更新日志**](./CHANGELOG.md)
+WriteHub 为不同场合的文字做写前研究和编辑。写论文时，先看同行怎样提出问题、建立对照、限定结论；写商品页时，看买家需要哪份证明才敢下单；写小说时，读人物如何开口、读者是在什么时候察觉异样的。目标是用自己的材料写出适合这位读者的作品。
+
+可以从近期新作、前沿探索、平台热榜和代表作分别取样。每份参考记录为什么选、实际读到哪里，读者也可以查看某条写法观察的出处。选出值得借鉴的做法后，带着自己的论点、交付物或人物动笔。给家里发条消息时，照样可以直接写一句。
+
+
+[**English**](./README.md) | [简体中文](./README.zh-CN.md) | [**更新日志**](./CHANGELOG.md) | [**安全策略**](./SECURITY.md)
+
+## 从一条消息开始
+
+```bash
+python -m writehub.cli brief --prompt "给妈妈发条消息，说我今晚晚点回去，别等我吃饭。" --audience "妈妈"
+```
+
+写作简报会保留你的原话，给出一个适合收件人的起笔建议。你可以直接写：“妈，我今晚晚点回，你先吃，别等我。” 这是写作者据此写的一种版本。
+
+换成商品介绍时，把能负责的材料单独交给它。下面的要求里有一个待验证的目标，材料里有一份具体的交付清单。查看简报就能分清两者。
+
+```bash
+python -m writehub.cli brief --prompt "写商品介绍。希望节省 80% 时间，目前还没有测试。" --domain ecommerce_listing --evidence examples/sample_evidence.txt
+```
 
 ## 核心能力
 1. **单声明式注册表与物理可拆卸微内核（`modules.json`, `wh module`）**：6 层单向无环架构（`kernel -> plugins / renderers / adapters -> surfaces -> facade`），45 个清单注册单元（41 个可拆卸单元 + 4 个核心表面）与 8 个外部能力槽位（`READY | DETACHED | SKIPPED | BROKEN`），单文件严格 `<= 400` 行，Spec 与 Status 完全分离，SQLite `set_authorizer` 表级写隔离。

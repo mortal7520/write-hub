@@ -5,18 +5,12 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.module_bus import invoke_capability
 from ..kernel.registry import get_domain, route_task
 
-MODULE_MANIFEST = {
-    "id": "longform_planner",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:plan_longform_document"],
-    "uses_slots": [],
-    "fallback": "detach_and_return_receipt",
-}
+MODULE_MANIFEST = module_manifest("longform_planner", "surface", fallback="detach_and_return_receipt")
 
 WEBNOVEL_SUBGENRES: Tuple[str, ...] = (
     "urban-brainhole-system", "urban-everyday-wealth", "urban-high-martial", "xuanhuan-xianxia",

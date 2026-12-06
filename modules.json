@@ -752,9 +752,9 @@
       "title": "Autonomous Recon & Multi-Hop Deep Research Dossier Adapter",
       "enabled": true,
       "detachable": true,
-      "entrypoint": "writehub/adapters/research_engine.py",
+      "entrypoint": "writehub/adapters/research_engine/__init__.py",
       "import_path": "writehub.adapters.research_engine",
-      "required_paths": ["writehub/adapters/research_engine.py"],
+      "required_paths": ["writehub/adapters/research_engine/__init__.py", "writehub/adapters/research_engine/_research_sources.py", "writehub/adapters/research_engine/_work_study.py"],
       "uses_slots": ["search_crawl", "citation_index"],
       "capabilities": ["research_engine:recon", "research_engine:dossier", "research_engine:audit"],
       "contracts": {

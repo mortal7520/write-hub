@@ -3,18 +3,12 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import EN_SENT_SPLIT_RE, HANZI_RE, LATIN_WORD_RE, SENTENCE_SPLIT_RE, get_clean_sentence_lengths, get_ir, mk_fnd as _fd
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "stylometry_v2",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['stylometry_v2:analyze', 'stylometry_v2:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("stylometry_v2", "plugin", fallback="skip_in_audit")
 
 _CLAUSE_RE = re.compile(r"[，,;；、]")
 _PRE_MOD_RE = re.compile(r"([\u4e00-\u9fff，、]{15,})的([\u4e00-\u9fff]{1,8})")

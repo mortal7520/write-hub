@@ -6,17 +6,14 @@ import re
 from xml.sax.saxutils import escape as xml_escape
 from typing import Any, Dict, List, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact
 from ..kernel.transcreate_ir import clean_xml_text
 
-MODULE_MANIFEST = {
-    "id": "svg_cards",
-    "slot": "renderer",
-    "version": "4.0.0",
-    "capabilities": ["renderer:xhs_svg"],
-    "uses_slots": ["visual_card_renderer"],
-    "fallback": "json_card_spec",
-}
+MODULE_MANIFEST = module_manifest(
+    "svg_cards", "renderer", fallback="json_card_spec",
+    uses_slots=["visual_card_renderer"],
+)
 
 
 def _esc(raw: str) -> str:

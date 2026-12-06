@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Dict, Sequence, Tuple
+
+from .. import __version__
 
 _HANDLER_ROWS = (
     "claim_graph:build|claim_graph|build_claim_evidence_graph;"
@@ -107,4 +109,19 @@ CAPABILITY_SLOTS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "renderer:typst_pdf": ("pdf_typesetter", ("noop",)),
 }
 
-__all__ = ["CAPABILITY_HANDLERS", "CAPABILITY_SLOTS"]
+# Module descriptors describe the built-in contract even after a runtime handler override.
+_BUILTIN_CAPABILITIES: Dict[str, list[str]] = {}
+for capability, (module_id, _) in CAPABILITY_HANDLERS.items():
+    _BUILTIN_CAPABILITIES.setdefault(module_id, []).append(capability)
+
+
+def module_manifest(module_id: str, slot: str, *, fallback: str, uses_slots: Sequence[str] = ()) -> dict:
+    """Return a caller-owned descriptor without filesystem access or plugin imports."""
+    return {
+        "id": module_id, "slot": slot, "version": __version__,
+        "capabilities": list(_BUILTIN_CAPABILITIES.get(module_id, ())),
+        "uses_slots": list(uses_slots), "fallback": fallback,
+    }
+
+
+__all__ = ["CAPABILITY_HANDLERS", "CAPABILITY_SLOTS", "module_manifest"]

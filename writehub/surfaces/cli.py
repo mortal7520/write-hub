@@ -11,18 +11,19 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION, default_packs_dir, discover_plugins, load_local_overlay, repo_root
 from ..kernel.fast_core import run_benchmark
-from ..kernel.module_bus import detached_receipt, discover_slot_modules, emit_status_receipt, load_optional_module
-from ..kernel.module_bus import set_module_override, swap_slot_provider, verify_modules
-from ..kernel.polisher_core import compose_everyday_blueprint, polish_text
+from ..kernel.module_bus import detached_receipt, load_optional_module
+from ..kernel.polisher_core import compose_everyday_blueprint
 from ..kernel.registry import compile_context_matrix, get_domain, list_domains, route_task
 from ..kernel.rule_engine import lint_text
 from ..kernel.sanitize_audit import audit_repo_sanitization
+from ..kernel._file_io import replace_text
 from ..kernel.store import WriteHubStore
 from .auditor import run_unified_audit
 from .batch_runner import run_batch
-from .blueprints import compile_writing_brief
+from .blueprints import compile_writing_brief, dossier_evidence_text, format_writer_study, route_brief, study_for_writer
 from .bootstrap import register_bootstrap_cli
 from .deriver import derive_multi_views
 from .hooks import run_hook
@@ -34,14 +35,7 @@ from .pipeline import register_pipeline_cli
 from .recipes import get_recipe
 from .tui import run_tui
 
-MODULE_MANIFEST = {
-    "id": "cli",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:cli_main"],
-    "uses_slots": [],
-    "fallback": "direct_inproc",
-}
+MODULE_MANIFEST = module_manifest("cli", "surface", fallback="direct_inproc")
 
 
 def _emit(pay: Any, *, as_json: bool) -> None:
@@ -72,7 +66,11 @@ def _fast_post(path: str, pay: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def _ret(res: Any, a: argparse.Namespace) -> int:
-    _emit(res, as_json=getattr(a, "json", False))
+    if a.command == "research" and not a.json and isinstance(res.get("work_study"), dict):
+        zh = any("\u3400" <= ch <= "\u9fff" for ch in a.topic)
+        print(format_writer_study(res["work_study"], zh))
+    else:
+        _emit(res, as_json=getattr(a, "json", False))
     return 1 if (getattr(a, "fail_on_block", False) and not res.get("passed", True)) else 0
 
 
@@ -89,8 +87,28 @@ def _cmd_init(a: argparse.Namespace) -> int:
 
 
 def _cmd_brief(a: argparse.Namespace) -> int:
+    dossier = _rjson(a.dossier)
+    if dossier is not None and not isinstance(dossier, dict):
+        raise ValueError("--dossier must contain a JSON object")
     if a.prompt:
-        return _ret(compile_writing_brief(a.prompt, domain_id=a.domain, audience=a.audience or "", evidence_text=_rfile(a.evidence), draft_text=_rfile(a.draft), voice_sample=_rfile(a.voice_sample)), a)
+        brief = compile_writing_brief(a.prompt, domain_id=a.domain, audience=a.audience or "", evidence_text=_rfile(a.evidence), draft_text=_rfile(a.draft), voice_sample=_rfile(a.voice_sample), research_dossier=dossier)
+        if a.json:
+            return _ret(brief, a)
+        zh = any("\u3400" <= ch <= "\u9fff" for ch in a.prompt)
+        fields = [
+            ("你想写的" if zh else "Your request", [brief["author_request"]]),
+            ("写给" if zh else "Reader", [a.audience] if a.audience else []),
+            ("可以这样起笔" if zh else "One way to begin", brief["structural_beats"][:1]),
+            ("材料中有" if zh else "In your sources", [f["raw_value"] for f in brief["locked_evidence"]]),
+            ("要求中提到" if zh else "Mentioned in your request", [f["raw_value"] for f in brief["prompt_claims"]]),
+            ("写完读一遍" if zh else "Read it back", brief["cold_read_questions"][:1]),
+        ]
+        for label, items in fields:
+            if items:
+                print(label + "\n" + "\n".join(items) + "\n")
+        if brief.get("work_study"):
+            print(format_writer_study(brief["work_study"], zh))
+        return 0
     ws = Path(a.project or ".")
     bt = _rfile(str(ws / "brief" / "brief.md")) if (ws / "brief" / "brief.md").is_file() else ""
     et = _rfile(str(ws / "brief" / "evidence.json")) if (ws / "brief" / "evidence.json").is_file() else ""
@@ -101,10 +119,18 @@ def _cmd_brief(a: argparse.Namespace) -> int:
         except Exception as exc:
             _ = exc
             did = None
-    prof = get_domain(did or "general_prose_biz")
+    prof = get_domain(route_brief(bt, did, None, dossier)["domain_id"] if dossier else did or "general_prose_biz")
     el = load_optional_module("evidence_lock")
-    led_dict = el.extract_evidence_ledger(bt + "\n" + et, source_label=ws.name).to_dict() if el is not None else detached_receipt("evidence_lock")
-    return _ret({"project": str(ws), "domain_id": prof.domain_id, "register": prof.register, "recommended_length": [prof.recommended_length_min, prof.recommended_length_max], "dialogue_range": [prof.dialogue_min, prof.dialogue_max], "audience_rules": list(prof.audience_rules), "forbidden_cross_domain_terms": list(prof.forbidden_cross_domain_terms), "evidence_ledger": led_dict}, a)
+    led_dict = el.extract_evidence_ledger(et or dossier_evidence_text(dossier), source_label="supplied_material" if et else "research_dossier").to_dict() if el is not None else detached_receipt("evidence_lock")
+    result = {"project": str(ws), "author_request": bt, "domain_id": prof.domain_id, "register": prof.register, "recommended_length": [prof.recommended_length_min, prof.recommended_length_max], "dialogue_range": [prof.dialogue_min, prof.dialogue_max], "audience_rules": list(prof.audience_rules), "forbidden_cross_domain_terms": list(prof.forbidden_cross_domain_terms), "evidence_ledger": led_dict}
+    if (study := study_for_writer(dossier, bt, prof.domain_id)) is not None:
+        if not a.json:
+            if bt:
+                print(bt)
+            print(format_writer_study(study, any("\u3400" <= ch <= "\u9fff" for ch in (bt or str(study["original_assignment"])))))
+            return 0
+        result["work_study"] = study
+    return _ret(result, a)
 
 
 def _cmd_fact_lock(a: argparse.Namespace) -> int:
@@ -178,19 +204,18 @@ def _cmd_audit(a: argparse.Namespace) -> int:
 
 
 def _cmd_polish(a: argparse.Namespace) -> int:
-    txt, lr, vp = _rtxt(a.file, a.text), [], None
-    res = _fast_post("/api/polish", {"text": txt, "domain_id": a.domain, "mode": a.mode, "quote_mode": a.quote_mode}) if (a.fast and not a.in_place) else None
+    target = Path(a.file).resolve() if a.in_place and a.file and a.file != "-" else None
+    original = target.read_bytes() if target and (a.text is None or target.exists()) else None
+    if a.text is None and original is not None:
+        txt = original.decode("utf-8-sig")
+    else:
+        txt = _rtxt(a.file, a.text)
+    args = {"text": txt, "domain_id": a.domain, "mode": a.mode, "quote_mode": a.quote_mode}
+    res = _fast_post("/api/polish", args) if a.fast and not a.in_place else None
     if res is None:
-        try:
-            st = WriteHubStore()
-            lr = st.list_learned_rules(domain_id=a.domain, min_tier="speculative", limit=20)
-            vp = (st.list_voice_profiles(domain_id=a.domain, active_only=True, limit=1) or [None])[0]
-        except Exception as exc:
-            _ = exc
-            lr = []
-        res = polish_text(txt, domain_id=a.domain, mode=a.mode, voice_profile=vp, learned_rules=lr, quote_mode=a.quote_mode)
-    if a.in_place and a.file and a.file != "-" and res["invariants_verified"]:
-        Path(a.file).write_text(res["polished_text"], encoding="utf-8")
+        res = dispatch_tool("writehub_polish", args)
+    if target and res["invariants_verified"]:
+        replace_text(target, original, res["polished_text"])
     if a.json:
         _emit(res, as_json=True)
     elif a.diff:
@@ -242,23 +267,10 @@ def _cmd_memory(a: argparse.Namespace) -> int:
 
 
 def _cmd_module(a: argparse.Namespace) -> int:
-    act = (a.action or "status").strip().lower()
-    if act == "list":
-        mods = discover_slot_modules(a.slot or None, include_disabled=True)
-        return _ret({"ok": True, "count": len(mods), "modules": [m.to_dict() for m in mods]}, a)
-    if act == "verify":
-        rep = verify_modules(a.target or None)
-        _emit(rep, as_json=a.json)
-        return 0 if rep["passed"] else 1
-    if act in ("enable", "disable"):
-        if not a.target:
-            raise ValueError(f"wh module {act} requires <module_id>.")
-        return _ret(set_module_override(a.target, enabled=(act == "enable")), a)
-    if act == "swap":
-        if not a.target or not a.provider:
-            raise ValueError("wh module swap requires <slot_name> <provider_id>.")
-        return _ret(swap_slot_provider(a.target, a.provider), a)
-    return _ret(emit_status_receipt(), a)
+    args = {"action": a.action, "module_id": a.target, "slot": a.target if a.action == "swap" else a.slot, "provider_id": a.provider}
+    result = dispatch_tool("writehub_modules", {key: value for key, value in args.items() if value is not None})
+    _emit(result, as_json=a.json)
+    return int(a.action == "verify" and not result["passed"])
 
 
 def _add_opt(sp: argparse.ArgumentParser, tok: str) -> None:
@@ -310,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("route", "Route prompt across 32 domains", lambda a: _ret((_fast_post("/api/route", {"prompt": a.prompt, "domain_id": a.domain, "channel": a.channel}) if a.fast else None) or route_task(a.prompt, explicit_domain=a.domain, channel=a.channel), a), "--prompt=REQ", "--domain", "--channel", "J"),
         ("context", "Compile 4-axis context matrix", lambda a: _ret(compile_context_matrix(a.domain, audience=a.audience, medium=a.medium, register_shift=a.shift, goal=a.goal), a), "--domain=general_prose_biz", "--audience=general", "--medium=desktop_doc", "--shift=balanced", "--goal=inform", "J"),
         ("init", "Scaffold project workspace", _cmd_init, "workspace", "--domain=general_prose_biz", "--title=Untitled Project", "J"),
-        ("brief", "Compile pre-write brief", _cmd_brief, "--project", "--prompt", "--domain", "--audience", "--evidence", "--draft", "--voice-sample", "J"),
+        ("brief", "Compile pre-write brief", _cmd_brief, "--project", "--prompt", "--domain", "--audience", "--evidence", "--draft", "--voice-sample", "--dossier", "J"),
         ("voice-dna", "Extract Voice-DNA or check drift", lambda a: _ret(dispatch_tool("writehub_voice_dna", {"text": _rtxt(a.file, a.text), "domain_id": a.domain, "reference_text": _rfile(a.reference)}), a), "file=?", "--text", "--reference", "--domain=general_prose_biz", "J"),
         ("lint", "Run rule packs & hygiene", _cmd_lint, "file=?", "--text", "--domain=REQ", "--pack=+", "FB", "J"),
         ("fact-lock", "Verify draft against EvidenceLedger", _cmd_fact_lock, "--evidence=REQ", "--draft", "--draft-text", "--relaxed=!", "--require-anchors=!", "--gaps-out", "FB", "J"),

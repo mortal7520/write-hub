@@ -5,19 +5,13 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import HANZI_RE, LATIN_WORD_RE, get_ir
 from ..kernel.module_bus import invoke_capability
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "revision_guard",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ["revision_guard:evaluate_pair", "revision_guard:audit"],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("revision_guard", "plugin", fallback="skip_in_audit")
 
 DELETION_CAPS: Dict[str, float] = {"light": 0.15, "medium": 0.25, "heavy": 0.35}
 VALID_CUT_TYPES = frozenset({"FAT", "REDUNDANT", "OVER-EXPLAIN", "GENERIC", "TELL", "CLICHE", "STRUCTURAL"})

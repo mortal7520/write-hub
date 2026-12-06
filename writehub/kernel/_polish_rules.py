@@ -104,7 +104,7 @@ _REGEX_PASSES: Tuple[Tuple[str, str, re.Pattern[str], ReplType, str], ...] = (
     ("balanced", "总而言之", re.compile(r"(?<![最更尤特很但而却且并])总而言之[，,]?[ \t]*"), "", "stripped-zh-in-short"),
     ("balanced", "综上所述", re.compile(r"(?<![最更尤特很但而却且并])综上所述[，,]?[ \t]*"), "", "stripped-zh-summary"),
     ("balanced", "深入探讨", re.compile(r"(?<![最更尤特很但而却且并])(?:接下来)?让我们(?:一起)?深入探讨(?:一下)?[：:，,]?[ \t]*"), "", "stripped-zh-let-us-delve"),
-    ("balanced", "note", re.compile(r"(?:^|(?<=[.!?]\s))It is (?:worth noting|important to note) that[ \t]+([A-Za-z])", re.I), _cap_after, "stripped-en-worth-noting"),
+    ("balanced", "It is ", re.compile(r"(?:^|(?<=[.!?]\s))It is (?:worth noting|important to note) that[ \t]+([A-Za-z])", re.I), _cap_after, "stripped-en-worth-noting"),
     ("balanced", "", re.compile(r"(?:^|(?<=[.!?]\s))(?:In conclusion,|Ultimately,|To summarize,)[ \t]+([A-Za-z])", re.I), _cap_after, "stripped-en-conclusion-prefix"),
     ("balanced", "", re.compile(r"\b(?:In conclusion,|To summarize,)[ \t]+", re.I), "", "stripped-en-mid-summary-prefix"),
     ("balanced", "delve into", re.compile(r"\bLet's delve into\b", re.I), _case_to("we examine", "We examine"), "stripped-en-lets-delve"),

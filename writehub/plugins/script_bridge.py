@@ -3,17 +3,11 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import HANZI_RE, get_ir, mk_fnd
 
-MODULE_MANIFEST = {
-    "id": "script_bridge",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['script_bridge:lint', 'script_bridge:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("script_bridge", "plugin", fallback="skip_in_audit")
 
 _ACTION_CUE_RE = re.compile(r"(?:△|\[(?:Visual|画面|特写|近景|中景|镜头)[^\]]*\])")
 _OS_LINE_RE = re.compile(r"(?:^\[?(?:OS|VO|画外音|旁白)\]?[：:]|\((?:OS|VO)\))", re.I | re.M)

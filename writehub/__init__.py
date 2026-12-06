@@ -8,71 +8,38 @@ import importlib.machinery
 import importlib.util
 import sys
 from types import ModuleType
-from typing import Dict, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence
 
 __version__ = "4.0.0"
 
-LEGACY_MODULE_MAP: Dict[str, str] = {
-    "writehub.contracts": "writehub.kernel.contracts",
-    "writehub.module_bus": "writehub.kernel.module_bus",
-    "writehub.tokenizer": "writehub.kernel.tokenizer",
-    "writehub.transcreate_ir": "writehub.kernel.transcreate_ir",
-    "writehub.fast_core": "writehub.kernel.fast_core",
-    "writehub.polisher": "writehub.kernel.polisher_core",
-    "writehub.polisher_core": "writehub.kernel.polisher_core",
-    "writehub.registry": "writehub.kernel.registry",
-    "writehub.rule_engine": "writehub.kernel.rule_engine",
-    "writehub.store": "writehub.kernel.store",
-    "writehub.sanitize_audit": "writehub.kernel.sanitize_audit",
-    "writehub.arch_linter": "writehub.kernel.arch_linter",
-    "writehub.migrations": "writehub.kernel.migrations",
-    "writehub.telemetry": "writehub.kernel.telemetry",
-    "writehub.inspector": "writehub.surfaces.inspector",
-    "writehub.claim_graph": "writehub.plugins.claim_graph",
-    "writehub.evidence_lock": "writehub.plugins.evidence_lock",
-    "writehub.dynamic_rubric": "writehub.plugins.dynamic_rubric",
-    "writehub.stylometry_v2": "writehub.plugins.stylometry_v2",
-    "writehub.voice_dna": "writehub.plugins.voice_dna",
-    "writehub.preference_learner": "writehub.plugins.preference_learner",
-    "writehub.manuscript_engine": "writehub.plugins.manuscript_engine",
-    "writehub.canon_engine": "writehub.plugins.canon_engine",
-    "writehub.editorial_council": "writehub.plugins.editorial_council",
-    "writehub.copy_arena": "writehub.plugins.copy_arena",
-    "writehub.compliance_guard": "writehub.plugins.compliance_guard",
-    "writehub.conversion_engine": "writehub.plugins.conversion_engine",
-    "writehub.degeneration_guard": "writehub.plugins.degeneration_guard",
-    "writehub.translationese_guard": "writehub.plugins.translationese_guard",
-    "writehub.revision_guard": "writehub.plugins.revision_guard",
-    "writehub.span_lock": "writehub.plugins.span_lock",
-    "writehub.script_bridge": "writehub.plugins.script_bridge",
-    "writehub.vitality_guard": "writehub.plugins.vitality_guard",
-    "writehub.xray_engine": "writehub.plugins.xray_engine",
-    "writehub.wechat_html": "writehub.renderers.wechat_html",
-    "writehub.srt_captions": "writehub.renderers.srt_captions",
-    "writehub.markdown_views": "writehub.renderers.markdown_views",
-    "writehub.docx_native": "writehub.renderers.docx_native",
-    "writehub.svg_cards": "writehub.renderers.svg_cards",
-    "writehub.typst_compiler": "writehub.adapters.typst_compiler",
-    "writehub.research_engine": "writehub.adapters.research_engine",
-    "writehub.collab_bridge": "writehub.adapters.collab_bridge",
-    "writehub.rewrite_runner": "writehub.adapters.rewrite_runner",
-    "writehub.cite_verifier": "writehub.adapters.cite_verifier",
-    "writehub.wsc_bridge": "writehub.adapters.wsc_bridge",
-    "writehub.auditor": "writehub.surfaces.auditor",
-    "writehub.pipeline": "writehub.surfaces.pipeline",
-    "writehub.bootstrap": "writehub.surfaces.bootstrap",
-    "writehub.blueprints": "writehub.surfaces.blueprints",
-    "writehub.longform_planner": "writehub.surfaces.longform_planner",
-    "writehub.recipes": "writehub.surfaces.recipes",
-    "writehub.deriver": "writehub.surfaces.deriver",
-    "writehub.batch_runner": "writehub.surfaces.batch_runner",
-    "writehub.cli": "writehub.surfaces.cli",
-    "writehub.mcp_server": "writehub.surfaces.mcp_server",
-    "writehub.http_server": "writehub.surfaces.http_server",
-    "writehub.hooks": "writehub.surfaces.hooks",
-    "writehub.hud": "writehub.surfaces.hud",
-    "writehub.tui": "writehub.surfaces.tui",
+_LEGACY_GROUPS = {
+    "kernel": (
+        "contracts module_bus tokenizer transcreate_ir fast_core polisher_core registry "
+        "rule_engine store sanitize_audit arch_linter migrations telemetry "
+    ).split(),
+    "surfaces": (
+        "inspector auditor pipeline bootstrap blueprints longform_planner recipes deriver "
+        "batch_runner cli mcp_server http_server hooks hud tui "
+    ).split(),
+    "plugins": (
+        "claim_graph evidence_lock dynamic_rubric stylometry_v2 voice_dna preference_learner "
+        "manuscript_engine canon_engine editorial_council copy_arena compliance_guard "
+        "conversion_engine degeneration_guard translationese_guard revision_guard span_lock "
+        "script_bridge vitality_guard xray_engine "
+    ).split(),
+    "renderers": (
+        "wechat_html srt_captions markdown_views docx_native svg_cards "
+    ).split(),
+    "adapters": (
+        "typst_compiler research_engine collab_bridge rewrite_runner cite_verifier wsc_bridge "
+    ).split(),
 }
+LEGACY_MODULE_MAP: Dict[str, str] = {
+    f"writehub.{name}": f"writehub.{group}.{name}"
+    for group, names in _LEGACY_GROUPS.items()
+    for name in names
+}
+LEGACY_MODULE_MAP["writehub.polisher"] = "writehub.kernel.polisher_core"
 
 
 class _LegacyAliasLoader(importlib.abc.InspectLoader):

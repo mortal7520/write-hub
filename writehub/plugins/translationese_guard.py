@@ -3,18 +3,12 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import HANZI_RE, get_ir, mk_fnd
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "translationese_guard",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['translationese_guard:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("translationese_guard", "plugin", fallback="skip_in_audit")
 
 _DE_CHAIN_RE = re.compile(r"([\u4e00-\u9fff]{7,})的([\u4e00-\u9fff]{7,})的([\u4e00-\u9fff]{4,})")
 _COMPOUND_OK = ("的安全边界", "的可用性", "的高可用", "的可观测性", "的可维护性", "的稳定性")

@@ -5,16 +5,13 @@ import hashlib
 import json
 import urllib.request
 from typing import Any, Dict, Mapping, Optional, Sequence
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DEFAULT_COLLABHUB_URL
 
-MODULE_MANIFEST = {
-    "id": "collab_bridge",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ['collab_bridge:probe', 'collab_bridge:handoff', 'collab_bridge:push', 'collab_bridge:consensus'],
-    "uses_slots": ['council_orchestrator'],
-    "fallback": "standalone_offline",
-}
+MODULE_MANIFEST = module_manifest(
+    "collab_bridge", "adapter", fallback="standalone_offline",
+    uses_slots=["council_orchestrator"],
+)
 
 def _http_json(url: str, *, method: str = "GET", payload: Optional[Mapping[str, Any]] = None, timeout: float = 1.5) -> Dict[str, Any]:
     data = json.dumps(dict(payload), ensure_ascii=False).encode("utf-8") if payload is not None else None

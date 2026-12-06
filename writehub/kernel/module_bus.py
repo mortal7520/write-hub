@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from ._cap_handlers import CAPABILITY_HANDLERS as _CAPABILITY_HANDLERS, CAPABILITY_SLOTS as _CAPABILITY_SLOTS
+from ._file_io import replace_text
 from .fast_core import _PKG_PARENT, bump_cache_epoch, repo_root
 
 _SLOT_DIRS: Tuple[Tuple[str, str], ...] = (("plugin", "plugins"), ("renderer", "renderers"), ("adapter", "adapters"), ("surface", "surfaces"))
@@ -16,7 +17,6 @@ _MANIFEST_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _OVERRIDE_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 _FAST_DEFAULT_MANIFEST: List[Any] = [0.0, None, {}, {}]
 _FAST_DEFAULT_OV: List[Any] = ["", 0.0, {"modules": {}, "slots": {}}]
-_FAST_SIG_CACHE: List[Any] = [0.0, "", "", ""]
 _BUS_LOCK = threading.RLock()
 
 
@@ -145,19 +145,10 @@ def _env_disabled_set() -> frozenset[str]:
     return (base | ctx_dis) if ctx_dis else base
 
 def override_state_signature(home_dir: Optional[Path] = None) -> str:
-    dis = os.environ.get("WRITEHUB_DISABLE_MODULES", "")
-    ctx_dis = _CTX_DISABLED.get()
-    hm = os.environ.get("WRITEHUB_HOME", "")
-    now = time.monotonic()
-    with _BUS_LOCK:
-        if not ctx_dis and home_dir is None and _FAST_SIG_CACHE[1] == dis and _FAST_SIG_CACHE[2] == hm and (now - _FAST_SIG_CACHE[0]) < 0.05:
-            return _FAST_SIG_CACHE[3]
-    slot_envs = sorted((k, v) for k, v in os.environ.items() if k.startswith("WRITEHUB_SLOT_"))
-    sig = repr((_read_override_file(home_dir), sorted(_env_disabled_set()), slot_envs))
-    if not ctx_dis and home_dir is None:
-        with _BUS_LOCK:
-            _FAST_SIG_CACHE[:] = [now, dis, hm, sig]
-    return sig
+    manifest = _load_manifest_ref()
+    modules = _read_override_file(home_dir)["modules"]
+    return repr((manifest["manifest_sha256"], modules, sorted(_env_disabled_set()),
+                 _effective_slot_providers(manifest, home_dir)))
 
 def resolve_canonical_import(module_id: str, repo_dir: Optional[Path] = None) -> str:
     if repo_dir is None:
@@ -189,23 +180,44 @@ def is_module_enabled(module_id: str, *, home_dir: Optional[Path] = None, repo_d
         return bool(_FAST_DEFAULT_MANIFEST[3].get(module_id, True))
     return next((bool(m.get("enabled", True)) for m in _load_manifest_ref(repo_dir).get("modules", ()) if m.get("id") == module_id), True)
 
+def _provider(name: str, spec: Mapping[str, Any], overrides: Mapping[str, Any]) -> str:
+    env_key = str(spec.get("env_override") or f"WRITEHUB_SLOT_{name.upper()}")
+    return os.environ.get(env_key, "").strip() or str(overrides.get(name) or spec.get("default_provider", "noop"))
+
 def _effective_slot_providers(manifest: Mapping[str, Any], home_dir: Optional[Path] = None) -> Dict[str, str]:
-    ov, out = _read_override_file(home_dir), {}
-    for sname, sdef in (manifest.get("capability_slots") or {}).items():
-        if isinstance(sdef, Mapping):
-            ek = str(sdef.get("env_override") or f"WRITEHUB_SLOT_{sname.upper()}")
-            out[sname] = os.environ.get(ek, "").strip() or str(ov["slots"].get(sname) or sdef.get("default_provider", "noop"))
-    return out
+    overrides = _read_override_file(home_dir)["slots"]
+    return {name: _provider(name, spec, overrides) for name, spec in (manifest.get("capability_slots") or {}).items()
+            if isinstance(spec, Mapping)}
 
 def get_slot_provider(slot_name: str, *, home_dir: Optional[Path] = None, repo_dir: Optional[Path] = None) -> str:
-    return _effective_slot_providers(_load_manifest_ref(repo_dir), home_dir).get(slot_name, "noop")
-def _write_override(hdir: Path, mutator: Callable[[Dict[str, Any]], None]) -> Path:
-    ov_path = hdir / "local" / "modules-override.json"; ov_path.parent.mkdir(parents=True, exist_ok=True)
-    cur = copy.deepcopy(_read_override_file(hdir)); mutator(cur)
-    ov_path.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    with _BUS_LOCK:
-        _OVERRIDE_CACHE.clear(); _FAST_DEFAULT_OV[1] = 0.0; _FAST_SIG_CACHE[0] = 0.0
-    return ov_path
+    spec = (_load_manifest_ref(repo_dir).get("capability_slots") or {}).get(slot_name)
+    return _provider(slot_name, spec, _read_override_file(home_dir)["slots"]) if isinstance(spec, Mapping) else "noop"
+def _edit_override(hdir: Path, section: str, key: str, value: Any, action: str, logged: Any, manifest_sha: str):
+    folder = (hdir / "local").resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "modules-override.json"
+    # Closing the descriptor releases the OS lock, including after a process crash.
+    with (folder / ".modules.lock").open("a+b") as guard:
+        if os.name == "nt":
+            import msvcrt
+            guard.seek(0)
+            msvcrt.locking(guard.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(guard, fcntl.LOCK_EX)
+        original = path.read_bytes() if path.exists() else None
+        current = json.loads(original.decode("utf-8-sig")) if original is not None else {}
+        for name in ("modules", "slots"):
+            current.setdefault(name, {})
+        current[section][key] = value
+        replace_text(path, original, json.dumps(current, ensure_ascii=False, indent=2) + "\n")
+        with _BUS_LOCK:
+            _OVERRIDE_CACHE.clear()
+            _FAST_DEFAULT_OV[1] = 0.0
+        entry = _append_changelog(hdir, action, key, logged, manifest_sha)
+    bump_cache_epoch()
+    return path, entry
+
 
 def _append_changelog(home_dir: Optional[Path], action: str, target: str, value: Any, manifest_sha: str) -> Dict[str, Any]:
     sdir = _status_dir(home_dir)
@@ -221,29 +233,26 @@ def _append_changelog(home_dir: Optional[Path], action: str, target: str, value:
     return entry
 
 def set_module_override(module_id: str, *, enabled: bool, home_dir: Optional[Path] = None, repo_dir: Optional[Path] = None) -> Dict[str, Any]:
-    manifest = load_modules_manifest(repo_dir)
+    manifest = _load_manifest_ref(repo_dir)
     known = {str(m["id"]): m for m in manifest.get("modules", ())}
     if module_id not in known:
         raise KeyError(f"Unknown module_id '{module_id}'.")
     if not enabled and not bool(known[module_id].get("detachable", True)):
         raise ValueError(f"Module '{module_id}' is marked non-detachable.")
     hdir = resolve_home_dir(home_dir)
-    ov_path = _write_override(hdir, lambda c: c["modules"].__setitem__(module_id, {"enabled": bool(enabled)}))
-    log_entry = _append_changelog(hdir, "enable" if enabled else "disable", module_id, bool(enabled), manifest["manifest_sha256"])
-    bump_cache_epoch()
+    ov_path, log_entry = _edit_override(hdir, "modules", module_id, {"enabled": bool(enabled)},
+                                        "enable" if enabled else "disable", bool(enabled), manifest["manifest_sha256"])
     return {"ok": True, "module_id": module_id, "enabled": bool(enabled), "override_path": str(ov_path), "changelog_entry": log_entry}
 
 def swap_slot_provider(slot_name: str, provider_id: str, *, home_dir: Optional[Path] = None, repo_dir: Optional[Path] = None) -> Dict[str, Any]:
-    manifest = load_modules_manifest(repo_dir)
+    manifest = _load_manifest_ref(repo_dir)
     slots = manifest.get("capability_slots") or {}
     if slot_name not in slots:
         raise KeyError(f"Unknown capability slot '{slot_name}'.")
     if (allowed := list(slots[slot_name].get("allowed_providers") or ())) and provider_id not in allowed:
         raise ValueError(f"Provider '{provider_id}' not allowed for slot '{slot_name}'. Valid: {allowed}")
     hdir = resolve_home_dir(home_dir)
-    ov_path = _write_override(hdir, lambda c: c["slots"].__setitem__(slot_name, provider_id))
-    log_entry = _append_changelog(hdir, "swap", slot_name, provider_id, manifest["manifest_sha256"])
-    bump_cache_epoch()
+    ov_path, log_entry = _edit_override(hdir, "slots", slot_name, provider_id, "swap", provider_id, manifest["manifest_sha256"])
     return {"ok": True, "slot": slot_name, "provider_id": provider_id, "override_path": str(ov_path), "changelog_entry": log_entry}
 
 
@@ -274,7 +283,7 @@ def _evaluate_descriptors(manifest: Mapping[str, Any], root: Path, home_dir: Opt
 
 def discover_slot_modules(slot: Optional[str] = None, *, include_disabled: bool = False, repo_dir: Optional[Path] = None, home_dir: Optional[Path] = None) -> List[ModuleDescriptor]:
     root = (Path(repo_dir) if repo_dir is not None else repo_root()).resolve()
-    descs = _evaluate_descriptors(load_modules_manifest(root), root, home_dir)
+    descs = _evaluate_descriptors(_load_manifest_ref(root), root, home_dir)
     if slot:
         descs = [d for d in descs if d.slot == slot]
     return descs if include_disabled else [d for d in descs if d.state == "READY"]
@@ -301,7 +310,7 @@ def _check_tombstones(manifest: Mapping[str, Any], root: Path) -> List[Dict[str,
 
 def emit_status_receipt(*, home_dir: Optional[Path] = None, repo_dir: Optional[Path] = None) -> Dict[str, Any]:
     root = (Path(repo_dir) if repo_dir is not None else repo_root()).resolve()
-    manifest = load_modules_manifest(root)
+    manifest = _load_manifest_ref(root)
     descs, tombs = _evaluate_descriptors(manifest, root, home_dir), _check_tombstones(manifest, root)
     broken, gen = [d.id for d in descs if d.state == "BROKEN"], int(manifest.get("generation", 1))
     slot_used = {k: list(v.get("used_by", ())) for k, v in (manifest.get("capability_slots") or {}).items() if isinstance(v, Mapping)}
@@ -324,7 +333,7 @@ def emit_status_receipt(*, home_dir: Optional[Path] = None, repo_dir: Optional[P
 
 def verify_modules(module_id: Optional[str] = None, *, repo_dir: Optional[Path] = None, home_dir: Optional[Path] = None) -> Dict[str, Any]:
     root = (Path(repo_dir) if repo_dir is not None else repo_root()).resolve()
-    manifest = load_modules_manifest(root)
+    manifest = _load_manifest_ref(root)
     descs = _evaluate_descriptors(manifest, root, home_dir)
     if module_id:
         descs = [d for d in descs if d.id == module_id]

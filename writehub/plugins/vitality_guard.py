@@ -6,18 +6,12 @@ import math
 import re
 from typing import Any, Dict, List, Mapping, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import get_ir, mk_fnd
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "vitality_guard",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ["vitality_guard:audit"],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("vitality_guard", "plugin", fallback="skip_in_audit")
 
 # Empirically validated structural AI tells (2.83M-char Chinese corpus: lieflat / chinese-de-ai-writing MIT)
 _A3_IDLE_LIST_RE = re.compile(

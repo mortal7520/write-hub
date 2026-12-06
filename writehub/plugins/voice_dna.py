@@ -4,19 +4,13 @@ from __future__ import annotations
 import re
 from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import FENCED_CODE_RE, FRONTMATTER_RE, INLINE_CODE_RE, URL_RE, WS_RE, get_ir, mk_fnd, strip_frontmatter
 from ..kernel.registry import get_domain
 from ..kernel.tokenizer import segment_zh_compounds
 
-MODULE_MANIFEST = {
-    "id": "voice_dna",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['voice_dna:extract', 'voice_dna:audit', 'voice_dna:protected_spans'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("voice_dna", "plugin", fallback="skip_in_audit")
 
 _HDR_RE = re.compile(r"(?m)^#{1,6}\s+.+$")
 _Q_RE = re.compile(r"“([^”\n]{2,300})”|「([^」\n]{2,300})」|\"([^\"\n]{3,300})\"")

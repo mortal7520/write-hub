@@ -3,17 +3,11 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION, load_local_overlay
 from ..kernel.fast_core import compile_trie_regex, get_ir, mk_fnd
 
-MODULE_MANIFEST = {
-    "id": "compliance_guard",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['compliance_guard:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("compliance_guard", "plugin", fallback="skip_in_audit")
 
 _RULES = (
     ("adlaw-absolute-claim", "blocking", re.compile(r"(?:国家级|世界级|宇宙级|最高级|最佳|第一品牌|全网最低|全网第一|销量第一|排名第一|史无前例|绝无仅有|前无古人|顶级品质|天花板级|仅此一家|独一无二|第\s*1\s*(?:品牌|名|选择)|(?<![A-Za-z0-9])(?:NO\.?\s*1|TOP\.?\s*1|YYDS)(?![A-Za-z0-9]))", re.I), "Cite tested scope.", None),

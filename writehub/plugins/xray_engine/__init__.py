@@ -5,20 +5,17 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional
 
+from ...kernel._cap_handlers import module_manifest
 from ...kernel.contracts import SCHEMA_VERSION
 from ...kernel.fast_core import DocumentIR, get_clean_sentence_lengths, get_ir
 from ...kernel.registry import get_domain
 from ._academic import audit_academic_and_rebuttal
 from ._patent_gov import audit_gov_gbt9704, audit_patent_claims, audit_vertical_safety
 
-MODULE_MANIFEST = {
-    "id": "xray_engine",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ["xray_engine:analyze", "xray_engine:suggest_rewrites", "xray_engine:audit"],
-    "uses_slots": ["citation_index"],
-    "fallback": "detach_and_return_receipt",
-}
+MODULE_MANIFEST = module_manifest(
+    "xray_engine", "plugin", fallback="detach_and_return_receipt",
+    uses_slots=["citation_index"],
+)
 
 _RW_RULES = (
     ("xray-zh-nominal-pad", re.compile(r"进行了?深入(?:的)?探讨"), "深入探讨", "Replace light-verb nominalization"),

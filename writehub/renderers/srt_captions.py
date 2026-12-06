@@ -5,16 +5,10 @@ from __future__ import annotations
 import re
 from typing import List, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact
 
-MODULE_MANIFEST = {
-    "id": "srt_captions",
-    "slot": "renderer",
-    "version": "4.0.0",
-    "capabilities": ["renderer:srt"],
-    "uses_slots": [],
-    "fallback": "skip_target",
-}
+MODULE_MANIFEST = module_manifest("srt_captions", "renderer", fallback="skip_target")
 
 
 def _format_timestamp(sec: float) -> str:

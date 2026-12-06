@@ -6,17 +6,14 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact, EvidenceLedger
 from ..kernel.transcreate_ir import build_transcreation_ir
 
-MODULE_MANIFEST = {
-    "id": "markdown_views",
-    "slot": "renderer",
-    "version": "4.0.0",
-    "capabilities": ["renderer:markdown_views"],
-    "uses_slots": ["visual_card_renderer"],
-    "fallback": "skip_target",
-}
+MODULE_MANIFEST = module_manifest(
+    "markdown_views", "renderer", fallback="skip_target",
+    uses_slots=["visual_card_renderer"],
+)
 
 
 def render_markdown_view(

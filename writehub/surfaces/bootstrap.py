@@ -11,20 +11,14 @@ import re
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.module_bus import invoke_capability, resolve_home_dir
 from ..kernel.registry import get_domain, route_task
 from ..kernel.store import WriteHubStore
 from ..kernel.tokenizer import segment_zh_compounds
 
-MODULE_MANIFEST = {
-    "id": "bootstrap",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:bootstrap_corpus", "surface:evolve_blueprints"],
-    "uses_slots": [],
-    "fallback": "manual_setup_only",
-}
+MODULE_MANIFEST = module_manifest("bootstrap", "surface", fallback="manual_setup_only")
 
 _CORPUS_EXTS = frozenset({".md", ".mdx", ".tex", ".typ", ".qmd", ".txt", ".rst"})
 _SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".superpowers"})

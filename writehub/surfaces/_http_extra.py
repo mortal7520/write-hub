@@ -7,7 +7,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from .. import __version__
 from ..kernel.contracts import discover_plugins, load_local_overlay, repo_root
-from ..kernel.module_bus import emit_status_receipt, invoke_capability, load_optional_module, set_module_override, swap_slot_provider, verify_modules
+from ..kernel.module_bus import invoke_capability, load_optional_module
 from ..kernel.registry import list_domains, route_task
 from ..kernel.rule_engine import lint_text
 from ..kernel.store import WriteHubStore
@@ -48,23 +48,17 @@ def handle_extra_post(path: str, body: Mapping[str, Any], store: Optional[WriteH
         msg = f"[WriteHub v{__version__} Gate] {Path(fp_name).name} ({dom}): {', '.join(tags)}" if tags else ""
         return {"ok": True, "event": ev, "domain_id": dom, "blocking": blk, "vitality_hints": vit, "message": msg}
 
-    if path == "/api/modules":
-        act = str(body.get("action") or "status").strip().lower()
-        if act in ("enable", "disable"):
-            return set_module_override(str(body.get("module_id") or ""), enabled=(act == "enable"))
-        if act == "swap":
-            return swap_slot_provider(str(body.get("slot") or ""), str(body.get("provider_id") or ""))
-        if act == "verify":
-            return verify_modules(body.get("module_id"))
-        return emit_status_receipt()
-
     if path == "/api/span-apply":
         sl = load_optional_module("span_lock")
         if sl is None:
             return {"ok": False, "status": "module_detached", "module_id": "span_lock"}
         src = str(body.get("source_text") or body.get("text") or "")
-        edits = body.get("edits") if isinstance(body.get("edits"), list) else []
-        prot = body.get("protected_spans") if isinstance(body.get("protected_spans"), list) else ()
+        edits = body.get("edits", [])
+        prot = body.get("protected_spans", [])
+        if not isinstance(edits, list) or not all(isinstance(edit, Mapping) for edit in edits):
+            raise ValueError("edits must be an array of objects.")
+        if not isinstance(prot, list) or not all(isinstance(span, Mapping) for span in prot):
+            raise ValueError("protected_spans must be an array of objects.")
         res = sl.reconcile_span_edits(src, edits, protected_spans=prot, raise_on_conflict=False)
         return {"ok": bool(res.get("passed")), **res}
 

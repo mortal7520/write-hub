@@ -54,7 +54,7 @@ LATEX_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 LATEX_INLINE_RE = re.compile(
-    r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)|\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?)(?<!\s)\$(?!\d)|\\(?:cite[a-zA-Z]*|ref|eqref|autoref|label|url|texttt)\{[^}\n]+\}"
+    r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)|\$(?!\s)(?:(?=[^$\n]*[\\^_{}=<>+\-*/])[^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?)(?<!\s)\$(?!\d)|\\(?:cite[a-zA-Z]*|ref|eqref|autoref|label|url|texttt)\{[^}\n]+\}"
 )
 BLOCKQUOTE_RE, INLINE_CODE_RE = re.compile(r"(?m)^>\s.*$"), re.compile(r"`[^`\n]+`")
 URL_RE, WIN_PATH_RE = re.compile(r"https?://[^\s)>\]\"']+"), re.compile(r"[A-Za-z]:\\[^\s\"'<>|]+")
@@ -65,8 +65,6 @@ _DOC_CACHE: "OrderedDict[Tuple[int, int, str, str], DocumentIR]" = OrderedDict()
 _CALL_CACHE: "OrderedDict[Tuple[Any, ...], Any]" = OrderedDict()
 _PACK_CACHE: Dict[Tuple[int, str, int, int], Tuple[bytes, Dict[str, Any]]] = {}
 _EPOCH_CBS: List[Callable[[], None]] = []
-_MOD_CACHE: Dict[Tuple[str, Tuple[str, ...], int, str], Tuple[str, Optional[Callable[..., Any]]]] = {}
-_SL_CACHE: "OrderedDict[Tuple[Any, ...], Tuple[int, ...]]" = OrderedDict()
 _ZH_FN = tuple("的了着是在有和与及或而被把对将就也都很太更")
 _EN_ST = tuple("the,a,an,is,are,was,were,in,on,at,to,of,and,or,for,with,that,this,it".split(","))
 
@@ -101,12 +99,7 @@ def _bnl(m: re.Match[str]) -> str:
 
 
 def _nl_pos(s: str) -> Tuple[int, ...]:
-    if "\n" not in s:
-        return ()
-    res, pos = [], -1
-    while (pos := s.find("\n", pos + 1)) != -1:
-        res.append(pos)
-    return tuple(res)
+    return tuple(m.start() for m in NL_RE.finditer(s))
 
 
 def mask_protected_spans(text: str) -> str:
@@ -160,7 +153,8 @@ def _stats_sl(sl: Sequence[int]) -> Tuple[float, float, float, float]:
 def _metrics_from_clean(cl: str, nh: Sequence[str], hz_len: Optional[int] = None, lw_len: Optional[int] = None) -> Dict[str, Any]:
     hc = hz_len if hz_len is not None else sum(map(len, HANZI_RUN_RE.findall(cl)))
     cc = len(cl) - cl.count(" ") - cl.count("\n") - cl.count("\t") - cl.count("\r")
-    wc = (hc + (lw_len if lw_len is not None else LATIN_WORD_RE.subn("", cl)[1])) if hc >= 20 else WORD_RE.subn("", cl)[1]
+    # WORD_RE consists of these two disjoint alternatives.
+    wc = hc + (lw_len if lw_len is not None else LATIN_WORD_RE.subn("", cl)[1])
     dial = sum((len(s) - s.count(" ") - s.count("\n") - s.count("\t")) for m in DIALOGUE_SPAN_RE.finditer(cl) if (s := m.group(1) or m.group(2) or "")) if any(q in cl for q in ('"', '“', '”', '「', '」')) else 0
     sl = sentence_beat_lengths(cl) if hc >= wc * 0.4 else [n for s in _split_en_sents(cl) if len(s) >= 2 and (n := WORD_RE.subn("", s)[1]) >= 2]
     ml, std, cv, ad = _stats_sl(sl)
@@ -230,8 +224,9 @@ class DocumentIR:
 
     def line_at(self, pos: int, which: str = "raw") -> int:
         if which == "body":
-            fm_off = len(self.raw_nl) - self.masked_body.count("\n")
-            return fm_off + self.masked_body.count("\n", 0, max(0, pos)) + 1
+            # Masking preserves offsets. A stripped body is a suffix of the mask.
+            raw_offset = len(self.masked) - len(self.masked_body)
+            return bisect.bisect_left(self.raw_nl, raw_offset + max(0, pos)) + 1
         nl = self.raw_nl if which in ("raw", "nondiag") else self.clean_nl
         return bisect.bisect_right(nl, max(0, pos)) + 1
 
@@ -240,8 +235,8 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     no_c = bypass_cache or os.environ.get("WRITEHUB_NO_CACHE") == "1"
     if not no_c and getattr(_TLS, "raw", None) == text and getattr(_TLS, "ir", None) is not None:
         return _TLS.ir
-    key = _fast_key(text)
     if not no_c:
+        key = _fast_key(text)
         with _LOCK:
             if (hit := _DOC_CACHE.get(key)) is not None and hit.raw == text:
                 _DOC_CACHE.move_to_end(key)
@@ -258,7 +253,8 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     else:
         nh = [st for ln in strip_frontmatter(text).strip().splitlines() if (st := ln.strip()) and st[0] != "#"]
         mets = _metrics_from_clean("\n".join(nh), nh)
-    sl_pre = mets.pop("_sl", None)
+    raw_lengths = mets.pop("_sl", None)
+    sl_pre = raw_lengths if mk == text else None
     ir = DocumentIR(text, mk, None, mb, prs, cb, None, nd, None, hz, lw, mets, None, None, mk.lower(), sl_pre, None)
     if not no_c:
         _TLS.raw, _TLS.ir = text, ir
@@ -305,7 +301,7 @@ def bump_cache_epoch() -> int:
         _EPOCH += 1
         _CALL_CACHE.clear()
         _PACK_CACHE.clear()
-        _MOD_CACHE.clear()
+        _SNAPSHOT_EPOCHS.clear()
         for cb in tuple(_EPOCH_CBS):
             cb()
         return _EPOCH

@@ -47,15 +47,6 @@ _STOP_COMPOUNDS: Set[str] = {
 }
 
 
-_NON_HZ_RE = re.compile(r"[^\u4e00-\u9fff]+")
-_ASCII_ALNUM_RE = re.compile(r"[A-Za-z0-9]")
-_LATIN_NUM_BEAT_RE = re.compile(
-    r"\bv?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|ms|us|ns|s|sec|min|hr|KB|MB|GB|TB|Hz|kHz|MHz|GHz|fps|px|x|倍|万|亿))?"
-    r"|[A-Za-z][A-Za-z0-9_.'+-]*",
-    re.I,
-)
-
-
 def tokenize_reading_beats(text: str) -> List[str]:
     if not text:
         return []
@@ -72,11 +63,10 @@ def sentence_beat_lengths(text: str) -> List[int]:
     return [cnt for seg in _SENT_SEP_RE.split(text) if len(seg) >= 2 and (cnt := subn("", seg)[1]) >= 2]
 
 
-def _entropy(counter: Counter[str]) -> float:
-    tot = sum(counter.values())
-    if tot <= 1:
-        return 0.0
-    return -sum((c / tot) * math.log2(c / tot) for c in counter.values() if c > 0)
+def _entropy(neighbors: Counter[str], frequency: int) -> float:
+    # A chunk boundary contributes a distinct singleton neighbor on each occurrence.
+    # Singleton terms vanish in H = log2(N) - sum(count * log2(count)) / N.
+    return math.log2(frequency) - sum(n * math.log2(n) for n in neighbors.values() if n > 1) / frequency
 
 
 def _split_chunks(run: str) -> List[str]:
@@ -98,9 +88,8 @@ def _split_chunks(run: str) -> List[str]:
     return buf
 
 
-def _dag_segment_chunk(chunk: str, dynamic_lex: Set[str]) -> List[str]:
+def _dag_segment_chunk(chunk: str, lex: Set[str]) -> List[str]:
     n = len(chunk)
-    lex = CORE_ZH_LEXICON | dynamic_lex
     tokens: List[str] = []
     i = 0
     while i < n:
@@ -126,50 +115,55 @@ def _dag_segment_chunk(chunk: str, dynamic_lex: Set[str]) -> List[str]:
 
 
 def segment_zh_compounds(text: str, *, top_k: int = 16) -> List[Tuple[str, int]]:
-    runs = _CJK_RUN_RE.findall(text)
-    if not runs:
-        return []
+    runs = Counter(_CJK_RUN_RE.findall(text))
     char_cnt: Counter[str] = Counter()
-    ng_cnt: Counter[str] = Counter()
-    left_nb: Dict[str, Counter[str]] = defaultdict(Counter)
-    right_nb: Dict[str, Counter[str]] = defaultdict(Counter)
-    total_chars = 0
-    chunks: List[str] = []
-    for run in runs:
+    chunks: Counter[str] = Counter()
+    for run, copies in runs.items():
         for ch in run:
-            char_cnt[ch] += 1
-            total_chars += 1
-        for ck in _split_chunks(run):
-            chunks.append(ck)
-            clen = len(ck)
+            char_cnt[ch] += copies
+        for chunk in _split_chunks(run):
+            chunks[chunk] += copies
+
+    total_chars = sum(char_cnt.values())
+    ng_cnt: Counter[str] = Counter()
+    for chunk, copies in chunks.items():
+        for k in (2, 3, 4):
+            for i in range(len(chunk) - k + 1):
+                term = chunk[i:i + k]
+                if term not in _STOP_COMPOUNDS:
+                    ng_cnt[term] += copies
+
+    lex = CORE_ZH_LEXICON.copy()
+    candidates = set()
+    for term, freq in ng_cnt.items():
+        if freq < 2 or term in lex:
+            continue
+        if term in chunks:
+            lex.add(term)
+        elif total_chars >= 8 and all(
+            math.log2(freq * total_chars / (ng_cnt.get(term[:i], char_cnt[term[0]]) *
+                                            ng_cnt.get(term[i:], char_cnt[term[-1]]))) >= 1.2
+            for i in range(1, len(term))
+        ):
+            candidates.add(term)
+    if candidates:
+        left: Dict[str, Counter[str]] = defaultdict(Counter)
+        right: Dict[str, Counter[str]] = defaultdict(Counter)
+        for chunk, copies in chunks.items():
             for k in (2, 3, 4):
-                for i in range(clen - k + 1):
-                    sub = ck[i : i + k]
-                    if sub in _STOP_COMPOUNDS:
-                        continue
-                    ng_cnt[sub] += 1
-                    left_nb[sub][ck[i - 1] if i > 0 else f"^_{len(chunks)}"] += 1
-                    right_nb[sub][ck[i + k] if i + k < clen else f"$_{len(chunks)}"] += 1
-    dynamic_lex: Set[str] = set()
-    if total_chars >= 8:
-        for cand, freq in ng_cnt.items():
-            if freq < 2 and cand not in CORE_ZH_LEXICON:
-                continue
-            k = len(cand)
-            best_pmi = min(
-                math.log2(max(1e-9, (freq * total_chars) / max(1, ng_cnt.get(cand[:s], char_cnt[cand[0]]) * ng_cnt.get(cand[s:], char_cnt[cand[-1]]))))
-                for s in range(1, k)
-            )
-            acc_ent = min(_entropy(left_nb[cand]), _entropy(right_nb[cand]))
-            if cand in CORE_ZH_LEXICON or (freq >= 2 and best_pmi >= 1.2 and (acc_ent >= 0.5 or cand == ck)):
-                dynamic_lex.add(cand)
-    for ck in chunks:
-        if 2 <= len(ck) <= 4 and ck not in _STOP_COMPOUNDS and ng_cnt[ck] >= 2:
-            dynamic_lex.add(ck)
+                for i in range(len(chunk) - k + 1):
+                    term = chunk[i:i + k]
+                    if term in candidates:
+                        if i:
+                            left[term][chunk[i - 1]] += copies
+                        if i + k < len(chunk):
+                            right[term][chunk[i + k]] += copies
+        lex.update(t for t in candidates if min(_entropy(left[t], ng_cnt[t]), _entropy(right[t], ng_cnt[t])) >= 0.5)
+
     final_counts: Counter[str] = Counter()
-    for ck in chunks:
-        for tok in _dag_segment_chunk(ck, dynamic_lex):
-            final_counts[tok] += 1
+    for chunk, copies in chunks.items():
+        for token in _dag_segment_chunk(chunk, lex):
+            final_counts[token] += copies
     ranked = sorted(
         final_counts.items(),
         key=lambda kv: (-(kv[1] * (1.25 if len(kv[0]) >= 3 else 1.0) + (0.4 if kv[0] in CORE_ZH_LEXICON else 0.0)), -len(kv[0]), kv[0]),

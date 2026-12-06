@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v5"
+SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v6"
 
 _META = frozenset(".^$*+?{}[]\\|()")
 _SEV = {"b": "blocking", "r": "review_required", "a": "advisory"}
@@ -27,8 +29,9 @@ _KEXP = {
     "cs": "case_sensitive", "mk": "mask_code", "md": "mask_dialogue", "rp": "replacement", "h": "hints",
 }
 _WB_ALT_RE = re.compile(r"^(?:\\b|\(\?m\)\^)*\(\?:([^)\\?*+\[\]{}.$^]+)\)(?:\\b|\$)*$")
-_TRIE_LOCK = threading.RLock()
-_TRIE_CACHE: Dict[Tuple[Tuple[str, ...], int], Optional[re.Pattern[str]]] = {}
+# These ranges contain no Unicode-only equivalents of ASCII cased letters.
+# Elsewhere Python's IGNORECASE can differ from lower(), including dotted I.
+_UNSAFE_LOWER = re.compile(r"[^\x00-\x7f\u2000-\u206f\u3000-\u303f\u4e00-\u9fff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]")
 
 
 def extract_literal_terms(pattern: str) -> Optional[List[str]]:
@@ -40,12 +43,14 @@ def extract_literal_terms(pattern: str) -> Optional[List[str]]:
 
 def compile_trie_regex(literals: Sequence[str], flags: int = 0) -> Optional[re.Pattern[str]]:
     cl = tuple(sorted({str(x) for x in literals if str(x)}, key=lambda s: (-len(s), s)))
-    if not cl:
-        return None
-    ck = (cl, int(flags))
-    with _TRIE_LOCK:
-        if ck in _TRIE_CACHE:
-            return _TRIE_CACHE[ck]
+    return _compile_trie(cl, flags) if cl else None
+
+
+@lru_cache(maxsize=256)
+def _compile_trie(cl: Tuple[str, ...], flags: int) -> re.Pattern[str]:
+    # A very long literal would exceed the recursive trie's call-stack limit.
+    if len(cl[0]) >= 256:
+        return re.compile("|".join(map(re.escape, cl)), flags)
     root: Dict[str, Any] = {}
     for w in cl:
         nd = root
@@ -65,10 +70,7 @@ def compile_trie_regex(literals: Sequence[str], flags: int = 0) -> Optional[re.P
         body = br[0] if len(br) == 1 else "(?:" + "|".join(br) + ")"
         return "(?:" + body + ")?" if end else body
 
-    pat = re.compile(_emit(root), flags)
-    with _TRIE_LOCK:
-        _TRIE_CACHE[ck] = pat
-    return pat
+    return re.compile(_emit(root), flags)
 
 
 def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
@@ -80,7 +82,7 @@ def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
             out.extend(lp2)
         else:
             return ()
-    return tuple(dict.fromkeys(x.lower() for x in out if x)) if all(c.isascii() or ord(c) >= 0x3000 for x in out for c in x) else ()
+    return tuple(dict.fromkeys(x.lower() for x in out if x)) if all(not _UNSAFE_LOWER.search(x) for x in out) else ()
 
 
 def _normalize_raw_rule(item: Any) -> Optional[Dict[str, Any]]:
@@ -103,7 +105,7 @@ def _normalize_raw_rule(item: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _compile_single_rule(r: Dict[str, Any]) -> Tuple[List[str], bool]:
+def _compile_single_rule(r: Dict[str, Any]) -> None:
     fl = 0 if bool(r.get("case_sensitive", False)) else re.I
     r.setdefault("kind", "existence")
     r.setdefault("severity", "advisory")
@@ -124,81 +126,56 @@ def _compile_single_rule(r: Dict[str, Any]) -> Tuple[List[str], bool]:
         else:
             has_rx = True
             rxs.append(re.compile(p, flags=fl))
-    pure_lits = bool(r.get("literals")) and not ps and not has_rx
-    if not pure_lits and lits and (tp := compile_trie_regex(lits, flags=fl)) is not None:
-        rxs.insert(0, tp)
+    first_per_literal = bool(lits) and not ps and r["_k"] in ("existence", "substitution")
+    if lits and not first_per_literal:
+        rxs.insert(0, compile_trie_regex(lits, flags=fl))
     r["_compiled"] = tuple(rxs)
-    r["_pure_lits"] = tuple((x, x.lower()) for x in lits) if pure_lits else ()
-    l1 = lits[0] if (len(lits) == 1 and len(rxs) == 1) else ""
-    r["_lit1"], r["_lit1_low"] = l1, (l1.lower() if l1 else "")
-    hs = tuple(str(x).lower() for x in (r.get("hints") or ()))
-    if hs:
-        r["_hints"] = hs
-    elif r["_k"] == "conditional" and r.get("trigger_pattern"):
-        r["_hints"] = _auto_hints((str(r["trigger_pattern"]),))
-    elif lits and not l1 and not has_rx:
-        r["_hints"] = tuple(dict.fromkeys(x.lower() for x in lits))
-    else:
-        r["_hints"] = _auto_hints(ps) if (ps and not l1) else ()
-    r["_trig_lit"] = tuple(extract_literal_terms(str(r.get("trigger_pattern", ""))) or ())
+    r["_literals"] = tuple((x, x.lower()) for x in lits) if first_per_literal else ()
+    hints = r.get("hints") or ()
+    if not hints and r["_k"] == "conditional" and r.get("trigger_pattern"):
+        hints = _auto_hints((str(r["trigger_pattern"]),))
+    elif not hints and not has_rx:
+        hints = lits
+    elif not hints and not lits:
+        hints = _auto_hints(ps)
+    r["_hints"] = tuple(dict.fromkeys(str(x).lower() for x in hints)) if all(
+        not _UNSAFE_LOWER.search(str(x)) for x in hints
+    ) else ()
+    # For a single word-bounded literal alternation, every possible match
+    # starts at one of these literals. Keep the regex as the final authority.
+    r["_occurrence_terms"] = ()
+    if r["_k"] == "occurrence" and len(ps) == 1 and not lits and _WB_ALT_RE.fullmatch(ps[0]):
+        r["_occurrence_terms"] = _auto_hints(ps)
     if r.get("trigger_pattern"):
         r["_trig_re"] = re.compile(str(r["trigger_pattern"]), flags=fl)
     if r.get("requires_pattern"):
         r["_req_re"] = re.compile(str(r["requires_pattern"]), flags=fl)
-    return lits, has_rx
-
-
-def _build_expanded_lit_map(lit_map: Mapping[str, List[Any]]) -> Dict[str, Tuple[Any, ...]]:
-    keys_low = list(lit_map.keys())
-    expanded: Dict[str, Tuple[Any, ...]] = {}
-    for k1 in keys_low:
-        acc = list(lit_map[k1])
-        seen_ids = {id(x) for x in acc}
-        for k2 in keys_low:
-            if k2 != k1 and k2 in k1:
-                for rx_sub in lit_map[k2]:
-                    if id(rx_sub) not in seen_ids:
-                        seen_ids.add(id(rx_sub))
-                        acc.append(rx_sub)
-        expanded[k1] = tuple(acc)
-    return expanded
 
 
 def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
     raw = json.loads(raw_b.decode("utf-8-sig"))
-    rules: List[Dict[str, Any]] = []
-    non_lit_rules: List[Dict[str, Any]] = []
-    pf_lits: List[str] = []
-    lit_map: Dict[str, List[Any]] = {}
+    if not isinstance(raw, dict) or not isinstance(raw.get("rules", []), list):
+        raise ValueError("Rule pack must be an object with a rules array")
+    rules, always, hints = [], [], []
     for item in raw.get("rules", ()):
-        r = _normalize_raw_rule(item)
-        if r is None:
-            continue
-        lits, has_rx = _compile_single_rule(r)
-        rules.append(r)
-        if r["kind"] in ("repetition", "metric") or not r["_mk"] or has_rx or (r["_k"] == "conditional" and not r["_trig_lit"]):
-            non_lit_rules.append(r)
-        elif lits and r["_k"] != "conditional":
-            pf_lits.extend(lits)
-            for lx in dict.fromkeys(x.lower() for x in lits if x):
-                lit_map.setdefault(lx, []).append(r)
-        elif r["_k"] == "conditional" and r["_trig_lit"]:
-            pf_lits.extend(r["_trig_lit"])
-            for lx in dict.fromkeys(x.lower() for x in r["_trig_lit"] if x):
-                lit_map.setdefault(lx, []).append(r)
-        else:
-            non_lit_rules.append(r)
-    lit_tuple = tuple(dict.fromkeys(x.lower() for x in pf_lits if x)) if len(pf_lits) >= 4 else ()
-    expanded_map = _build_expanded_lit_map(lit_map)
-    pf_trie = compile_trie_regex(list(lit_map.keys()), flags=0) if len(lit_map) >= 4 else None
+        rule = _normalize_raw_rule(item)
+        if rule is not None:
+            _compile_single_rule(rule)
+            rules.append(rule)
+            if rule["_hints"] and rule["_mk"] and not rule["_md"]:
+                hints.extend(rule["_hints"])
+            else:
+                always.append(rule)
+    # The trie can prove absence. A hit still checks every candidate so overlapping
+    # words and matches spanning adjacent words retain independent rule semantics.
     return {
+        # For small packs Python's native substring searches cost less than a
+        # full regex scan when the document contains none of the terms.
+        "_prefilter": compile_trie_regex(hints) if len(hints) >= 128 else None,
+        "_always_rules": tuple(always),
         "pack_id": str(raw.get("pack_id", path.stem)),
         "exempt_registers": frozenset(_REG.get(str(x), str(x)) for x in (raw.get("exempt_registers") or raw.get("ex") or ())),
         "rules": tuple(rules),
-        "_prefilter": pf_trie,
-        "_lit_tuple": lit_tuple,
-        "_lit_map": expanded_map,
-        "_always_rules": tuple(non_lit_rules),
     }
 
 
@@ -248,15 +225,14 @@ def load_packs_snapshot(packs_dir: Path) -> Dict[str, Dict[str, Any]]:
     if not no_c and spath.is_file():
         try:
             cached = json.loads(spath.read_text(encoding="utf-8"))
-            if isinstance(cached, dict) and cached.get("schema") == SNAPSHOT_SCHEMA and cached.get("sig") == sig:
-                raw_texts = dict(cached.get("raw_packs") or {})
-        except Exception as exc:
-            _ = exc
+            if (isinstance(cached, dict) and cached.get("schema") == SNAPSHOT_SCHEMA
+                    and cached.get("sig") == sig and cached.get("directory") == str(pdir.resolve())):
+                raw_texts = cached.get("raw_packs")
+                if isinstance(raw_texts, dict) and all(isinstance(raw_texts.get(fp.stem), str) for fp in files):
+                    return {fp.stem: compile_pack_bytes(fp, raw_texts[fp.stem].encode()) for fp in files}
+        except (OSError, ValueError, TypeError, KeyError, IndexError, re.error):
+            logging.getLogger(__name__).debug("Rebuilding unreadable pack snapshot %s", spath, exc_info=True)
     compiled: Dict[str, Dict[str, Any]] = {}
-    if raw_texts and len(raw_texts) == len(files):
-        for fp in files:
-            compiled[fp.stem] = compile_pack_bytes(fp, raw_texts[fp.stem].encode("utf-8"))
-        return compiled
     saved_raw: Dict[str, str] = {}
     for fp in files:
         rb = fp.read_bytes()
@@ -266,7 +242,7 @@ def load_packs_snapshot(packs_dir: Path) -> Dict[str, Dict[str, Any]]:
         try:
             spath.parent.mkdir(parents=True, exist_ok=True)
             tmp_p = spath.with_name(f"{spath.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-            tmp_p.write_text(json.dumps({"schema": SNAPSHOT_SCHEMA, "sig": sig, "raw_packs": saved_raw}, ensure_ascii=False), encoding="utf-8")
+            tmp_p.write_text(json.dumps({"schema": SNAPSHOT_SCHEMA, "directory": str(pdir.resolve()), "sig": sig, "raw_packs": saved_raw}, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp_p, spath)
         except OSError as exc:
             _ = exc

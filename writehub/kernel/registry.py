@@ -3,6 +3,7 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from ._pack_compiler import _UNSAFE_LOWER
 from .contracts import DomainProfile, _load_overlay_ref
 from .fast_core import compile_trie_regex, get_ir
 _DOMAIN_ROWS = """
@@ -58,11 +59,12 @@ _KW_ROWS = """
 peer_review_rebuttal|rebuttal,reviewer #,response letter,审稿意见,审稿回复,修回说明,point-by-point
 patent_ip_spec|patent,antecedent basis,独立权利要求,从属权利要求,专利,技术交底书,invention disclosure
 academic_thesis_zh|毕业论文,硕博论文,开题报告,自然基金,核心期刊,文献综述,gb/t 7714,期刊论文
-academic_paper|arxiv,latex,\\cite{,\\bibitem,imrad,abstract,manuscript,paper,neurips,icml,acl,ieee
+academic_paper|arxiv,latex,\\cite{,\\bibitem,imrad,abstract,manuscript,paper,neurips,icml,acl,ieee,实验设计,实验方法,方法段,方法部分,材料与方法,学术论文,研究论文,methods section,experimental design,study design
 api_developer_docs|api reference,sdk guide,endpoint,curl,cli manual,runbook,接口文档,开发手册
 prompt_agent_spec|system prompt,skill.md,agents.md,eval rubric,agent prompt,提示词规范
 legal_contract|contract,nda,terms of service,privacy policy,合同,协议条款,甲方,乙方,免责条款
 gov_official|通知,请示,批复,政务,公文,红头,纪要,通报,gb/t 9704
+general_prose_biz|决策备忘录,商务备忘录,执行摘要,executive memo,decision memo
 finance_investment_memo|investment memo,earnings,business plan,投研,财报,估值,尽调,商业计划书
 career_resume|resume,cv,cover letter,简历,述职,绩效,求职,晋升答辩
 crisis_pr_support|crisis,incident notice,apology statement,公关声明,致歉声明,客诉,事故通告
@@ -83,11 +85,25 @@ drama_vertical|漫剧,短剧,分镜,9:16,dynamic comic,storyboard,ep00
 short_video_script|口播,短视频,抖音脚本,视频号脚本,b站口播,3秒钩子,short video,tiktok script
 xhs_cards|小红书,图文卡片,3:4卡片,cardkit,xhs
 wechat_article|公众号,微信长文,看一看,搜一搜,专栏,wechat article
-ecommerce_listing|闲鱼,商品文案,详情页,主图文案,卖家话术,listing,sku,ecommerce
+ecommerce_listing|闲鱼,商品文案,商品页,详情页,主图文案,卖家话术,listing,sku,ecommerce
 novel_female|女频,言情,虐恋,be美学,言情小说,female fiction
 novel_male|小说,连载,男频,悬疑小说,奇观,章纲,chapter,novel
 """.strip().splitlines()
 _ROUTE_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...]], ...] = tuple((d, tuple(k.split(","))) for ln in _KW_ROWS for d, _, k in (ln.partition("|"),))
+# Recognize a request to message someone without maintaining a list of recipients.
+_CHAT_REQUEST = re.compile(
+    r"^\s*(?:(?:请|麻烦)你?\s*)?(?:(?:帮|替)我\s*)?给"
+    r"[^\s，。！？、；：,.!?;:“”「」]{1,24}?"
+    r"(?P<action>发(?:一?[条个])?(?:消息|短信|微信)|回(?:复)?一句(?:话)?)"
+    r"(?=$|[\s，。！？、；：,.!?;:“”「」]|说|问|告诉|提醒|请)"
+)
+# An offer followed by a closing purchase instruction is stronger evidence
+# of sales copy than a mention of an order or a quoted shopping conversation.
+_PURCHASE_PITCH = re.compile(
+    r"(?:^|[，,。！？!\n])[^，,。！？!?“”「」\n]{0,80}?(?:省下|节省|立省|直降|低至|到手价|限时优惠)"
+    r"[^，,。！？!?“”「」\n]{0,80}[，,。！!；;\n]\s*"
+    r"(?P<action>(?:赶紧|赶快|现在就|立即|马上)(?:下单|购买|抢购))(?:吧)?[。！!.\s]*$"
+)
 _TRIE_CACHE: Dict[str, Optional[re.Pattern[str]]] = {}
 def list_domains() -> List[DomainProfile]:
     return [_DOMAINS[k] for k in sorted(_DOMAINS)]
@@ -121,6 +137,10 @@ def route_task(prompt_or_text: str, *, explicit_domain: Optional[str] = None, ch
             bhits, best, matched = len(hits), d, hits
     if bhits == 0 and channel and (ch := channel.strip().lower()) in _DOMAINS:
         best, bhits, matched = ch, 1, [ch]
+    if not bhits and (request := _CHAT_REQUEST.match(str(prompt_or_text))):
+        best, bhits, matched = "everyday_writing", 1, [request.group("action")]
+    if not bhits and (pitch := _PURCHASE_PITCH.search(str(prompt_or_text))):
+        best, bhits, matched = "ecommerce_listing", 1, [pitch.group("action")]
     prof = _DOMAINS[best]
     return {"domain_id": prof.domain_id, "confidence": round(min(1.0, 0.45 + 0.18 * bhits) if bhits else 0.35, 2), "matched_by": "keyword_match" if bhits else "default_fallback", "matched_terms": matched, "profile": prof.to_dict()}
 _BL_CACHE: Dict[str, Tuple[Optional[Tuple[str, ...]], List[Tuple[str, str, Tuple[re.Pattern[str], ...]]]]] = {}
@@ -184,13 +204,13 @@ def check_firewalls_and_blacklist(text: str, domain_id: str, *, overlay: Optiona
                     seen_o.add(t)
                     findings.append({"code": "overlay-domain-forbidden", "severity": "blocking", "line": ir.line_at(m.start(), "raw"), "term": t, "message": f"Local overlay forbids in '{prof.domain_id}': {t}"})
     req_toks, bl_rules = _compiled_blacklist(ov)
-    if bl_rules:
-        has_uni = any(ord(c) > 127 and c.isalpha() and not ("\u4e00" <= c <= "\u9fff") for c in text)
-        tl = text.lower() if (req_toks is not None and not has_uni) else ""
-        if req_toks is None or has_uni or any(t in tl for t in req_toks):
-            for rid, rsn, pats in bl_rules:
-                for pat in pats:
-                    if (m := pat.search(text)):
-                        findings.append({"code": f"stop-loss-blacklist:{rid}", "severity": "blocking", "line": ir.line_at(m.start(), "raw"), "term": m.group(0), "message": f"Matched blacklist [{rid}]: {rsn}"})
-                        break
+    if req_toks is not None and not _UNSAFE_LOWER.search(text):
+        lowered = text.lower()
+        if not any(token in lowered for token in req_toks):
+            bl_rules = ()
+    for rid, rsn, pats in bl_rules:
+        for pat in pats:
+            if match := pat.search(text):
+                findings.append({"code": f"stop-loss-blacklist:{rid}", "severity": "blocking", "line": ir.line_at(match.start(), "raw"), "term": match.group(), "message": f"Matched blacklist [{rid}]: {rsn}"})
+                break
     return {"passed": not any(f["severity"] == "blocking" for f in findings), "domain_id": prof.domain_id, "register": prof.register, "findings": findings}

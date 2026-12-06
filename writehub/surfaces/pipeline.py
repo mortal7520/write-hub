@@ -3,25 +3,23 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.module_bus import invoke_capability
 from ..kernel.polisher_core import polish_text
 from ..kernel.registry import route_task
 from ..kernel.store import WriteHubStore
 from .auditor import run_unified_audit
-from .blueprints import compile_writing_brief
+from .blueprints import compile_writing_brief, dossier_evidence_text
 
-MODULE_MANIFEST = {
-    "id": "pipeline",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:run_writing_pipeline", "surface:isolate_objections"],
-    "uses_slots": ["rewrite_llm", "nli_verifier"],
-    "fallback": "deterministic_polisher",
-}
+MODULE_MANIFEST = module_manifest(
+    "pipeline", "surface", fallback="deterministic_polisher",
+    uses_slots=["rewrite_llm", "nli_verifier"],
+)
 
 _META_NOISE_RE = re.compile(
     r"(?:\bReviewer\s*#\d+\s*:?|\bscore\s*=\s*\d+(?:/\d+)?\s*:?|\bblocking\s*:?|\bseverity\s*=\s*[a-z_]+\s*:?|\[\w[\w/-]*:L\d+\])",
@@ -63,6 +61,7 @@ def run_writing_pipeline(
     action: str = "refactor",
     domain_id: Optional[str] = None,
     evidence_text: str = "",
+    research_dossier: Optional[Mapping[str, Any]] = None,
     tier: str = "deterministic",
     checkpoint_id: str = "",
     rewritten_masked_text: str = "",
@@ -70,6 +69,32 @@ def run_writing_pipeline(
 ) -> Dict[str, Any]:
     act = action.strip().lower()
     tr = tier.strip().lower()
+    if act == "draft":
+        result = {"action": "draft", "tier": tr, "final_text": "", "invariants_verified": False}
+        if not text_or_prompt.strip():
+            return {**result, "ok": False, "status": "needs_author_request", "domain_id": domain_id,
+                    "brief": {}, "message": "Describe what you want written."}
+        brief = compile_writing_brief(text_or_prompt, domain_id=domain_id, evidence_text=evidence_text,
+                                      research_dossier=research_dossier)
+        if not evidence_text.strip():
+            evidence_text = dossier_evidence_text(research_dossier)
+        study_instruction = ("Use brief.work_study to examine how the works handle a writing choice. "
+                             "Choose what fits your subject, then build the piece from your own material and judgment. "
+                             "Check for borrowed wording, examples or scene sequences before delivery. "
+                             if brief.get("work_study") else "")
+        return {
+            **result, "ok": True, "status": "awaiting_draft", "domain_id": brief["domain_id"], "brief": brief,
+            "writer_handoff": {
+                "instruction": "Write the piece requested in brief.author_request in the language and voice requested. "
+                               "Use the brief and supplied source material. " + study_instruction + "When the draft is ready, add it as text "
+                               "to the review call below.",
+                "review_call": {"tool": "writehub_pipeline", "arguments": {
+                    "action": "audit", "domain_id": brief["domain_id"],
+                    "evidence_text": evidence_text,
+                }},
+            },
+        }
+
     dom = domain_id or route_task(text_or_prompt[:1000] or "general")["domain_id"]
 
     if act == "commit" or (checkpoint_id and rewritten_masked_text):
@@ -80,10 +105,6 @@ def run_writing_pipeline(
         )["result"]
         post = run_unified_audit(str(cm_res.get("final_text", "")), dom, evidence_text=evidence_text or None).to_dict()
         return {**dict(cm_res), "domain_id": dom, "action": "commit", "tier": "agent", "audit_passed": post["passed"], "post_audit": post}
-
-    if act == "draft":
-        brief = compile_writing_brief(text_or_prompt, domain_id=dom, evidence_text=evidence_text)
-        return {"ok": True, "domain_id": dom, "action": "draft", "tier": tr, "brief": brief, "invariants_verified": True, "final_text": text_or_prompt}
 
     pre_audit = run_unified_audit(text_or_prompt, dom, evidence_text=evidence_text or None).to_dict()
     objections = isolate_editorial_objections(pre_audit)
@@ -124,7 +145,7 @@ def run_writing_pipeline(
         inv_ok = bool(pol_res["invariants_verified"])
         fixes = list(pol_res["applied_fixes"])
 
-    post_audit = run_unified_audit(final_txt, dom, evidence_text=evidence_text or None).to_dict()
+    post_audit = pre_audit if final_txt == text_or_prompt else run_unified_audit(final_txt, dom, evidence_text=evidence_text or None).to_dict()
     return {
         "ok": True,
         "domain_id": dom,
@@ -143,9 +164,11 @@ def register_pipeline_cli(sub: Any, emit_fn: Callable[..., None]) -> None:
     p_run = sub.add_parser("run", aliases=["pipeline"], help="Unified writing/refactor/polish/commit pipeline with PUA checkpoints")
     p_run.add_argument("file", nargs="?")
     p_run.add_argument("--text", default=None)
-    p_run.add_argument("--action", choices=["draft", "refactor", "polish", "audit", "commit"], default="refactor")
+    p_run.add_argument("--action", choices=["draft", "refactor", "polish", "audit", "commit"], default="refactor",
+                       help="draft hands a writing request to the caller; audit checks a written draft")
     p_run.add_argument("--domain", default=None)
     p_run.add_argument("--evidence", default="")
+    p_run.add_argument("--dossier", help="Research dossier JSON for preparing an original draft")
     p_run.add_argument("--tier", choices=["deterministic", "local", "agent"], default="deterministic")
     p_run.add_argument("--checkpoint-id", default="")
     p_run.add_argument("--json", action="store_true")
@@ -158,6 +181,7 @@ def register_pipeline_cli(sub: Any, emit_fn: Callable[..., None]) -> None:
             action=a.action,
             domain_id=a.domain,
             evidence_text=ev,
+            research_dossier=json.loads(Path(a.dossier).read_text(encoding="utf-8-sig")) if a.dossier else None,
             tier=a.tier,
             checkpoint_id=a.checkpoint_id,
             rewritten_masked_text=raw if a.action == "commit" else "",

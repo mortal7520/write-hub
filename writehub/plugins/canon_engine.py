@@ -4,14 +4,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-MODULE_MANIFEST = {
-    "id": "canon_engine",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['canon_engine:validate', 'canon_engine:name_hygiene', 'canon_engine:extract_delta'],
-    "uses_slots": [],
-    "fallback": "detach_and_return_receipt",
-}
+from ..kernel._cap_handlers import module_manifest
+MODULE_MANIFEST = module_manifest("canon_engine", "plugin", fallback="detach_and_return_receipt")
 
 GENERIC_TEMPLATE_BANLIST: Tuple[str, ...] = (
     "陆砚深", "周砚深", "顾沉舟", "傅沉渊", "傅斯年", "陆景深", "顾夜寒",

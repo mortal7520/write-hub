@@ -10,18 +10,15 @@ import subprocess
 import tempfile
 from typing import Any, Dict, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact
 from ..kernel.module_bus import get_slot_provider
 from ..kernel.transcreate_ir import clean_xml_text
 
-MODULE_MANIFEST = {
-    "id": "typst_compiler",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ["renderer:typst_pdf"],
-    "uses_slots": ["pdf_typesetter"],
-    "fallback": "emit_typ_source",
-}
+MODULE_MANIFEST = module_manifest(
+    "typst_compiler", "adapter", fallback="emit_typ_source",
+    uses_slots=["pdf_typesetter"],
+)
 
 _TYP_ESC_RE = re.compile(r"([#$*_`<>@\\])")
 _INLINE_MATH_RE = re.compile(

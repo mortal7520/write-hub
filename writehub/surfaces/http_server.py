@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import time
 import uuid
 from http import HTTPStatus
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
+from ..kernel._cap_handlers import module_manifest
 from .. import __version__
 from ..kernel.contracts import DEFAULT_HOST, DEFAULT_PORT, SCHEMA_VERSION, default_packs_dir, discover_plugins, load_local_overlay, repo_root
 from ..kernel.fast_core import run_benchmark
@@ -25,21 +27,14 @@ from ._http_extra import handle_extra_post
 from .mcp_server import dispatch_tool, handle_jsonrpc_request, list_mcp_tools
 from .recipes import get_recipe, list_recipes, search_recipes
 
-MODULE_MANIFEST = {
-    "id": "http_server",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:http_server"],
-    "uses_slots": [],
-    "fallback": "stdio_mcp_only",
-}
+MODULE_MANIFEST = module_manifest("http_server", "surface", fallback="stdio_mcp_only")
 
 _MIME = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
     ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8",
 }
-_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", ""})
+_LOCAL_AUTHORITY = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.IGNORECASE | re.ASCII)
 _POST_MAP: Dict[str, Tuple[str, Optional[str]]] = {
     "/api/route": ("writehub_route", None), "/api/context-matrix": ("writehub_context_matrix", None),
     "/api/brief": ("writehub_brief", None), "/api/lint": ("writehub_lint", None),
@@ -132,8 +127,11 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
         if length == 0:
             return {}
         try:
-            return json.loads(self.rfile.read(length).decode("utf-8", errors="replace"))
-        except json.JSONDecodeError as exc:
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise _RequestError(HTTPStatus.BAD_REQUEST, "Incomplete JSON payload")
+            return json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
             raise _RequestError(HTTPStatus.BAD_REQUEST, "Malformed JSON payload") from exc
 
     def _span(self, op: str, start_ns: int, dom: str = "general") -> None:
@@ -145,18 +143,31 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._last_span_err = type(exc).__name__
 
     def _trusted(self) -> bool:
-        hdr, ori = self.headers.get("Host"), self.headers.get("Origin")
-        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
-        if sfs == "cross-site":
+        if (self.headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
             return False
-        if hdr is not None:
-            raw = hdr.strip().lower()
-            host = raw.split("]", 1)[0].lstrip("[") if raw.startswith("[") else raw.split(":", 1)[0]
-            if host not in _LOCAL_HOSTS:
+        for key in ("Host", "Origin"):
+            values = self.headers.get_all(key, [])
+            if not values:
+                continue
+            if len(values) != 1:
                 return False
-        if ori is not None:
-            pu = urlparse(ori)
-            if pu.scheme not in ("http", "https") or (pu.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+            value = values[0].strip()
+            try:
+                parsed = urlparse("//" + value if key == "Host" else value)
+                if not _LOCAL_AUTHORITY.fullmatch(parsed.netloc):
+                    return False
+                if parsed.path and (key != "Origin" or parsed.path != "/"):
+                    return False
+                if parsed.query or parsed.fragment or parsed.params:
+                    return False
+                if key == "Origin" and parsed.scheme not in ("http", "https"):
+                    return False
+                port = parsed.port
+                if key == "Origin" and port is None:
+                    port = 443 if parsed.scheme == "https" else 80
+                if port is not None and port != self.server.server_address[1]:
+                    return False
+            except ValueError:
                 return False
         return True
 
@@ -171,7 +182,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._json({"error": "Untrusted Host or Origin rejected"}, status=HTTPStatus.FORBIDDEN, head_only=head_only)
             return
         parsed = urlparse(self.path)
-        path, qs, ov, port, pub = parsed.path, parse_qs(parsed.query), load_local_overlay(), self.server.server_address[1], repo_root() / "public"
+        path, qs, port, pub = parsed.path, parse_qs(parsed.query), self.server.server_address[1], repo_root() / "public"
         st = getattr(self.server, "store", None)
         if path in ("/", "/index.html"):
             if not self._static(pub / "index.html", head_only=head_only):
@@ -201,6 +212,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._json({"name": "WriteHub", "version": __version__, "description": "Independent local-first 32-domain modular writing, research, manuscript & 14-view derivation terminal.", "url": f"http://127.0.0.1:{port}", "protocol": "a2a/1.0", "capabilities": {"domains": len(list_domains()), "recipes": len(list_recipes()), "plugins_loaded": [p.module for p in discover_plugins() if p.loaded], "mcp_endpoint": f"http://127.0.0.1:{port}/mcp", "llms_txt": f"http://127.0.0.1:{port}/llms.txt", "traces_otlp": f"http://127.0.0.1:{port}/api/traces/otlp", "sep1865_ui": True, "standalone": True}, "skills": [{"id": "route_writing_task", "name": "32-Domain Router"}, {"id": "dynamic_calibrate_and_recon", "name": "Exemplar Rubric & Similar Recon"}, {"id": "deep_research_dossier", "name": "Multi-Hop Dossier & Citations"}, {"id": "manuscript_systems_engineering", "name": "Multi-File Cross-Ref, Symbols & RTM"}, {"id": "unified_six_gate_audit", "name": "6-Gate Audit + 17 Detachable Plugins"}, {"id": "derive_multi_views", "name": "14-Target Deriver & Arena"}]}, head_only=head_only)
             return
         if path in ("/health", "/api/health"):
+            ov = load_local_overlay()
             pd = default_packs_dir()
             pks = sorted(p.stem for p in pd.glob("*.json")) if pd.is_dir() else []
             cb = load_optional_module("collab_bridge")
@@ -300,7 +312,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
             self._json({"error": "Cross-origin or untrusted Host POST rejected"}, status=HTTPStatus.FORBIDDEN)
             return
         parsed = urlparse(self.path)
-        path, qs, start_ns, ov, st = parsed.path, parse_qs(parsed.query), time.time_ns(), load_local_overlay(), getattr(self.server, "store", None)
+        path, qs, start_ns, st = parsed.path, parse_qs(parsed.query), time.time_ns(), getattr(self.server, "store", None)
         try:
             raw = self._read_json()
         except _RequestError as exc:
@@ -338,7 +350,7 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
                 b["action"] = "upsert"
             elif path == "/api/learn-diff" and "source_label" not in b:
                 b["source_label"] = "http_diff"
-            res = dispatch_tool(tname, b, store=st, allow_default_store=False, overlay=ov)
+            res = dispatch_tool(tname, b, store=st, allow_default_store=False)
             if path == "/api/audit" and st is not None:
                 res["run_id"] = st.record_audit_run(domain_id=res["domain_id"], passed=bool(res["passed"]), blocking_count=len(res.get("blocking_reasons", [])), payload=res, source_label="http_api")
             self._json(res)

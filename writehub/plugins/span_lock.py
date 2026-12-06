@@ -4,17 +4,11 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import mk_fnd
 
-MODULE_MANIFEST = {
-    "id": "span_lock",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['span_lock:reconcile', 'span_lock:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("span_lock", "plugin", fallback="skip_in_audit")
 
 _CONFLICT_RE = re.compile(r"^(?:<<<<<<<|=======|>>>>>>>)", re.M)
 EDITOR_ALLOWED_CATEGORIES: Dict[str, frozenset[str]] = {

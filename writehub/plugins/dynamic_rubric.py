@@ -9,18 +9,12 @@ import zlib
 from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import get_clean_sentence_lengths, mk_fnd, parse_doc
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "dynamic_rubric",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ["dynamic_rubric:induce_standard", "dynamic_rubric:evaluate", "dynamic_rubric:audit"],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("dynamic_rubric", "plugin", fallback="skip_in_audit")
 
 _HEAD_RE = re.compile(r"(?m)^(?:#{1,6}\s+\S|\\(?:sub)*section\*?\{|[一二三四五六七八九十]+[、.]|\d+(?:\.\d+)*\s+\S)")
 _CITE_RE = re.compile(r"(?:\\cite[a-zA-Z*]*\{[^}]+\}|\[(?:\d+|S\d+|E\d+|REF\d+)(?:[,;\-]\s*(?:\d+|S\d+|E\d+|REF\d+))*\]|https?://[^\s)>]+)")

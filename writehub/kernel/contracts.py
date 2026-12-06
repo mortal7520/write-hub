@@ -260,25 +260,19 @@ def load_local_overlay(overlay_path: Optional[Path] = None) -> Dict[str, Any]:
 
 
 def _get_cached_plugin(spec: Mapping[str, Any]) -> Tuple[str, Optional[Callable[..., Any]]]:
-    mn, short_id = str(spec["module"]), str(spec["module"]).rsplit(".", 1)[-1]
-    fb, sig = tuple(str(x) for x in spec.get("fallback_funcs", ())), override_state_signature()
-    if not is_module_enabled(short_id):
+    name = spec["module"]
+    module_id = name.rsplit(".", 1)[-1]
+    if not is_module_enabled(module_id):
         return "", None
-    canon = resolve_canonical_import(short_id)
-    injected, canon_mod = sys.modules.get(mn), (sys.modules.get(canon) if canon else None)
-    if injected is not None and (canon_mod is None or injected is not canon_mod):
-        mod = injected
-    else:
-        if canon_mod is not None and (hit := fast_core._MOD_CACHE.get((mn, fb, id(canon_mod), sig))) is not None:
-            return hit
-        mod = importlib.import_module(canon or mn)
-        sys.modules.setdefault(mn, mod)
-    ep, fn = next(((n, c) for n in ("run_plugin_audit", *fb) if callable(c := getattr(mod, n, None))), ("", None))
-    with fast_core._LOCK:
-        fast_core._MOD_CACHE[(mn, fb, id(mod), sig)] = (ep, fn)
-        if len(fast_core._MOD_CACHE) > 128:
-            fast_core._MOD_CACHE.clear()
-    return ep, fn
+    module = sys.modules.get(name)
+    if module is None:
+        module = importlib.import_module(resolve_canonical_import(module_id))
+        sys.modules.setdefault(name, module)
+    for entry in ("run_plugin_audit", *spec.get("fallback_funcs", ())):
+        fn = getattr(module, entry, None)
+        if callable(fn):
+            return entry, fn
+    return "", None
 
 
 def discover_plugins() -> List[PluginCapability]:
@@ -303,7 +297,6 @@ _DISPATCH_CACHE: Dict[Tuple[Any, ...], Tuple[Tuple[Tuple[Dict[str, Any], str, An
 _FAST_SKIP_MODS = frozenset({"voice_dna", "dynamic_rubric", "research_engine", "manuscript_engine", "preference_learner"})
 _CONV_DOMS = frozenset({"ecommerce_listing", "overseas_en_copy", "xhs_cards", "short_video_script", "wechat_article", "open_source_launch", "email_newsletter_crm", "social_microblog"})
 _XRAY_DOMS = frozenset({"academic_paper", "academic_thesis_zh", "grant_proposal", "peer_review_rebuttal", "patent_ip_spec", "gov_official", "medical_clinical", "news_journalism", "bilingual_localization"})
-_FAST_PLAN_EP: List[Any] = [0, None]
 
 
 def run_discovered_plugins(
@@ -315,32 +308,27 @@ def run_discovered_plugins(
     if "_doc_ir" not in ctx:
         ctx = {**ctx, "_doc_ir": fast_core.parse_doc(text)}
     pure_fast = fa and len(ctx) <= 4
-    if pure_fast and _FAST_PLAN_EP[0] == fast_core._EPOCH and _FAST_PLAN_EP[1] is not None:
-        cached = _FAST_PLAN_EP[1]
-    else:
-        mids = (override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
-        cached = _DISPATCH_CACHE.get(mids)
-        if cached is None:
-            items, receipts = [], []
-            for sp in PEER_PLUGIN_SPECS:
-                short_id = sp["module"].rsplit(".", 1)[-1]
-                try:
-                    ep, fn = _get_cached_plugin(sp)
-                except Exception as exc:
-                    _ = exc
-                    receipts.append({"module_id": short_id, "status": "DETACHED"})
-                    continue
-                if fn is not None:
-                    items.append((sp, ep, fn))
-                    receipts.append({"module_id": short_id, "status": "READY", "entrypoint": ep})
-                else:
-                    receipts.append({"module_id": short_id, "status": "DETACHED"})
-            cached = (tuple(items), tuple(receipts))
-            if len(_DISPATCH_CACHE) > 32:
-                _DISPATCH_CACHE.clear()
-            _DISPATCH_CACHE[mids] = cached
-        if pure_fast:
-            _FAST_PLAN_EP[:] = [fast_core._EPOCH, cached]
+    mids = (fast_core.get_cache_epoch(), override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
+    cached = _DISPATCH_CACHE.get(mids)
+    if cached is None:
+        items, receipts = [], []
+        for sp in PEER_PLUGIN_SPECS:
+            short_id = sp["module"].rsplit(".", 1)[-1]
+            try:
+                ep, fn = _get_cached_plugin(sp)
+            except Exception as exc:
+                _ = exc
+                receipts.append({"module_id": short_id, "status": "DETACHED"})
+                continue
+            if fn is not None:
+                items.append((sp, ep, fn))
+                receipts.append({"module_id": short_id, "status": "READY", "entrypoint": ep})
+            else:
+                receipts.append({"module_id": short_id, "status": "DETACHED"})
+        cached = (tuple(items), tuple(receipts))
+        if len(_DISPATCH_CACHE) > 32:
+            _DISPATCH_CACHE.clear()
+        _DISPATCH_CACHE[mids] = cached
     plan, rec_tpl = cached
     if isinstance(context, dict) and "_module_receipts" in context and isinstance(context["_module_receipts"], list):
         context["_module_receipts"].extend(dict(r) for r in rec_tpl)

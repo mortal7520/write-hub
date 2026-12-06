@@ -3,19 +3,16 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import WS_RE, get_ir, mk_fnd
 from ..kernel.module_bus import invoke_capability
 from ..kernel.registry import get_domain
 
-MODULE_MANIFEST = {
-    "id": "editorial_council",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['editorial_council:audit', 'editorial_council:validate_panel', 'editorial_council:eco_gate'],
-    "uses_slots": ['council_orchestrator'],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest(
+    "editorial_council", "plugin", fallback="skip_in_audit",
+    uses_slots=["council_orchestrator"],
+)
 
 _NEED_RE = re.compile(r"\[NEED\s*:?\s*([^\]]+)\]", re.I)
 _SYCOPHANCY = ("masterpiece", "flawless", "looks great", "no flaws", "perfect", "整体很好", "没有问题", "非常完美", "写得很好")

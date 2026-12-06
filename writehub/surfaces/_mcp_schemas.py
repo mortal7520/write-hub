@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import os
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
@@ -18,7 +19,7 @@ writehub_derive|Derive 14 views (incl. docx, xhs_svg, typst_pdf) from canonical 
 writehub_audit|Run 6-gate audit (rules, firewalls, claim graph, 16 plugins incl. X-Ray, rubric, research, manuscript).|text,domain_id|text,domain_id,evidence_text,strict_provenance:b,calibration_spec:o,dossier:o,manuscript_files:o,requirements:@s,exemplars:@s,strict_calibration:b
 writehub_polish|Polish prose keeping code, LaTeX, tables, URLs & placeholders.|text|text,domain_id,mode:[subtle/balanced/full/voice-match/formal-safe],quote_mode:[keep/corner/curly],apply_learned:b
 writehub_everyday|Build everyday writing blueprint by recipient & intent.|prompt|prompt,recipient,intent,tone,key_points,language
-writehub_pipeline|Single-entry writing/refactor/polish/commit pipeline with PUA checkpoints & objection isolation.|text|text,action:[draft/refactor/polish/audit/commit],domain_id,evidence_text,tier:[deterministic/local/agent],checkpoint_id,rewritten_masked_text
+writehub_pipeline|Prepare an original draft with optional research notes, or audit and polish existing writing.|text|text,action:[draft/refactor/polish/audit/commit],domain_id,evidence_text,research_dossier:o,tier:[deterministic/local/agent],checkpoint_id,rewritten_masked_text
 writehub_sanitize|Audit repo for secrets, local paths, copyleft or middle dots.||path,extra_denylist:@s,strict:b
 writehub_xray|Academic cite/BibTeX, patent, GB/T 9704, clinical, l10n & span rewrites.|text|text,domain_id,source_text
 writehub_context_matrix|Compile 4-axis matrix (domain x audience x medium x shift).|domain_id|domain_id,audience,medium,register_shift,goal
@@ -72,8 +73,8 @@ def _load_tools() -> List[Dict[str, Any]]:
 
 
 _MCP_TOOLS = _load_tools()
-_CORE_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:13])
-_STUDIO_TOOLS = frozenset(t["name"] for t in _MCP_TOOLS[:23])
+_PROFILE_TOOLS = {"core": _MCP_TOOLS[:13], "studio": _MCP_TOOLS[:23], "full": _MCP_TOOLS}
+_PROFILE_NAMES = {p: frozenset(t["name"] for t in tools) for p, tools in _PROFILE_TOOLS.items()}
 _MCP_RESOURCES = [
     {
         "uri": "ui://write-hub/studio.html",
@@ -102,8 +103,7 @@ def norm_mcp_profile(profile: Optional[str] = None) -> str:
 
 
 def list_mcp_tools(profile: Optional[str] = None) -> List[Dict[str, Any]]:
-    p = norm_mcp_profile(profile)
-    return list(_MCP_TOOLS) if p == "full" else [t for t in _MCP_TOOLS if t["name"] in (_CORE_TOOLS if p == "core" else _STUDIO_TOOLS)]
+    return deepcopy(_PROFILE_TOOLS[norm_mcp_profile(profile)])
 
 
 def _render_ui(uri: str) -> Optional[str]:

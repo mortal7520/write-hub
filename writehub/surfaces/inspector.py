@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.arch_linter import audit_architecture
 from ..kernel.contracts import default_packs_dir, repo_root
 from ..kernel.fast_core import parse_doc
@@ -24,14 +25,7 @@ from ..kernel.rule_engine import lint_text
 from ..kernel.store import resolve_db_path
 from .auditor import run_unified_audit
 
-MODULE_MANIFEST = {
-    "id": "inspector",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:profile_pipeline", "surface:build_review_pack", "surface:check_upgrade_readiness"],
-    "uses_slots": [],
-    "fallback": "cli_arch_audit_only",
-}
+MODULE_MANIFEST = module_manifest("inspector", "surface", fallback="cli_arch_audit_only")
 
 _DEFAULT_SAMPLE = (
     "# Distributed Cache Optimization Report\n\n"

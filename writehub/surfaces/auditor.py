@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import sys
+from itertools import chain
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import (
     EvidenceLedger,
     PEER_PLUGIN_SPECS,
@@ -20,14 +23,10 @@ from ..kernel.module_bus import get_slot_provider, invoke_capability, is_module_
 from ..kernel.registry import check_firewalls_and_blacklist
 from ..kernel.rule_engine import builtin_packs_gen, lint_text
 
-MODULE_MANIFEST = {
-    "id": "auditor",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:run_unified_audit", "surface:audit_batch_fast"],
-    "uses_slots": ["nli_verifier"],
-    "fallback": "kernel_lint_only",
-}
+MODULE_MANIFEST = module_manifest(
+    "auditor", "surface", fallback="kernel_lint_only",
+    uses_slots=["nli_verifier"],
+)
 
 
 def filter_editorial_objections(
@@ -55,6 +54,50 @@ def filter_editorial_objections(
         if len(filtered) >= 12:
             break
     return filtered
+
+
+_SALES_DOMAINS = {"ecommerce_listing", "overseas_en_copy", "email_newsletter_crm"}
+_SENTENCE_END = re.compile(r"[。！？!?；;\n]+|\.(?!\d)")
+_NON_ASSERTION = re.compile(
+    r"目标|假设|假如|如果|计划|争取|希望|预计|能否|是否|可能|未必|不保证|并非|并不|不能|没有|未能|"
+    r"\b(?:aims?|goals?|targets?|hypothes(?:is|ize)|hypothetical|if|suppose|might|could|"
+    r"plan(?:s|ned)? to|hopes? to|may|not|cannot|whether)\b|^\s*(?:can|does|will|could)\s+(?:it|this|we|you)\b", re.I,
+)
+_CHANGE = re.compile(r"节省|省下|缩短|减少|降低|提高|提升|增长|加快|"
+                     r"\b(?:cuts?|save[sd]?|reduc(?:e[sd]?|tion)|boosts?|increas(?:e[sd]?|ing)|faster)\b", re.I)
+_METRIC = re.compile(r"时间|耗时|成本|能耗|效率|速度|转化率|错误率|"
+                     r"\b(?:time|costs?|energy|efficiency|speed|conversions?|errors?|throughput)\b", re.I)
+_AMOUNT = re.compile(r"\d+(?:\.\d+)?\s*(?:[%％倍×]|percent\b|x\b|小时|分钟|hours?\b|minutes?\b)", re.I)
+_AMOUNT_LINK = re.compile(rf"(?:{_CHANGE.pattern}|{_METRIC.pattern})\s*(?:了|约|达|高达|最多|"
+                          r"(?:by\s+)?up to|by|as much as)?\s*$", re.I)
+
+
+
+def _unsupported_sales_claims(ir: DocumentIR, domain_id: str) -> List[Dict[str, Any]]:
+    if domain_id not in _SALES_DOMAINS or not _AMOUNT.search(ir.masked_body):
+        return []
+    findings = []
+    start = 0
+    for boundary in chain(_SENTENCE_END.finditer(ir.masked_body), (None,)):
+        end = boundary.start() if boundary else len(ir.masked_body)
+        sentence = ir.masked_body[start:end]
+        offset = start
+        start = boundary.end() if boundary else end
+        if (boundary and any(mark in boundary[0] for mark in "?？")) or _NON_ASSERTION.search(sentence):
+            continue
+        for clause in re.finditer(r"[^,，]+", sentence):
+            observed = clause[0].strip()
+            if not (_CHANGE.search(observed) and _METRIC.search(observed)
+                    and any(_AMOUNT_LINK.search(observed[:amount.start()]) for amount in _AMOUNT.finditer(observed))):
+                continue
+            line = ir.line_at(offset + clause.start() + len(clause[0]) - len(clause[0].lstrip()), "body")
+            if re.search(r"[\u4e00-\u9fff]", observed):
+                action = f"“{observed}”需要实测依据。请注明对照基线、测试条件和结果，或删去这项量化承诺。"
+            else:
+                action = f'For “{observed}”, cite the baseline, test conditions and measured result, or remove the quantified promise.'
+            findings.append({"code": "unsupported-product-outcome", "severity": "blocking", "line": line,
+                             "observed": observed, "message": action, "need_action": action})
+    return findings
 
 
 def _collect_blocking(
@@ -95,7 +138,7 @@ def run_unified_audit(
     ov = overlay if overlay is not None else _load_overlay_ref()
     can_memo = (
         evidence_ledger is None and packs_dir is None and overlay is None and doc_ir is None
-        and not context and calibration_spec is None and dossier is None
+        and not ov.get("extra_packs_dirs") and not context and calibration_spec is None and dossier is None
         and manuscript_files is None and not requirements and pack_memo is None
     )
 
@@ -150,6 +193,16 @@ def run_unified_audit(
             cg = dict(cg_call["result"])
             receipts.append({"module_id": "claim_graph", "status": "DETACHED" if cg_call["used_fallback"] else "READY"})
             ev_rep = {"passed": True, "locked_facts_count": 0, "draft_facts_count": 0, "dropped_anchors": [], "ungrounded_claims": [], "blocking_count": 0, "findings": [], "need_unlocks": [], "skipped": True, "claim_graph": cg}
+        if ledger is None or not ledger.facts:
+            promises = _unsupported_sales_claims(ir, lint_rep.domain_id)
+            if promises:
+                ev_rep.update(passed=False, skipped=False)
+                ev_rep["blocking_count"] += len(promises)
+                if ledger is None:
+                    ev_rep["draft_facts_count"] = len(promises)
+                ev_rep["findings"].extend(promises)
+                ev_rep["need_unlocks"].extend(item["need_action"] for item in promises)
+                ev_rep["ungrounded_claims"].extend(item["observed"] for item in promises)
         plugin_ctx: Dict[str, Any] = {"_doc_ir": ir, "register": lint_rep.register, "metrics": lint_rep.metrics, "_module_receipts": receipts}
         if context:
             plugin_ctx.update(context)
@@ -216,8 +269,9 @@ def audit_batch_fast(
     lint_rep = lint_text(text, domain_id, overlay=overlay, doc_ir=doc_ir, pack_memo=pack_memo)
     fw_rep = check_firewalls_and_blacklist(text, domain_id, overlay=overlay, doc_ir=doc_ir)
     psums, pfnds = run_discovered_plugins(text, domain_id, {"_doc_ir": doc_ir, "_fast_audit": True, "register": lint_rep.register, "metrics": lint_rep.metrics})
-    br = _collect_blocking(lint_rep, fw_rep, None, psums, pfnds)
-    return len(br) == 0, br, len(lint_rep.findings) + len(pfnds)
+    promises = _unsupported_sales_claims(doc_ir, lint_rep.domain_id)
+    br = _collect_blocking(lint_rep, fw_rep, {"passed": not promises, "findings": promises}, psums, pfnds)
+    return len(br) == 0, br, len(lint_rep.findings) + len(pfnds) + len(promises)
 
 
 __all__ = ["MODULE_MANIFEST", "audit_batch_fast", "filter_editorial_objections", "run_unified_audit"]

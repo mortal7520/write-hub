@@ -1,0 +1,54 @@
+[
+  {
+    "title": "iFixit Pro Tech Toolkit 商品页",
+    "url": "https://www.ifixit.com/products/pro-tech-toolkit",
+    "text": "At the core of this kit is the iFixit 64 Bit Driver Kit",
+    "source_role": "exemplar",
+    "reading_scope": "excerpt",
+    "selection_evidence": [
+      {
+        "axis": "representative",
+        "basis": "编辑按用途选入：消费者可以逐项检查设备适用例、规格与工具清单。页面不提供横向销量榜。",
+        "url": "https://www.ifixit.com/products/pro-tech-toolkit"
+      }
+    ],
+    "craft_notes": [
+      {
+        "move": "从任务解释规格",
+        "basis": "商品说明以两类设备的紧固件说明批头用途，随后独列规格和工具清单。",
+        "transfer": "从自己的交付清单挑一项，把它对应到买家实际要完成的工作。"
+      }
+    ]
+  },
+  {
+    "title": "Lucky Fan Index，VML Poland 与 Wisła Kraków",
+    "url": "https://biuroprasowe.vmlyrpoland.com/463180-grand-prix-cannes-lions-dla-vml",
+    "text": "Grand Prix: Creative Commerce (Customer Acquisition & Retention)",
+    "source_role": "exemplar",
+    "reading_scope": "excerpt",
+    "selection_evidence": [
+      {
+        "axis": "recent",
+        "basis": "主创发布获奖说明的日期为 2026 年 6 月 25 日。",
+        "url": "https://biuroprasowe.vmlyrpoland.com/463180-grand-prix-cannes-lions-dla-vml",
+        "as_of": "2026-12-03"
+      },
+      {
+        "axis": "representative",
+        "basis": "2026 Cannes Lions Creative Commerce Grand Prix，主办方记录可复核。",
+        "url": "https://www.canneslions.com/news/the-cannes-lions-international-festival-of-creativity-announces-winners-on-its-penultimate-day"
+      }
+    ],
+    "craft_notes": [
+      {
+        "move": "从参与者关心的问题入手",
+        "basis": "案例把球迷给球队带来好运的想法变成个人可参与的活动。读到的是主创说明，未独立核验销量。",
+        "transfer": "先问目标读者一个确实关系到他的问题，再让自己的产品或服务回答它。"
+      }
+    ],
+    "authors": [
+      "VML Poland"
+    ],
+    "year": 2026
+  }
+]

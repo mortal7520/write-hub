@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -11,23 +10,16 @@ import urllib.request
 import uuid
 from typing import Any, Dict, Mapping, Optional, Sequence
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.polisher_core import _mask_and_extract, _restore_masked, polish_text, verify_invariants_preserved
 from ..kernel.store import WriteHubStore
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
-MODULE_MANIFEST = {
-    "id": "rewrite_runner",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ["rewrite:prepare_checkpoint", "rewrite:commit_checkpoint", "rewrite:local_sidecar"],
-    "uses_slots": ["rewrite_llm"],
-    "fallback": "deterministic_polisher",
-}
-
-
-def _sha8(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:8]
+MODULE_MANIFEST = module_manifest(
+    "rewrite_runner", "adapter", fallback="deterministic_polisher",
+    uses_slots=["rewrite_llm"],
+)
 
 
 def prepare_rewrite_checkpoint(
@@ -40,7 +32,7 @@ def prepare_rewrite_checkpoint(
 ) -> Dict[str, Any]:
     st = store if store is not None else WriteHubStore()
     masked_text, reg_list, inv_summary, nonce = _mask_and_extract(text)
-    registry = {f"\uE000WH_{nonce}_{idx}_{_sha8(raw)}\uE001": raw for idx, raw in enumerate(reg_list)}
+    tokens = re.findall(rf"\uE000WH_{nonce}_\d+_[0-9a-f]{{8}}\uE001", masked_text)
     cid = f"cp_{uuid.uuid4().hex[:12]}"
     st.save_pua_checkpoint(
         checkpoint_id=cid,
@@ -64,7 +56,7 @@ def prepare_rewrite_checkpoint(
         "domain_id": domain_id,
         "operation": operation,
         "masked_text": masked_text,
-        "protected_tokens": list(registry.keys()),
+        "protected_tokens": tokens,
         "protected_tokens_count": len(reg_list),
         "invariants_counts": {k: len(v) for k, v in inv_summary.items()},
         "three_pass_plan": three_pass_plan,
@@ -86,19 +78,8 @@ def commit_rewrite_checkpoint(
     nonce = str(cp["nonce"])
     reg_map: Dict[str, str] = cp["registry"]
     reg_list = [reg_map[str(idx)] for idx in range(len(reg_map))]
-    expected_tokens = [f"\uE000WH_{nonce}_{idx}_{_sha8(raw)}\uE001" for idx, raw in enumerate(reg_list)]
-    actual_tokens = re.findall(rf"\uE000WH_{re.escape(nonce)}_\d+_[0-9a-f]{{8}}\uE001", rewritten_masked_text)
-    if actual_tokens != expected_tokens:
-        return {
-            "ok": False,
-            "checkpoint_id": checkpoint_id,
-            "invariants_verified": False,
-            "rolled_back": True,
-            "reason": f"Missing, reordered, or tampered PUA placeholder sequence (expected {len(expected_tokens)}, got {len(actual_tokens)}).",
-            "final_text": orig,
-        }
     try:
-        restored = _restore_masked(rewritten_masked_text, reg_list, nonce)
+        restored = _restore_masked(rewritten_masked_text, reg_list, nonce, original_masked=cp["masked_text"])
         polished = polish_text(restored, domain_id=str(cp["domain_id"]), mode="formal-safe")
         final_candidate = polished["polished_text"]
         inv_check = verify_invariants_preserved(orig, final_candidate)

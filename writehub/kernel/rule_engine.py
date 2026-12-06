@@ -7,8 +7,10 @@ import re
 import sys
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from ._pack_compiler import _UNSAFE_LOWER
+from itertools import islice
 from .contracts import LintReport, RuleFinding, SCHEMA_VERSION, _load_overlay_ref, default_packs_dir
 from .fast_core import DocumentIR, _EPOCH_CBS, _fast_key, compute_text_metrics, get_cache_epoch, get_compiled_pack, get_ir, mask_protected_spans, memoize_call, strip_frontmatter
 from .registry import get_domain
@@ -32,7 +34,7 @@ def _close_pw() -> None:
     _PW["h"] = None
 def _init_watch(ds: str) -> None:
     _close_pw()
-    _PW["dir"], _PW["mode"], _PW["sig"], _PW["next"] = ds, "ttl", (), 0.0
+    _PW["dir"], _PW["mode"], _PW["sig"], _PW["next"] = ds, "ttl", None, 0.0
     if os.name == "nt":
         try:
             import ctypes.wintypes as wt
@@ -85,8 +87,9 @@ def builtin_packs_gen(pdir: Optional[Path] = None) -> Tuple[int, int]:
             ds = str((pdir if pdir is not None else default_packs_dir()).resolve())
             if _PW["dir"] != ds:
                 _init_watch(ds)
-            if pdir is None:
-                _PW["env"] = ev
+                _BUILTIN_PACKS.clear()
+                _PW["gen"] += 1
+            _PW["env"] = ev if pdir is None else None
         md, chg = _PW["mode"], False
         if md == "win32":
             k32, h = _PW["k32"], _PW["h"]
@@ -105,7 +108,7 @@ def builtin_packs_gen(pdir: Optional[Path] = None) -> Tuple[int, int]:
                 sig = tuple(sorted((e.name, st.st_mtime_ns, st.st_size) for e in os.scandir(ds) if e.name.endswith(".json") for st in (e.stat(),)))
             except OSError:
                 sig = ()
-            if _PW["sig"] and sig != _PW["sig"]:
+            if _PW["sig"] is not None and sig != _PW["sig"]:
                 chg = True
             _PW["sig"] = sig
         if chg:
@@ -123,6 +126,9 @@ def _resolve_packs(names: Sequence[str], packs_dir: Optional[Path], ov: Mapping[
     dirs = [packs_dir if packs_dir is not None else default_packs_dir()] + [Path(str(x)) for x in ov.get("extra_packs_dirs", ()) if Path(str(x)).is_dir()]
     found, seen = [], set()
     for nm in names:
+        # Both CLI and HTTP receive pack names. Treat them as IDs on every OS.
+        if not nm or nm in (".", "..") or PureWindowsPath(nm).name != nm or ":" in nm or "\x00" in nm:
+            continue
         if nm in seen:
             continue
         for sd in reversed(dirs):
@@ -135,77 +141,63 @@ def _rmeta(r: Mapping[str, Any]) -> Tuple[str, str, str, str, str]:
     rid = str(r.get("id", "rule"))
     sv = r.get("_sv") or (sv0 if (sv0 := str(r.get("severity", "advisory")).lower()) in ("blocking", "review_required", "advisory") else "advisory")
     return rid, sv, str(r.get("message", rid)), str(r.get("suggestion", "")), str(r.get("protected_note", ""))
-def _select_pack_rules(pdata: Mapping[str, Any], sc_low: str) -> Sequence[Any]:
-    pf_trie, lmap = pdata.get("_prefilter"), pdata.get("_lit_map")
-    if pf_trie is None or not lmap:
-        return pdata.get("rules", ())
-    always, extra, seen_r = pdata.get("_always_rules", ()), [], set()
-    for m_pf in pf_trie.finditer(sc_low):
-        for rx_item in lmap.get(m_pf.group(0), ()):
-            if (rid_obj := id(rx_item)) not in seen_r:
-                seen_r.add(rid_obj)
-                extra.append(rx_item)
-    return (*always, *extra) if extra else always
-
-
-def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, lows: List[Optional[str]], m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
-    kind = r.get("_k") or str(r.get("kind", "existence")).lower()
-    mk = r.get("_mk")
-    if r.get("_md"):
-        sc, li = ir.non_dialogue_body, 1
-    elif mk if mk is not None else bool(r.get("mask_code", True)):
-        sc, li = ir.masked, 0
-    else:
-        sc, li = ir.raw, 2
-    hay_low = lows[li]
-    if (hs := r.get("_hints")):
-        if hay_low is None:
-            hay_low = lows[li] = sc.lower()
-        if not any(h in hay_low for h in hs):
-            return
-    if kind in ("existence", "substitution", "occurrence") and (l1 := r.get("_lit1")):
-        if r["_flags"] & re.I:
-            if hay_low is None:
-                hay_low = lows[li] = sc.lower()
-            if r.get("_lit1_low", "") not in hay_low:
-                return
-        elif l1 not in sc:
-            return
-    comp, pure_lits = r.get("_compiled", ()), r.get("_pure_lits", ())
-    if kind in ("existence", "substitution") and pure_lits:
-        rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
-        if r["_flags"] & re.I:
-            if hay_low is None:
-                hay_low = lows[li] = sc.lower()
-            hay = hay_low
+def _rule_hits(rule: Mapping[str, Any], source: str, lowered: Optional[str]):
+    for literal, low in rule["_literals"]:
+        if not rule["_flags"]:
+            pos = source.find(literal)
+        elif lowered is not None and not _UNSAFE_LOWER.search(literal):
+            pos = lowered.find(low)
         else:
-            hay = sc
-        for orig_lit, low_lit in pure_lits:
-            needle = low_lit if (r["_flags"] & re.I) else orig_lit
-            if (pos := hay.find(needle)) != -1:
-                rid, sv, msg, sug, pn = meta or _rmeta(r)
-                meta = (rid, sv, msg, sug, pn)
-                matched = sc[pos : pos + len(needle)]
-                fnds.append(RuleFinding(rid, pid, sv, ir.line_at(pos, "raw"), msg.format(match=matched, replacement=r.get("replacement", "")), matched[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
-                if (rep := rep + 1) >= mx:
-                    break
-    elif kind in ("existence", "substitution"):
-        rep, mx, meta = 0, int(r.get("max_hits_reported", 3)), None
-        for pat in comp:
-            for hit in pat.finditer(sc):
-                rid, sv, msg, sug, pn = meta or _rmeta(r)
-                meta = (rid, sv, msg, sug, pn)
-                fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hit.start(), "raw"), msg.format(match=hit.group(0), replacement=r.get("replacement", "")), hit.group(0)[:80], sug or (f"Prefer: {r['replacement']}" if r.get("replacement") else ""), pn))
-                if (rep := rep + 1) >= mx:
-                    return
-    elif kind == "occurrence":
-        hits = [hit for pat in comp for hit in pat.finditer(sc)]
-        p1k, mc, m1k = round(len(hits) / scale, 2), r.get("max_count"), r.get("max_per_1k")
-        if (mc is not None and len(hits) > int(mc)) or (m1k is not None and p1k > float(m1k)):
+            hit = re.search(re.escape(literal), source, rule["_flags"])
+            pos = hit.start() if hit else -1
+        if pos >= 0:
+            yield pos, source[pos:pos + len(literal)]
+    for pattern in rule["_compiled"]:
+        for hit in pattern.finditer(source):
+            yield hit.start(), hit.group()
+
+
+def _occurrences(rule: Mapping[str, Any], source: str, lowered: Optional[str]):
+    patterns = rule["_compiled"]
+    if lowered is not None and rule["_occurrence_terms"]:
+        present = [term for term in rule["_occurrence_terms"] if term in lowered]
+        if not present:
+            return
+        if len(present) == 1:
+            term = present[0]
+            pos = lowered.find(term)
+            while pos >= 0:
+                hit = patterns[0].match(source, pos)
+                if hit:
+                    yield hit
+                pos = lowered.find(term, hit.end() if hit else pos + 1)
+            return
+    for pattern in patterns:
+        yield from pattern.finditer(source)
+
+
+def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc: str, filtered: Optional[str], m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
+    kind = r["_k"]
+    hints = r["_hints"]
+    if filtered is not None and hints and not any(h in filtered for h in hints):
+        return
+    if kind in ("existence", "substitution"):
+        limit = max(0, int(r.get("max_hits_reported", 3)))
+        for pos, matched in islice(_rule_hits(r, sc, filtered), limit):
             rid, sv, msg, sug, pn = _rmeta(r)
-            first_hit = hits[0].group(0) if hits else ""
+            replacement = r.get("replacement", "")
+            message = msg.format(match=matched, replacement=replacement)
+            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(pos, "raw"), message, matched[:80], sug or (f"Prefer: {replacement}" if replacement else ""), pn))
+    elif kind == "occurrence":
+        matches = _occurrences(r, sc, filtered)
+        sample = list(islice(matches, 4))
+        count = len(sample) + sum(1 for _ in matches)
+        p1k, mc, m1k = round(count / scale, 2), r.get("max_count"), r.get("max_per_1k")
+        if (mc is not None and count > int(mc)) or (m1k is not None and p1k > float(m1k)):
+            rid, sv, msg, sug, pn = _rmeta(r)
+            first_hit = sample[0].group() if sample else ""
             msg_fmt = msg.replace("{match}", first_hit)
-            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(hits[0].start() if hits else 0, "raw"), f"{msg_fmt} (count={len(hits)}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group(0) for h in hits[:4]))[:80], sug, pn))
+            fnds.append(RuleFinding(rid, pid, sv, ir.line_at(sample[0].start() if sample else 0, "raw"), f"{msg_fmt} (count={count}, per_1k={p1k})", ", ".join(dict.fromkeys(h.group() for h in sample))[:80], sug, pn))
     elif kind == "conditional" and (tr := r.get("_trig_re")) and (rq := r.get("_req_re")) and (mt := tr.search(sc)) and not rq.search(ir.raw):
         rid, sv, msg, sug, pn = _rmeta(r)
         fnds.append(RuleFinding(rid, pid, sv, ir.line_at(mt.start(), "raw"), msg, mt.group(0)[:80], sug, pn))
@@ -233,27 +225,47 @@ def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, lows: List[O
             fnds.append(RuleFinding(rid, pid, sv, 1, f"{msg} ({mnm}={val} > {mx})", suggestion=sug))
 
 
-def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str) -> List[RuleFinding]:
+def _safe_lower(source: str, cached: Optional[str] = None) -> Optional[str]:
+    if not source.isascii() and _UNSAFE_LOWER.search(source):
+        return None
+    return cached if cached is not None else source.lower()
+
+
+def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str,
+              lowered: Optional[Dict[int, Optional[str]]] = None) -> List[RuleFinding]:
     pid = str(pdata.get("pack_id", "custom"))
     if reg in pdata.get("exempt_registers", ()):
         return []
-    sc_low = ir.masked_low or ir.masked.lower()
-    target_rules = _select_pack_rules(pdata, sc_low)
-    if not target_rules:
-        return []
+    if lowered is None:
+        lowered = {id(ir.masked): _safe_lower(ir.masked, ir.masked_low or None)}
+    rules = pdata["rules"]
+    prefilter = pdata["_prefilter"]
+    if prefilter is not None:
+        masked = lowered[id(ir.masked)]
+        if masked is not None and not prefilter.search(masked):
+            rules = pdata["_always_rules"]
     fnds, m = [], ir.metrics
-    lows: List[Optional[str]] = [sc_low, sc_low if ir.non_dialogue_body is ir.masked else None, sc_low if ir.raw is ir.masked else None]
     scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
-    for r in target_rules:
-        if reg not in r.get("_exempt", ()):
-            _eval_pack_rule(r, pid, ir, lows, m, scale, fnds)
+    for r in rules:
+        if reg not in r["_exempt"]:
+            # Use the exact representation for hints too. Dialogue and code masking
+            # can create sequences of spaces that did not exist in the source.
+            sc = ir.non_dialogue_body if r["_md"] else ir.masked if r["_mk"] else ir.raw
+            key = id(sc)
+            if key not in lowered:
+                lowered[key] = _safe_lower(sc)
+            try:
+                _eval_pack_rule(r, pid, ir, sc, lowered[key], m, scale, fnds)
+            except (ValueError, TypeError, KeyError, IndexError) as exc:
+                fnds.append(RuleFinding("invalid-rule-pack", pid, "review_required", 1,
+                                        f"Invalid rule {r.get('id', 'rule')}: {exc}"))
     return fnds
 def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, extra_packs: Sequence[str] = (), overlay: Optional[Mapping[str, Any]] = None, ban_middle_dot: bool = True, doc_ir: Optional[DocumentIR] = None, pack_memo: Optional[Dict[Tuple[str, ...], Tuple[Dict[str, Any], ...]]] = None) -> LintReport:
     prof, ov = get_domain(domain_id), (overlay if overlay is not None else _load_overlay_ref())
     no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
     use_built = packs_dir is None and not ov.get("extra_packs_dirs")
     pg = builtin_packs_gen() if (use_built and pack_memo is None) else (0, 0)
-    use_memo = packs_dir is None and overlay is None and doc_ir is None and pack_memo is None and not no_c
+    use_memo = use_built and overlay is None and doc_ir is None and pack_memo is None and not no_c
     def _run() -> LintReport:
         ir = doc_ir if doc_ir is not None else get_ir(text)
         m, fnds = ir.metrics, []
@@ -263,7 +275,12 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
         if "PRIVATE KEY" in text:
             if (sm := _SEC_PATS[1][1].search(text)):
                 fnds.append(RuleFinding("credential-leak:private-key-pem", "core_security", "blocking", ir.line_at(sm.start(), "raw"), "Detected secret/token/cookie in copy.", "[REDACTED]"))
-        if _SEC2_TRIG_RE.search(text):
+        raw_low = _safe_lower(text, (ir.masked_low or None) if ir.masked is text else None)
+        lowered = {id(text): raw_low}
+        if id(ir.masked) not in lowered:
+            lowered[id(ir.masked)] = _safe_lower(ir.masked, ir.masked_low or None)
+        if (any(term in raw_low for term in ("cookie", "sid_tt", "sessionid"))
+                if raw_low is not None else _SEC2_TRIG_RE.search(text)):
             if (sm := _SEC_PATS[2][1].search(text)):
                 fnds.append(RuleFinding("credential-leak:cookie-session-token", "core_security", "blocking", ir.line_at(sm.start(), "raw"), "Detected secret/token/cookie in copy.", "[REDACTED]"))
         if ban_middle_dot and ("\u00b7" in ir.masked or "\u30fb" in ir.masked):
@@ -276,31 +293,24 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
         pnames = tuple(dict.fromkeys([*prof.default_packs, *(str(p) for p in extra_packs)]))
         apg = builtin_packs_gen() if (pack_memo is not None and pnames not in pack_memo and use_built and not no_c) else pg
         bk = (*apg, pnames)
-        if pack_memo is not None and pnames not in pack_memo and use_built and not no_c and bk in _BUILTIN_PACKS:
-            pack_memo[pnames] = _BUILTIN_PACKS[bk]
-        if pack_memo is not None and pnames in pack_memo:
-            for pd in pack_memo[pnames]:
-                loaded.append(str(pd.get("pack_id", "pack")))
-                fnds.extend(_run_pack(pd, ir=ir, reg=prof.register))
-        elif use_built and not no_c and pack_memo is None and bk in _BUILTIN_PACKS:
-            for pd in _BUILTIN_PACKS[bk]:
-                loaded.append(str(pd.get("pack_id", "pack")))
-                fnds.extend(_run_pack(pd, ir=ir, reg=prof.register))
-        else:
+        compiled = pack_memo.get(pnames) if pack_memo is not None else None
+        if compiled is None and use_built and not no_c:
+            compiled = _BUILTIN_PACKS.get(bk)
+        if compiled is None:
             pds = []
             for pf in _resolve_packs(pnames, packs_dir, ov):
                 try:
-                    pd = get_compiled_pack(pf)
-                except Exception as exc:
+                    pds.append(get_compiled_pack(pf))
+                except (ValueError, TypeError, OSError, re.error, KeyError, IndexError) as exc:
                     fnds.append(RuleFinding("invalid-rule-pack", pf.stem, "review_required", 1, f"Failed parsing {pf.name}: {exc}"))
-                    continue
-                pds.append(pd)
-                loaded.append(str(pd.get("pack_id", pf.stem)))
-                fnds.extend(_run_pack(pd, ir=ir, reg=prof.register))
-            if pack_memo is not None and len(pds) == len(pnames):
-                pack_memo[pnames] = tuple(pds)
-            if use_built and not no_c and len(pds) == len(pnames) and (pack_memo is None or apg != (0, 0)):
-                _BUILTIN_PACKS[bk] = tuple(pds)
+            compiled = tuple(pds)
+            if use_built and not no_c and len(compiled) == len(pnames):
+                _BUILTIN_PACKS[bk] = compiled
+        if pack_memo is not None and len(compiled) == len(pnames):
+            pack_memo[pnames] = compiled
+        for pd in compiled:
+            loaded.append(pd["pack_id"])
+            fnds.extend(_run_pack(pd, ir=ir, reg=prof.register, lowered=lowered))
         blk, rev, adv = sum(1 for f in fnds if f.severity == "blocking"), sum(1 for f in fnds if f.severity == "review_required"), sum(1 for f in fnds if f.severity == "advisory")
         return LintReport(SCHEMA_VERSION, prof.domain_id, prof.register, blk == 0, int(m["char_count"]), int(m["hanzi_count"]), int(m["word_count"]), blk, rev, adv, loaded, fnds, dict(m))
     return memoize_call("lint", (*_fast_key(text), prof.domain_id, tuple(extra_packs), ban_middle_dot, ov.get("_ov_sig", ""), pg), _run) if use_memo else _run()

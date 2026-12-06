@@ -9,17 +9,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-V2_BASELINE: Dict[str, Any] = {
-    "commit": "908b65591e9b1aa84a838558f5b29478d9d3b5d6",
-    "total_repo_bytes": 777560,
-    "writehub_pkg_bytes": 471635,
-    "public_bytes": 83308,
-    "packs_bytes": 32230,
-    "audit_ms": 12.253,
-    "lint_ms": 2.745,
-    "polish_ms": 2.996,
-    "cli_per_doc_ms": 134.14,
-}
+from .fast_core import V2_BASELINE
 
 _FALLBACK_SKIP_DIRS = frozenset({
     ".git", "__pycache__", ".venv", "venv", "node_modules", "local",
@@ -143,15 +133,20 @@ def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
         "$$E = mc^2$$\n\n平均延时从 120ms 降至 1.1ms，零外部依赖。\n\n"
     ) * 14
 
+    fallback_capabilities = set()
+
     def _audit_one(txt: str, ov_arg: Optional[Dict[str, Any]] = None) -> Any:
         kw: Dict[str, Any] = {"text": txt, "domain_id": "tech_security_report"}
         if ov_arg is not None:
             kw["overlay"] = ov_arg
-        return invoke_capability(
+        call = invoke_capability(
             "surface:run_unified_audit",
             kw,
             fallback_fn=lambda: lint_text(txt, "tech_security_report", overlay=ov_arg),
-        )["result"]
+        )
+        if call["used_fallback"]:
+            fallback_capabilities.add("surface:run_unified_audit")
+        return call["result"]
 
     def _ms(fn: Any, lp: int) -> float:
         best = 1e9
@@ -185,11 +180,13 @@ def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
     def _bm(k: int) -> float:
         bdocs = [(f"d{i}.md", f"{sample}\nB_{nonce}_{k}_{i}.") for i in range(cn)]
         tx = time.perf_counter()
-        invoke_capability(
+        call = invoke_capability(
             "surface:run_batch",
             {"directory": ".", "documents": bdocs, "action": "audit", "domain_id": "tech_security_report"},
             fallback_fn=lambda: [lint_text(doc_txt, "tech_security_report", overlay=ov) for _, doc_txt in bdocs],
         )
+        if call["used_fallback"]:
+            fallback_capabilities.add("surface:run_batch")
         return round((time.perf_counter() - tx) * 1000.0 / cn, 4)
 
     bm = min(_bm(0), _bm(1), _bm(2))
@@ -198,12 +195,13 @@ def run_benchmark(iterations: int = 80) -> Dict[str, Any]:
     wlx = round(V2_BASELINE["lint_ms"] / max(1e-5, wl), 1)
     wpx = round(V2_BASELINE["polish_ms"] / max(1e-5, wp), 1)
     bx = round(V2_BASELINE["cli_per_doc_ms"] / max(1e-5, bm), 1)
-    speed_ok = wax >= 100.0 and wlx >= 100.0 and wpx >= 100.0 and bx >= 100.0
+    speed_ok = not fallback_capabilities and min(wax, wlx, wpx, bx) >= 100.0
     mod_ok = bool(sz["zero_third_party_deps"] and sz["max_file_loc"] <= 400 and speed_ok)
     return {
         "ok": True,
         "doc_chars": len(sample),
         "baseline_v2": V2_BASELINE,
+        "fallback_capabilities": sorted(fallback_capabilities),
         "warm_memoized": {
             "audit_ms": wa, "audit_speedup_x": wax,
             "lint_ms": wl, "lint_speedup_x": wlx,

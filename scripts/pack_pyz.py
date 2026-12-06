@@ -6,10 +6,15 @@ import argparse
 import hashlib
 import importlib
 import json
+import re
+import shutil
+import stat
+import tempfile
+import unicodedata
 import sys
 import zipfile
 import zipimport
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional
 
 FIXED_DT = (2026, 1, 1, 0, 0, 0)
@@ -43,19 +48,74 @@ def pack_plugins(src_dir: Path, out_pyz: Path, *, repo_root: Optional[Path] = No
     }
 
 
+def _archive_parts(name: str) -> tuple[str, ...]:
+    parts = tuple(name.removesuffix("/").split("/"))
+    for part in parts:
+        if (not part or part in (".", "..") or part.endswith((" ", "."))
+                or any(ord(c) < 32 or c in '<>:"\\|?*' for c in part)
+                or PureWindowsPath(part).is_reserved()
+                or re.fullmatch(r"[^.]{1,6}~\d+(?:\.[^.]{1,3})?", part)):
+            raise ValueError(f"Invalid archive component in {name!r}")
+    return parts
+
+
+def _check_destination(root: Path, path: Path, *, directory: bool) -> None:
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"Archive destination escapes output directory: {path}")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError(f"Archive destination is a link: {path}")
+    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
+        raise ValueError(f"Archive destination has conflicting type: {path}")
+
+
 def unpack_plugins(pyz_path: Path, dst_dir: Path) -> Dict[str, Any]:
-    dst_dir.mkdir(parents=True, exist_ok=True)
-    ext: List[str] = []
-    with zipfile.ZipFile(pyz_path, "r") as zf:
-        for zi in zf.infolist():
-            if zi.is_dir() or not zi.filename.endswith(".py"):
+    root = dst_dir.resolve()
+    _check_destination(root, dst_dir, directory=True)
+    seen = {}
+    plan = []
+    with zipfile.ZipFile(pyz_path) as archive:
+        for member in archive.infolist():
+            parts = _archive_parts(member.orig_filename)
+            if member.is_dir() or not parts[-1].endswith(".py"):
                 continue
-            rel = zi.filename[len("writehub/"):] if zi.filename.startswith("writehub/") else zi.filename
-            out_fp = dst_dir / rel
-            out_fp.parent.mkdir(parents=True, exist_ok=True)
-            out_fp.write_bytes(zf.read(zi.filename))
-            ext.append(rel)
-    return {"ok": True, "dst_dir": str(dst_dir), "extracted": len(ext)}
+            if member.create_system == 3 and stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
+                raise ValueError(f"Expected a regular Python module: {member.filename!r}")
+            if parts[0] == "writehub":
+                parts = parts[1:]
+            path = root
+            for index, part in enumerate(parts):
+                path = path / part
+                directory = index + 1 < len(parts)
+                _check_destination(root, path, directory=directory)
+                key = unicodedata.normalize("NFC", path.resolve().relative_to(root).as_posix()).casefold()
+                spelling = parts[:index + 1]
+                if key in seen and (not directory or seen[key] != (spelling, True)):
+                    raise ValueError(f"Ambiguous archive destination: {member.filename!r}")
+                seen[key] = (spelling, directory)
+            plan.append((member, path))
+
+        root.mkdir(parents=True, exist_ok=True)
+        # Validate all CRCs while staging on the destination filesystem. An unreadable
+        # member leaves existing files intact, and replacement never follows hard links.
+        with tempfile.TemporaryDirectory(dir=root) as scratch:
+            staged = []
+            for index, (member, target) in enumerate(plan):
+                temp = Path(scratch) / str(index)
+                with archive.open(member) as src, temp.open("xb") as dest:
+                    shutil.copyfileobj(src, dest)
+                staged.append((temp, target))
+            for temp, target in staged:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _check_destination(root, target, directory=False)
+                if target.exists():
+                    shutil.copymode(target, temp)
+                temp.replace(target)
+    return {"ok": True, "dst_dir": str(dst_dir), "extracted": len(plan)}
 
 
 def verify_bundle_or_tree(repo_root: Path, pyz_path: Optional[Path] = None) -> Dict[str, Any]:

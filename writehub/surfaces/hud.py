@@ -7,20 +7,14 @@ import os
 import urllib.request
 from typing import Any, Dict, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from .. import __version__
 from ..kernel.contracts import discover_plugins
 from ..kernel.registry import list_domains
 from ..kernel.store import WriteHubStore
 from .recipes import list_recipes
 
-MODULE_MANIFEST = {
-    "id": "hud",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:render_hud"],
-    "uses_slots": [],
-    "fallback": "plain_text_fallback",
-}
+MODULE_MANIFEST = module_manifest("hud", "surface", fallback="plain_text_fallback")
 
 
 def _health_up() -> bool:

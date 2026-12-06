@@ -1,6 +1,6 @@
 (()=>{
 "use strict";
-const ZH="终端(CollabHub并列)|深色|写作|净稿|全审X光|14派生|声纹|40配方|意图与矩阵|公众号|LaTeX|专利|SKU|日常|小说|意图|32域|受众|媒介|对象|字数|事实/BibTeX|正文|路由|蓝图|日常|长文|全审|净稿|蓝图四轴|点蓝图锁定|净稿台(公式安全)|写回|公式表格锁定|结果|差分|六门全审与X光|X光|事实图|交接|点全审或X光|建议|遥测X光|14视图派生|生成14视图|复制|源码|预览|漏斗竞技|排序|漏斗|榜单|声纹记忆|提取|样章|记忆|检索|差分学习|学习|改前|改后|40全场景配方|百倍基准与A2A|百倍基准|节点|32域防火墙|调研标尺|深研档案|多文档".split("|");
+const ZH="终端(CollabHub并列)|深色|写作|净稿|全审X光|14派生|声纹|40配方|意图与矩阵|公众号|LaTeX|专利|SKU|日常|小说|写作要求|32域|受众|媒介|对象|字数|事实/BibTeX|正文|路由|生成简报|日常|长文|全审|净稿|写作简报|先写下这次想说的话，再点「生成简报」。也可以选一个示例试写。|净稿台(公式安全)|写回|公式表格锁定|结果|差分|六门全审与X光|X光|事实图|交接|点全审或X光|建议|遥测X光|14视图派生|生成14视图|复制|源码|预览|漏斗竞技|排序|漏斗|榜单|声纹记忆|提取|样章|记忆|检索|差分学习|学习|改前|改后|40全场景配方|百倍基准与A2A|百倍基准|节点|32域防火墙|调研标尺|深研档案|多文档|示例|研读参考作品|作品名或公开检索主题|研读所贴选段|按此主题联网检索|导入研究档案（JSON）|移除此档案|作品选段（本地研读）".split("|");
 const EN={},FAMS=["academic_ip","tech_dev","biz_gov_legal","med_edu_l10n","media_commerce","av_spoken","narrative_everyday"],TRKS=["unified","track_02","track_08","track_09"],CATS=["everyday","tech_oss","academic_ip","biz_gov_med_l10n","copy_media","narrative"];
 const DOMS=("academic_paper|SCI LaTeX|1|academic_scholarly|1200-12000|0|0\nacademic_thesis_zh|硕博论文|0|academic_zh|1500-30000|0|0\npeer_review_rebuttal|Rebuttal|1|scholarly_rebuttal|400-6000|0|0\npatent_ip_spec|专利权属|0|patent_claims|500-15000|0|0\n"+
 "tech_security_report|安全RFC|1|en_clinical|100-8000|1|1\nopen_source_launch|README|1|oss_launch|120-6000|0|1\napi_developer_docs|API文档|1|dev_docs|150-8000|0|1\nprompt_agent_spec|Agent规范|1|instruction_deterministic|120-6000|0|1\n"+
@@ -30,14 +30,14 @@ novel:["雨夜取证","novel_male","general","mobile_feed","手电 20%。","卷�
 };
 const TGTS=[["wechat","WeChat"],["xhs","XHS"],["xhs_svg","SVG 3:4"],["docx","DOCX"],["typst_pdf","Typst"],["short_video","9:16"],["srt","SRT"],["slides","Slides"],["academic_abstract","Abstract"],["rebuttal_matrix","Rebuttal"],["ecommerce","Listing"],["overseas_en","EN"],["tech_security","Spec"],["general_prose","Formal"]];
 const OPTS={audienceSelect:"general,peer_engineer,reviewer_scholar,executive,counsel_regulator,layperson,patient_family",mediumSelect:"desktop_doc,mobile_feed,latex_journal,print_formal,card_3x4,spoken_cue,chat_im",recipientSelect:"peer,superior,client,seller_buyer,direct_report,friend,public_community",polishModeSelect:"balanced,subtle,full,voice-match,formal-safe",wechatThemeSelect:"classic,tech,warm,minimal"};
-const $=id=>document.getElementById(id),ce=t=>document.createElement(t),qa=s=>document.querySelectorAll(s),V=id=>$(id).value,D=()=>V("draftInput"),Dm=()=>V("domainSelect"),Ev=()=>V("evidenceInput"),Pr=()=>V("promptInput"),esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),jOut=(id,v)=>{$(id).textContent=JSON.stringify(v,null,2);};
+const $=id=>document.getElementById(id),ce=t=>document.createElement(t),qa=s=>document.querySelectorAll(s),V=id=>$(id).value,D=()=>V("draftInput"),chosenDomain=()=>V("domainSelect")||null,Dm=()=>chosenDomain()||S.inferredDomain||"wechat_article",Ev=()=>V("evidenceInput"),Pr=()=>V("promptInput"),esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),jOut=(id,v)=>{$(id).textContent=JSON.stringify(v,null,2);};
 const P=x=>({domain_id:Dm()||"general_prose_biz",evidence_text:Ev(),...x});
-const S={lang:"zh",theme:"light",domains:DOMS,recipes:RCPS,manual:false,demo:new URLSearchParams(location.search).has("demo")||location.protocol==="file:"||location.hostname.endsWith("github.io"),lastAudit:null,lastPol:"",derived:{},tgt:"wechat",health:null,demoMods:[{id:"vitality_guard",slot:"plugin",title:"Anti-Checklist Vitality Guard",state:"READY",detachable:true},{id:"cite_verifier",slot:"adapter",title:"5-Source Citation Verifier",state:"READY",detachable:true},{id:"docx_native",slot:"renderer",title:"Zero-Dep OOXML Renderer",state:"READY",detachable:true}]};
-const applyI18n=()=>{qa("[data-i18n]").forEach(e=>{const k=e.dataset.i18n;e.textContent=S.lang==="zh"?(ZH[+k.slice(1)]||EN[k]):EN[k];});$("btnLangToggle").textContent=S.lang==="zh"?"EN":"中文";$("btnThemeToggle").textContent=S.theme==="light"?(S.lang==="zh"?"深色":"Dark"):(S.lang==="zh"?"浅纸":"Paper");if(S.lastAudit)renderAudit(S.lastAudit);};
+const S={lang:"zh",theme:"light",domains:DOMS,recipes:RCPS,demo:new URLSearchParams(location.search).has("demo")||location.protocol==="file:"||location.hostname.endsWith("github.io"),lastAudit:null,lastPol:"",derived:{},tgt:"wechat",health:null,demoMods:[{id:"vitality_guard",slot:"plugin",title:"Anti-Checklist Vitality Guard",state:"READY",detachable:true},{id:"cite_verifier",slot:"adapter",title:"5-Source Citation Verifier",state:"READY",detachable:true},{id:"docx_native",slot:"renderer",title:"Zero-Dep OOXML Renderer",state:"READY",detachable:true}]};
+const applyI18n=()=>{$("domainSelect").options[0].textContent=label("自动识别","Automatic");qa("[data-i18n]").forEach(e=>{const k=e.dataset.i18n;e.textContent=S.lang==="zh"?(ZH[+k.slice(1)]||EN[k]):EN[k];});$("btnLangToggle").textContent=S.lang==="zh"?"EN":"中文";$("btnThemeToggle").textContent=S.theme==="light"?(S.lang==="zh"?"深色":"Dark"):(S.lang==="zh"?"浅纸":"Paper");if(S.lastAudit)renderAudit(S.lastAudit);if(S.lastBrief)renderBrief(S.lastBrief.brief,S.lastBrief.input);if(S.ds)renderWorks($("studyResult"),S.ds);};
 const switchTab=id=>{qa(".nav-tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));qa(".workspace").forEach(w=>w.classList.toggle("active",w.id==="ws-"+id));};
 const updateCnt=()=>{const t=V("draftInput")||"",h=(t.match(/[\u4e00-\u9fff]/g)||[]).length;$("liveCounter").textContent=t.replace(/\s+/g,"").length+"c | "+h+"z";if(window.whRenderBackdrop)window.whRenderBackdrop(t,window.__whLastFindings||[]);};
 function renderDomains(){
-const sel=$("domainSelect"),tb=$("domainMatrixBody"),cur=sel.value||"wechat_article";sel.innerHTML="";tb.innerHTML="";
+const sel=$("domainSelect"),tb=$("domainMatrixBody"),cur=sel.value;sel.replaceChildren(new Option(label("自动识别","Automatic"),""));tb.innerHTML="";
 S.domains.forEach(d=>{
 const o=ce("option");o.value=d.domain_id;o.textContent=d.domain_id+" | "+d.display_name;sel.appendChild(o);
 const tr=ce("tr");tr.innerHTML=[d.domain_id,d.family||"-",d.register,d.language,d.recommended_length_min+"-"+d.recommended_length_max,d.lead_track].map(v=>"<td>"+esc(v)+"</td>").join("");tb.appendChild(tr);
@@ -49,7 +49,7 @@ const g=$("recipesGrid"),f=q.trim().toLowerCase();g.innerHTML="";
 S.recipes.filter(r=>!f||(r.slug+r.category+r.domain_id+r.title+r.summary).toLowerCase().includes(f)).forEach(r=>{
 const c=ce("button");c.type="button";c.className="recipe-card";
 c.innerHTML="<div class='rcm'>"+esc(r.category+" | "+r.domain_id)+"</div><div class='rct'>"+esc(r.title)+"</div><div class='rcd'>"+esc(r.summary)+"</div>";
-c.onclick=()=>{$("promptInput").value=r.title+": "+r.summary;S.manual=true;$("domainSelect").value=r.domain_id;switchTab("studio");doBrief();};
+c.onclick=()=>{$("promptInput").value=r.title+": "+r.summary;$("domainSelect").value=r.domain_id;switchTab("studio");doBrief();};
 g.appendChild(c);
 });
 }
@@ -57,14 +57,14 @@ function demoApi(p,b={}){
 const pr=b.prompt||"",dom=b.domain_id||(/latex|\\cite/i.test(pr)?"academic_paper":(/专利|权利/.test(pr)?"patent_ip_spec":(/邮件|回复/.test(pr)?"everyday_writing":"wechat_article")));
 if(p==="/api/route")return{domain_id:dom,confidence:.9};
 if(p==="/api/context-matrix")return{max_para_chars:b.medium==="mobile_feed"?130:320,guardrails:["Aud="+(b.audience||"general"),"Med="+(b.medium||"desktop_doc")]};
-if(p==="/api/brief")return{domain_id:dom,pipeline_role:dom+" (demo)",structural_beats:["Open crisp","Anchor claims"],locked_evidence:[]};
+if(p==="/api/brief")return{domain_id:dom,author_request:pr,demo:true};
 if(p==="/api/everyday")return{domain_id:"everyday_writing",pipeline_role:"Everyday -> "+b.recipient,beats:["Conclusion first","Crisp facts"]};
 if(p==="/api/plan-longform")return{domain_id:dom,pipeline_role:"Longform DAG",sections:[{section_id:"S1",title:"Lead",word_budget:750},{section_id:"S2",title:"Method",word_budget:1500}]};
 if(p==="/api/polish"){const t=b.text||"",o=t.replace(/\u00b7|\u30fb/g," - ").replace(/值得注意的是[，,]?\s*/g,"");return{polished_text:o,invariants_verified:true,applied_fixes:o!==t?["clean"]:[],unified_diff:o===t?"":"- before\n+ polished"};}
 if(p==="/api/audit"){
 const tx=b.text||"",hz=(tx.match(/[\u4e00-\u9fff]/g)||[]).length,fn=[];
 [["forbidden-middle-dot",/\u00b7|\u30fb/],["adlaw-claim",/全网最低|YYDS|闭眼入/]].forEach(([id,rx])=>{const m=tx.match(rx);if(m)fn.push({rule_id:id,severity:"blocking",line:1,message:m[0]});});
-return{domain_id:dom,passed:!fn.length,lint:{hanzi_count:hz,findings:fn,metrics:{sentence_cv:.35,lexical_density:.69}},evidence:{locked_facts_count:(b.evidence_text||"").trim()?2:0},claim_graph:{factuality_f1:1},plugins:Array.from({length:16},(_,i)=>({module:"p"+i,loaded:true,passed:true})),blocking_reasons:fn.map(x=>x.rule_id)};
+return{domain_id:dom,passed:!fn.length,lint:{hanzi_count:hz,findings:fn,metrics:{sentence_cv:.35,lexical_density:.69}},evidence:{},claim_graph:{},plugins:Array.from({length:16},(_,i)=>({module:"p"+i,loaded:true,passed:true})),blocking_reasons:fn.map(x=>x.rule_id)};
 }
 if(p==="/api/derive"){const ls=(b.master_text||"WriteHub").trim().split(/\n+/).filter(Boolean),tt=(ls[0]||"WriteHub").replace(/^#+\s*/,"").replace(/https?:\/\/\S+/g,"").trim()||"WriteHub",t1=tt.slice(0,16),t2=tt.slice(16,32);return{artifacts:TGTS.map(([t])=>t==="docx"?{target:"docx",content:"UEsDBBQAAAAIAFdemoDocxOoxmlArchiveBase64Payload==",metadata:{encoding:"base64"}}:({target:t,content:t==="wechat"?"<section><h1>"+esc(tt)+"</h1>"+ls.slice(1).map(x=>"<p>"+esc(x)+"</p>").join("")+"</section>":(t==="xhs_svg"?'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440"><rect width="1080" height="1440" fill="#FAF8F4"/><rect x="56" y="56" width="968" height="1328" rx="28" fill="#FFFFFF" stroke="#E4DEC9" stroke-width="3"/><text x="96" y="220" font-size="56" font-weight="800" fill="#181715">'+esc(t1)+"</text>"+(t2?'<text x="96" y="294" font-size="56" font-weight="800" fill="#181715">'+esc(t2)+"</text>":"")+'<text x="96" y="420" font-size="32" fill="#262421">'+esc((ls[1]||"").slice(0,28))+"</text></svg>":"# "+tt+" ("+t+")\n\n"+ls.slice(1).join("\n\n"))}))};}
 if(p==="/api/span-apply"){let cps=Array.from(String(b.source_text||""));for(const e of (b.edits||[]).slice().sort((a,c)=>c.start-a.start)){if(e.expected_old&&cps.slice(e.start,e.end).join("")!==e.expected_old)return{ok:false,conflicts:[e.edit_id]};cps.splice(e.start,e.end-e.start,...Array.from(String(e.replacement||"")));}return{ok:true,text:cps.join(""),applied:(b.edits||[]).length};}
@@ -73,10 +73,10 @@ if(p.startsWith("/api/bench"))return{ok:true,warm_memoized:{audit_speedup_x:389,
 if(p==="/api/xray"){const tx=String(b.text||""),rws=[];const m=tx.match(/(?:总而言之|综上所述|不可否认的是)[，,]?\s*/);if(m){const cpIdx=Array.from(tx.slice(0,m.index)).length,cpLen=Array.from(m[0]).length;rws.push({rule_id:"xray-zh-signpost-cut",start:cpIdx,end:cpIdx+cpLen,before:m[0],expected_old:m[0],after:""});}return{plugin:"xray_demo",domain_id:dom,readability_index:9.2,rhythm_sparkline:"▃▅▂▆▄",findings:[],rewrite_suggestions:rws};}
 const M={
 "/api/calibrate":{spec_id:"rub_demo",calibration_score:91,band_alignment:"aligned",passed:true},
-"/api/recon":{domain_id:dom,retrieved_count:2,calibration_spec:{spec_id:"rub_demo"}},
-"/api/research":{dossier_id:"dos_demo",sources_count:2,coverage_ratio:.8,bibtex:"@misc{demo2026}"},
+"/api/recon":{demo:true,status:"requires_local_sources"},
+"/api/research":{demo:true,status:"requires_local_sources"},
 "/api/manuscript":{files_count:1,passed:true,reference_graph:{dangling_refs:0},rtm:{coverage_ratio:1}},
-"/api/claim-graph":{supported_count:2,unverified_count:0,factuality_f1:1,passed:true},
+"/api/claim-graph":{demo:true,status:"requires_local_evidence_check"},
 "/api/voice-dna":{profile_name:"demo_voice",sentence_cv:.42,dialogue_ratio:.18},
 "/api/learn-diff":{extracted_rules:[{rule_key:"cut-filler"}],rhythm_deltas:{char_delta:-8}},
 "/health":{ok:true,version:"4.0.0",domains_count:32,plugins_loaded:Array(17).fill("ok"),mode:"demo"},
@@ -96,18 +96,145 @@ if(!r.ok){let m="HTTP "+r.status;try{const j=await r.json();if(j&&j.error)m+=": 
 return await r.json();
 }
 const setPill=()=>{const d=$("statusDot"),t=$("statusText");if(S.demo||!S.health){d.classList.add("offline");t.textContent=S.demo?"Demo | 32D/40R":"Offline | Retry";return;}d.classList.remove("offline");t.textContent=":"+S.health.port+" | "+(S.health.domains_count||32)+"D/"+(Array.isArray(S.health.plugins_loaded)?S.health.plugins_loaded.length:16)+"P";};
-const renderBrief=b=>{
-$("routeBadge").textContent=b.domain_id+" | "+V("audienceSelect")+" | "+V("mediumSelect");
-const its=b.structural_beats||b.beats||b.guardrails||[],ls=x=>x.length?"<ul class='beat-list'>"+x.join("")+"</ul>":"";
-$("briefPanel").innerHTML="<p><strong>"+esc(b.pipeline_role||b.domain_id)+"</strong></p>"+ls(its.map(x=>"<li>"+esc(x)+"</li>"))+ls((b.sections||[]).map(s=>"<li>"+esc(s.section_id+" ["+s.word_budget+"w] "+s.title)+"</li>"))+"<p class='mn'>Anchors:"+(b.locked_evidence||[]).length+" | Cap:"+(b.matrix_max_para_chars||"auto")+"</p>";
-};
+const label=(chinese,english)=>S.lang==="zh"?chinese:english;
+const list=value=>Array.isArray(value)?value:[];
+const nonempty=value=>typeof value==="string"&&value.trim();
+function add(parent,tag,value,className) {
+  const el=ce(tag);
+  if(className)el.className=className;
+  el.textContent=value;
+  parent.append(el);
+  return el;
+}
+function sourceLink(parent,url) {
+  if(!nonempty(url))return;
+  let parsed;
+  try {parsed=new URL(url);} catch {return;}
+  if(!["http:","https:"].includes(parsed.protocol))return;
+  const a=add(parent,"a",label("查看来源","View source"));
+  a.href=parsed.href;a.target="_blank";a.rel="noopener noreferrer";
+}
+function renderWorks(panel,dossier) {
+  const study=dossier.work_study||{};
+  const works=Array.isArray(study.works)?study.works:list(dossier.sources);
+  const scopes={full_text:label("全文","Full text"),excerpt:label("节选","Excerpt"),abstract:label("摘要","Abstract"),snippet:label("检索片段","Search snippet"),metadata:label("仅元数据","Metadata only")};
+  const axes={recent:label("近期发表","Recent"),frontier:label("前沿","Frontier"),popular:label("热度","Popularity"),representative:label("代表性","Representativeness")};
+  panel.replaceChildren();
+  if(!works.length)add(panel,"p",label("档案中没有可供研读的作品。","This dossier contains no works to review."),"mn");
+  for(const work of works) {
+    if(!work||typeof work!=="object")continue;
+    const row=add(panel,"details","");
+    const title=[work.source_id,work.title].filter(nonempty).join(" ")||label("未命名来源","Untitled source");
+    add(row,"summary",title+" — "+(scopes[work.reading_scope]||label("阅读范围未注明","Reading scope unrecorded")));
+    if(nonempty(work.author))add(row,"p",work.author,"mn");
+    sourceLink(row,work.url);
+    const reasons=list(work.selection_evidence).filter(item=>nonempty(item?.basis));
+    if(!reasons.length)add(row,"p",label("档案未注明入选依据。","No selection basis recorded."),"mn");
+    for(const item of reasons) {
+      const p=add(row,"p",[axes[item.axis]||item.axis,item.basis,item.as_of].filter(nonempty).join(" | ")+" ");
+      sourceLink(p,item.url);
+    }
+    for(const note of list(work.observations)) {
+      if(!note||typeof note!=="object")continue;
+      if(nonempty(note.move))add(row,"h4",note.move);
+      if(nonempty(note.basis))add(row,"p",label("观察依据　","Basis: ")+note.basis);
+      if(nonempty(note.transfer))add(row,"p",label("用在自己的写作中　","Try in your writing: ")+note.transfer);
+      if(nonempty(note.origin)) {
+        const provenance={textual_cue:label("根据文中线索提取","Based on a textual cue"),supplied_reading_note:label("来自所附阅读笔记","Supplied reading note")};
+        add(row,"p",provenance[note.origin]||note.origin,"mn");
+      }
+    }
+  }
+  const gaps=list(study.selection_gaps).filter(nonempty).map(gap=>axes[gap]||gap);
+  if(gaps.length)add(panel,"p",label("尚缺入选依据　","Selection basis still missing: ")+gaps.join(label("、",", ")),"mn");
+}
+function renderBrief(brief,input) {
+  const panel=$("briefPanel");
+  function section(title,values) {
+    const items=values.filter(nonempty);
+    if(!items.length)return;
+    add(panel,"h3",title,"pt st");
+    const entries=add(panel,"ul","","beat-list");
+    items.slice(0,4).forEach(item=>add(entries,"li",item));
+    if(items.length>4) {
+      const more=add(panel,"details","");
+      add(more,"summary",label("另有 "+(items.length-4)+" 项",(items.length-4)+" more"));
+      const rest=add(more,"ul","","beat-list");
+      items.slice(4).forEach(item=>add(rest,"li",item));
+    }
+  }
+  S.lastBrief={brief,input};
+  panel.replaceChildren();
+  $("routeBadge").textContent=[brief.profile?.display_name||brief.domain_id,input.audience,input.channel].filter(Boolean).join(" | ");
+  const author=brief.author_request??brief.prompt??input.prompt;
+  if(nonempty(author)) {
+    add(panel,"h3",label("作者原话","In your words"),"pt st");
+    add(panel,"p",author,"code-box");
+  }
+  const question=list(brief.cold_read_questions).find(nonempty);
+  if(question) {
+    add(panel,"h3",label("读完再问","Read-back question"),"pt st");
+    add(panel,"p",question);
+  }
+  const mentions=list(brief.prompt_claims).map(fact=>fact?.raw_value);
+  section(label("写作要求中提到","Mentioned in your request"),mentions);
+  const hasSource=Boolean(input.evidence_text?.trim()||input.research_dossier?.evidence_text?.trim());
+  // Legacy servers reported the prompt itself as evidence when no source was supplied.
+  const facts=list(brief.locked_evidence).filter(fact=>fact?.source_label!=="author_request"&&
+    (Array.isArray(brief.prompt_claims)||hasSource||["supplied_material","research_dossier"].includes(fact?.source_label)));
+  section(label("材料中的事实","Facts from your sources"),facts.map(fact=>fact?.raw_value));
+  if(brief.demo&&hasSource)
+    add(panel,"p",label("演示版不核验材料。","Source checking is available in the local Studio."),"mn");
+  else if(mentions.length&&!hasSource&&!facts.length)
+    add(panel,"p",label("这些内容来自写作要求。可以在材料栏补充出处。","These details come from your request. Add their sources in the evidence field."),"mn");
+  const study=brief.work_study||input.research_dossier?.work_study;
+  if(study) {
+    const task=study.original_assignment||{};
+    section(label("从作品回到自己的题目","Your original assignment"),[task.topic,task.author_material_prompt,task.composition_prompt,task.readback_prompt]);
+    section(label("研读后再想想","Questions from the reading"),list(study.craft_questions));
+    if(list(study.works).length||list(study.selection_gaps).length) {
+      const sources=add(panel,"details","");
+      add(sources,"summary",label("查看本次简报的阅读依据","Reading behind this brief"));
+      renderWorks(add(sources,"div",""),{work_study:study});
+    }
+  }
+  section(label("要点","Key points"),list(brief.key_points_locked));
+  const beats=list(brief.structural_beats||brief.beats||brief.guardrails).filter(nonempty);
+  const sections=list(brief.sections).filter(s=>nonempty(s?.title));
+  const cap=brief.context_matrix?.max_para_chars;
+  if(beats.length||sections.length||brief.pipeline_role||cap) {
+    const outline=add(panel,"details","");
+    outline.open=!question&&!mentions.length&&!facts.length;
+    add(outline,"summary",label("写作结构","Writing structure"));
+    if(brief.pipeline_role)add(outline,"p",brief.pipeline_role);
+    const entries=add(outline,"ul","","beat-list");
+    beats.forEach(beat=>add(entries,"li",beat));
+    sections.forEach(s=>add(entries,"li",[s.section_id,s.title,s.word_budget?label(s.word_budget+" 字",s.word_budget+" words"):""].filter(Boolean).join(" | ")));
+    if(cap)add(outline,"p",label("每段建议不超过 "+cap+" 字符。","Suggested paragraph limit: "+cap+" characters."),"mn");
+  }
+  if(!panel.childElementCount)add(panel,"p",label("先写下这次想说的话，再点「生成简报」。","Enter your writing request, then choose Create brief."),"mn");
+}
+let briefRevision=0;
+async function showBrief(path,input) {
+  const revision=++briefRevision;
+  try {
+    const brief=await api(path,input);
+    if(revision!==briefRevision)return;
+    if(brief.domain_id)S.inferredDomain=brief.domain_id;
+    renderBrief(brief,input);
+  } catch(error) {
+    if(revision!==briefRevision)return;
+    S.lastBrief=null;
+    $("briefPanel").textContent=String(error);
+  }
+}
 const bindGutter=(rws)=>{if(!window.whRenderGutter)return;const refresh=async()=>{const xr=await api("/api/xray",{text:D(),domain_id:Ad(),source_text:Ev()});bindGutter(xr.rewrite_suggestions||xr.span_rewrites||[]);};window.whRenderGutter($("surgicalGutter"),D(),rws,async(ed,undoTxt)=>{if(undoTxt!==undefined){$("draftInput").value=undoTxt;updateCnt();await refresh();return;}await window.whApplySpanFix(api,D(),ed,async nx=>{$("draftInput").value=nx;updateCnt();await refresh();});});};
 const renderAudit=rep=>{
 S.lastAudit=rep;const bn=$("auditVerdict");bn.className="verdict-banner "+(rep.passed?"ok":"bad");
-bn.firstElementChild.textContent=rep.passed?"PASS | Gates cleared":"BLOCKED | "+(rep.blocking_reasons||[]).length+" issues";
+bn.firstElementChild.textContent=S.demo?(S.lang==="zh"?"演示措辞检查":"Demo wording check"):rep.passed?"PASS | Gates cleared":"BLOCKED | "+(rep.blocking_reasons||[]).length+" issues";
 $("auditDigest").textContent="domain="+rep.domain_id;
 const m=(rep.lint&&rep.lint.metrics)||{},cg=rep.claim_graph||(rep.evidence&&rep.evidence.claim_graph)||{};
-$("auditKpis").innerHTML=[["Hanzi",rep.lint?rep.lint.hanzi_count:0],["CV",m.sentence_cv??"-"],["Lex",m.lexical_density??"-"],["F1",cg.factuality_f1??"-"],["Facts",rep.evidence?rep.evidence.locked_facts_count:0],["Plugins",Array.isArray(rep.plugins)?rep.plugins.length:16]].map(([k,v])=>"<div class='kpi-card'><div class='kpi-label'>"+esc(k)+"</div><div class='kpi-val'>"+esc(v)+"</div></div>").join("");
+$("auditKpis").innerHTML=[["Hanzi",rep.lint?rep.lint.hanzi_count:0],["CV",m.sentence_cv??"-"],["Lex",m.lexical_density??"-"],["F1",cg.factuality_f1??"-"],["Facts",rep.evidence?.locked_facts_count??"-"],["Plugins",Array.isArray(rep.plugins)?rep.plugins.length:16]].map(([k,v])=>"<div class='kpi-card'><div class='kpi-label'>"+esc(k)+"</div><div class='kpi-val'>"+esc(v)+"</div></div>").join("");
 const all=[].concat((rep.lint&&rep.lint.findings)||[],(rep.lint&&rep.lint.plugin_findings)||[],(rep.firewall&&rep.firewall.findings)||[],(rep.evidence&&rep.evidence.findings)||[]);
 window.__whLastFindings=all;if(window.whRenderBackdrop)window.whRenderBackdrop(D(),all);
 $("findingsBox").innerHTML=all.length?all.map(f=>"<div class='finding-item "+esc(f.severity||"advisory")+"'><div class='finding-head'>["+esc(f.severity||"info")+"] "+esc(f.rule_id||f.code||"rule")+" L"+esc(f.line||1)+"</div><div class='finding-msg'>"+esc(f.message||"")+"</div>"+(f.suggestion||f.need_action?"<div class='finding-tip'>"+esc(f.suggestion||f.need_action)+"</div>":"")+"</div>").join(""):"<div class='finding-item ok'>Zero issues.</div>";
@@ -125,15 +252,58 @@ const w=(s,d)=>s.childNodes.forEach(n=>{if(n.nodeType===3){d.append(n.textConten
 };
 const TB="telemetryBox",CB="collabBox",AU="audit",Ad=()=>Dm()||"academic_paper",srcSeed=()=>Ev().trim()?[{title:"Seed",text:Ev()}]:[];
 const runTo=(box,ep,fn,tab,cb)=>async()=>{try{const r=await api(ep(),fn?fn():null);jOut(box,r);if(cb)cb(r);}catch(e){jOut(box,{error:String(e)});}if(tab)switchTab(tab);};
-const doBrief=async()=>{try{const b=await api("/api/brief",P({prompt:Pr(),domain_id:S.manual?(Dm()||null):null,audience:V("audienceSelect"),draft_text:D(),calibration_spec:S.sp,research_dossier:S.ds}));if(b.domain_id)$("domainSelect").value=b.domain_id;const mx=await api("/api/context-matrix",{domain_id:b.domain_id||Dm(),audience:V("audienceSelect"),medium:V("mediumSelect")});renderBrief({...b,matrix_max_para_chars:mx.max_para_chars,guardrails:mx.guardrails});}catch(e){$("briefPanel").textContent=String(e);}};
+const doBrief=()=>showBrief("/api/brief",P({prompt:Pr(),domain_id:chosenDomain(),audience:V("audienceSelect"),channel:V("mediumSelect"),draft_text:D(),calibration_spec:S.sp,research_dossier:S.ds}));
 const doPol=async go=>{const r=await api("/api/polish",{text:D(),domain_id:Dm()||"everyday_writing",mode:V("polishModeSelect")});S.lastPol=r.polished_text||"";$("polishOutputBox").textContent=S.lastPol;$("polishStatusText").textContent=r.invariants_verified?"INVARIANTS VERIFIED":"ROLLBACK";$("polishDeltaMeta").textContent="fixes="+(r.applied_fixes||[]).length;$("polishDiffBox").textContent=(r.unified_diff||"(no diff)")+"\nFixes: "+JSON.stringify(r.applied_fixes||[]);if(go)switchTab("polish");};
 const doAud=async()=>{try{renderAudit(await api("/api/audit",P({text:D(),strict_provenance:true,calibration_spec:S.sp,dossier:S.ds})));}catch(e){S.lastAudit=null;const b=$("auditVerdict");b.className="verdict-banner bad";b.firstElementChild.textContent=S.health?"ERROR | Request failed":"OFFLINE | Retry";$("findingsBox").textContent=String(e);jOut(TB,{error:String(e)});}switchTab(AU);};
 const doXray=runTo(TB,()=>"/api/xray",()=>({text:D(),domain_id:Ad(),source_text:Ev()}),AU,r=>bindGutter(r.rewrite_suggestions||r.span_rewrites||[]));
 const doReconCal=runTo(TB,()=>"/api/recon",()=>({topic:Pr()||"WriteHub",domain_id:Dm()||"general_prose_biz",draft_text:D(),sources:srcSeed()}),AU,r=>{if(r.calibration_spec)S.sp=r.calibration_spec;});
-const doResearch=runTo(TB,()=>"/api/research",()=>({topic:Pr()||"WriteHub",domain_id:Ad(),draft_text:D(),sources:srcSeed()}),AU,r=>{S.ds=r;if(r.calibration_spec)S.sp=r.calibration_spec;});
+let studyRevision=0;
+function attachDossier(dossier) {
+  if(dossier)S.ds=dossier;else delete S.ds;
+  $("studyClear").hidden=!dossier;
+  $("studyResult").replaceChildren();
+  $("studyStatus").textContent=dossier?label("下次生成简报时会使用这份档案。","Your next brief will use this dossier."):"";
+  if(dossier)renderWorks($("studyResult"),dossier);
+}
+async function studyWorks(mode) {
+  const revision=++studyRevision, status=$("studyStatus"), topic=V("studyTopic").trim();
+  try {
+    let dossier;
+    if(mode==="file") {
+      const file=$("studyFile").files[0];
+      if(!file)return;
+      const data=JSON.parse(await file.text());
+      dossier=Array.isArray(data?.works)?{work_study:data}:data;
+      if(!Array.isArray(dossier?.work_study?.works)&&!Array.isArray(dossier?.sources))
+        throw new Error(label("请选择包含作品记录或来源的研究档案。","Choose a dossier with works or sources."));
+    } else {
+      const live=mode==="web", passage=V("studyText"), author=Pr().trim();
+      if(live&&!topic){status.textContent=label("先填写要公开检索的主题。","Enter the topic to search publicly.");$("studyTopic").focus();return;}
+      if(!live&&!passage.trim()){status.textContent=label("请粘贴要研读的作品选段，或导入研究档案。","Paste a passage to study or import a dossier.");$("studyText").focus();return;}
+      if(S.demo){status.textContent=label("演示版可导入档案；检索和研读材料请使用本地 Studio。","Import a dossier here, or use the local Studio to search and study material.");return;}
+      status.textContent=live?label("正在检索作品…","Searching for works…"):label("正在研读材料…","Reading supplied material…");
+      let domain=chosenDomain();
+      const context=author||D().trim()||(!topic&&!live?passage.trim():"");
+      if(!domain&&context){
+        const route=await api("/api/route",{prompt:context,channel:V("mediumSelect")});
+        if(revision!==studyRevision)return;
+        if(route.matched_by!=="default_fallback")domain=route.domain_id;
+      }
+      // With no explicit or inferred genre, research routes its own topic locally.
+      dossier=await api("/api/research",{topic:live?topic:(topic||author||label("已填材料","Supplied material")),domain_id:domain,allow_live_web:live,
+        sources:live?[]:[{title:topic||label("所贴作品选段","Supplied passage"),text:passage,reading_scope:"excerpt",source_role:"exemplar"}]});
+      if(!Array.isArray(dossier.work_study?.works)&&!Array.isArray(dossier.sources))
+        throw new Error(label("本次研究未返回作品档案。","Research returned no dossier."));
+    }
+    if(revision===studyRevision)attachDossier(dossier);
+  } catch(error) {
+    if(revision===studyRevision)status.textContent=String(error.message||error);
+  }
+}
+const doResearch=()=>{switchTab("studio");$("studyTools").open=true;$("studyTopic").focus();};
 const doManuscript=runTo(TB,()=>"/api/manuscript",()=>({domain_id:Ad(),files:{"chapter1.md":D()||"# Draft","notes.md":Ev()||""}}),AU);
 const doDer=async()=>{const r=await api("/api/derive",{master_text:D(),evidence_text:Ev(),targets:TGTS.map(x=>x[0]),wechat_theme:V("wechatThemeSelect")});S.derived={};(r.artifacts||[]).forEach(a=>{S.derived[a.target]=a;});renderDerive(S.tgt);switchTab("derive");};
-const preset=k=>{const p=PRESETS[k];if(!p)return;delete S.sp;delete S.ds;[$("promptInput").value,$("domainSelect").value,$("audienceSelect").value,$("mediumSelect").value,$("evidenceInput").value,$("draftInput").value]=p;S.manual=true;updateCnt();doBrief();};
+const preset=k=>{const p=PRESETS[k];if(!p)return;delete S.sp;++studyRevision;attachDossier(null);$("studyFile").value="";$("studyTopic").value="";$("studyText").value="";[$("promptInput").value,$("domainSelect").value,$("audienceSelect").value,$("mediumSelect").value,$("evidenceInput").value,$("draftInput").value]=p;updateCnt();doBrief();};
 function openCmd(){
 const dlg=$("cmdDialog"),lst=$("cmdList"),acts=[["Write",()=>switchTab("studio")],["Polish",()=>switchTab("polish")],["Audit",doAud],["X-Ray",doXray],["Recon Rubric",doReconCal],["Deep Research",doResearch],["Manuscript",doManuscript],["14 Derive",doDer],["40 Recipes",()=>switchTab("recipes")],["Bench 100x",()=>$("btnRunBench").click()],["Modules",()=>$("btnRefreshModules").click()],["Theme",()=>$("btnThemeToggle").click()],["Language",()=>$("btnLangToggle").click()]];
 const r=f=>{lst.innerHTML="";acts.filter(([n])=>!f||n.toLowerCase().includes(f.toLowerCase())).forEach(([n,fn])=>{const b=ce("button");b.type="button";b.className="cmd-item";b.textContent=n;b.onclick=()=>{dlg.close();fn();};lst.appendChild(b);});};
@@ -144,24 +314,28 @@ qa("[data-i18n]").forEach(e=>{EN[e.dataset.i18n]=e.textContent;});
 Object.entries(OPTS).forEach(([id,csv])=>{$(id).innerHTML=csv.split(",").map(v=>"<option>"+v+"</option>").join("");});
 $("deriveTabs").innerHTML=TGTS.map(([k,l],i)=>"<button class='b bs"+(i?"":" bp")+"' data-target='"+k+"' type='button'>"+l+"</button>").join("");
 renderDomains();renderRecipes();applyI18n();
+$("studyLocal").onclick=()=>studyWorks("local");
+$("studyWeb").onclick=()=>studyWorks("web");
+$("studyFile").onchange=()=>studyWorks("file");
+$("studyClear").onclick=()=>{++studyRevision;attachDossier(null);$("studyFile").value="";};
 qa(".nav-tab").forEach(b=>{b.onclick=()=>switchTab(b.dataset.tab);});
 qa("#deriveTabs button").forEach(b=>{b.onclick=()=>renderDerive(b.dataset.target);});
 $("btnThemeToggle").onclick=()=>{S.theme=S.theme==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",S.theme);applyI18n();};
 $("btnLangToggle").onclick=()=>{S.lang=S.lang==="zh"?"en":"zh";applyI18n();};
 $("btnCmdPalette").onclick=openCmd;$("btnCloseCmd").onclick=()=>$("cmdDialog").close();
 window.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openCmd();}});
-$("promptInput").oninput=()=>{S.manual=false;$("routeBadge").textContent="";};$("domainSelect").onchange=()=>{S.manual=true;};$("draftInput").oninput=updateCnt;$("recipeFilterInput").oninput=e=>renderRecipes(e.target.value);
+$("domainSelect").onchange=$("promptInput").oninput=()=>{$("routeBadge").textContent="";};$("draftInput").oninput=updateCnt;$("recipeFilterInput").oninput=e=>renderRecipes(e.target.value);
 if(window.whBindCanvasSync)window.whBindCanvasSync($("draftInput"),$("draftBackdrop"));
 const toggleMod=async m=>{try{const tr=await api("/api/modules",{action:m.state==="READY"?"disable":"enable",module_id:m.id});jOut(CB,tr);await loadMods();}catch(e){jOut(CB,{error:String(e)});}};
 const loadMods=async()=>{try{const mr=await api("/api/modules",null);jOut(CB,mr);if(window.whRenderModules)window.whRenderModules($("moduleSwitchboard"),mr,toggleMod);}catch(e){jOut(CB,{error:String(e)});}};
 $("btnRefreshModules").onclick=loadMods;
 [["btnClaimGraph","/api/claim-graph",()=>P({draft_text:D(),strict_provenance:true}),TB],["btnRunArena","/api/arena",()=>P({variants:[V("arenaVarA"),V("arenaVarB")]}),"arenaOutputBox"],["btnCompileFunnel","/api/arena",()=>P({product_summary:Pr()||V("arenaVarA")}),"arenaOutputBox"],["btnExtractVoice","/api/voice-dna",()=>({text:V("voiceSampleInput")||D(),domain_id:Dm()}),"voiceResultBox"],["btnLearnDiff","/api/learn-diff",()=>({before_text:V("diffBeforeInput"),after_text:V("diffAfterInput"),domain_id:Dm()}),"learnDiffBox"],["btnSyncAnchorWheel","/api/learn-diff",()=>({from_anchor_wheel:true,domain_id:Dm()}),"learnDiffBox"],["btnSearchMem",null,null,"memOutputBox"],["btnRunBench","/api/bench?iterations=40",null,CB],["btnBuildHandoff","/api/collab/handoff",()=>P({text:D()}),CB],["btnViewA2A","/.well-known/agent-card.json",null,CB],["btnViewOtlp","/api/traces/otlp",null,CB]].forEach(([id,u,fn,o])=>{$(id).onclick=runTo(o,()=>u||"/api/memories?q="+encodeURIComponent(V("memQueryInput")||""),fn);});
-[["btnAutoRoute",async()=>{const r=await api("/api/route",{prompt:Pr()});if(r.domain_id){$("domainSelect").value=r.domain_id;S.manual=true;}$("routeBadge").textContent=r.domain_id;}],["btnCompileBrief",doBrief],["btnRunAudit",doAud],["btnQuickPolish",()=>doPol(true)],["btnRunPolish",()=>doPol(false)],["btnApplyPolish",()=>{if(S.lastPol){$("draftInput").value=S.lastPol;updateCnt();switchTab("studio");}}],["btnReAudit",doAud],["btnRunXray",doXray],["btnReconCal",doReconCal],["btnDeepRes",doResearch],["btnManuscript",doManuscript],["btnDeriveNow",doDer],["btnEveryday",async()=>{const r=await api("/api/everyday",{prompt:Pr()||"回复",recipient:V("recipientSelect"),key_points:Ev()});$("domainSelect").value="everyday_writing";S.manual=true;renderBrief(r);}],["btnPlanLongform",async()=>renderBrief(await api("/api/plan-longform",P({prompt:Pr()||"Longform",domain_id:S.manual?Dm():null,target_words:+V("targetWordsInput")||3000})))],["btnHandoffFromAudit",runTo(CB,()=>"/api/collab/handoff",()=>P({text:D()}),"recipes")],["btnCopyDerived",async()=>{const t=$("deriveSourceBox").textContent||"",b=$("btnCopyDerived"),o=b.textContent;if(navigator.clipboard&&t)await navigator.clipboard.writeText(t).catch(e=>{console.warn(e);});b.textContent="OK";setTimeout(()=>{b.textContent=o;},1000);}],["btnRefreshFed",async()=>{const h=await api("/health",null);S.health=h.ok?h:null;setPill();jOut(CB,h);}]].forEach(([id,fn])=>{$(id).onclick=fn;});
+[["btnAutoRoute",async()=>{$("domainSelect").value="";const prompt=Pr().trim()||D().trim()||V("studyTopic").trim();const r=await api("/api/route",{prompt,channel:V("mediumSelect")});if(!chosenDomain()){S.inferredDomain=r.domain_id;$("routeBadge").textContent=r.domain_id;}}],["btnCompileBrief",doBrief],["btnRunAudit",doAud],["btnQuickPolish",()=>doPol(true)],["btnRunPolish",()=>doPol(false)],["btnApplyPolish",()=>{if(S.lastPol){$("draftInput").value=S.lastPol;updateCnt();switchTab("studio");}}],["btnReAudit",doAud],["btnRunXray",doXray],["btnReconCal",doReconCal],["btnDeepRes",doResearch],["btnManuscript",doManuscript],["btnDeriveNow",doDer],["btnEveryday",()=>{$("domainSelect").value="everyday_writing";return showBrief("/api/everyday",{prompt:Pr(),recipient:V("recipientSelect"),key_points:Ev()});}],["btnPlanLongform",()=>showBrief("/api/plan-longform",P({prompt:Pr(),domain_id:chosenDomain(),target_words:+V("targetWordsInput")||3000}))],["btnHandoffFromAudit",runTo(CB,()=>"/api/collab/handoff",()=>P({text:D()}),"recipes")],["btnCopyDerived",async()=>{const t=$("deriveSourceBox").textContent||"",b=$("btnCopyDerived"),o=b.textContent;if(navigator.clipboard&&t)await navigator.clipboard.writeText(t).catch(e=>{console.warn(e);});b.textContent="OK";setTimeout(()=>{b.textContent=o;},1000);}],["btnRefreshFed",async()=>{const h=await api("/health",null);S.health=h.ok?h:null;setPill();jOut(CB,h);}]].forEach(([id,fn])=>{$(id).onclick=fn;});
 "Wechat,Academic,Patent,Listing,Everyday,Novel".split(",").forEach(k=>{$("preset"+k).onclick=()=>preset(k.toLowerCase());});
 window.addEventListener("message",ev=>{if(ev.data&&ev.data.method==="ui/initialize")window.parent.postMessage({jsonrpc:"2.0",id:ev.data.id,result:{ready:true,version:"4.0.0"}},"*");});
 if(!S.demo){try{const[h,d,r,mr]=await Promise.all([fetch("/health").then(x=>x.json()),fetch("/api/domains").then(x=>x.json()),fetch("/api/recipes").then(x=>x.json()),fetch("/api/modules").then(x=>x.json())]);S.health=h;if(Array.isArray(d.domains)&&d.domains.length){S.domains=d.domains;renderDomains();}if(Array.isArray(r.recipes)&&r.recipes.length){S.recipes=r.recipes;renderRecipes();}if(mr&&window.whRenderModules)window.whRenderModules($("moduleSwitchboard"),mr,toggleMod);jOut(CB,h);}catch(err){console.warn("offline:",err);S.health=null;}}
 else{loadMods();}
-setPill();preset("wechat");
+setPill();updateCnt();
 }
 boot();
 })();

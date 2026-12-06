@@ -7,18 +7,15 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact, EvidenceLedger
 from ..kernel.fast_core import strip_frontmatter
 from ..kernel.module_bus import get_slot_provider, invoke_capability, load_optional_module
 
-MODULE_MANIFEST = {
-    "id": "deriver",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:derive_multi_views"],
-    "uses_slots": ["docx_renderer", "visual_card_renderer", "pdf_typesetter"],
-    "fallback": "partial_views",
-}
+MODULE_MANIFEST = module_manifest(
+    "deriver", "surface", fallback="partial_views",
+    uses_slots=["docx_renderer", "visual_card_renderer", "pdf_typesetter"],
+)
 
 _TARGETS = (
     "wechat", "xhs", "short_video", "srt", "slides", "academic_abstract",

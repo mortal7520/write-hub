@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from writehub.claim_graph import build_claim_evidence_graph
+from writehub.evidence_lock import extract_evidence_ledger, verify_against_evidence
 from writehub.dynamic_rubric import evaluate_against_standard, induce_dynamic_standard
 
 
@@ -34,6 +35,22 @@ class ClaimGraphAndRubricV4Tests(unittest.TestCase):
             "Baseline latency 120ms; v4 latency 15ms.",
         )
         self.assertFalse(arith_bad["passed"])
+
+    def test_grouped_amounts_are_distinct_from_standalone_counts(self):
+        locked = extract_evidence_ledger("Budget $1200. Retain 1000%.")
+        for amount in ("$1,200", "1,200 USD"):
+            draft = f"Budget {amount}. Retain 1,000%."
+            with self.subTest(amount=amount):
+                self.assertEqual(extract_evidence_ledger(draft).numbers, [])
+                report = verify_against_evidence(draft, locked, require_anchor_retention=True)
+                self.assertTrue(report["passed"], report)
+                extra = draft + " Count 1,200. Processed 1,000 files."
+                report = verify_against_evidence(extra, locked, require_anchor_retention=True)
+                self.assertFalse(report["passed"])
+                self.assertCountEqual(report["ungrounded_claims"], ["1,200", "1,000 files"])
+        dossier = extract_evidence_ledger("$1,200; 1,000%; 1,000 files; $1,200; 1,200.")
+        self.assertEqual(dossier.numbers, ["1,000 files", "1,200"])
+        self.assertTrue(verify_against_evidence("Total 1,200. Processed 1,000 files.", dossier)["passed"])
 
     def test_dynamic_rubric_rejects_gibberish_and_recap_bloat(self) -> None:
         ex = [

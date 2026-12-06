@@ -4,23 +4,17 @@ from __future__ import annotations
 import json
 import re
 from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
+from ..kernel._cap_handlers import module_manifest
 from ..kernel._quant import QUANTITY_RE, canonicalize_unit, parse_number_float, values_close
 from ..kernel.contracts import EvidenceFact, EvidenceLedger, FactDriftFinding
 from ..kernel.fast_core import WS_RE
 
-MODULE_MANIFEST = {
-    "id": "evidence_lock",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['evidence_lock:extract_ledger', 'evidence_lock:verify', 'evidence_lock:gaps_markdown'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("evidence_lock", "plugin", fallback="skip_in_audit")
 
-_PCT_RE = re.compile(r"(?<![A-Za-z0-9_./\-−])[+\-−]?\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?%")
+_PCT_RE = re.compile(r"(?<![A-Za-z0-9_./\-−])[+\-−]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%")
 _CURR_RE = re.compile(
-    r"(?<![A-Za-z0-9_./\-−])(?:[+\-−]?\s*[¥$€£]\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[万亿])?"
-    r"|[+\-−]?\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[万亿])?\s*(?:元|美元|欧元|英镑|USD|RMB|CNY|EUR|GBP)\b)",
+    r"(?<![A-Za-z0-9_./\-−])(?:[+\-−]?\s*[¥$€£]\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*[万亿])?"
+    r"|[+\-−]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*[万亿])?\s*(?:元|美元|欧元|英镑|USD|RMB|CNY|EUR|GBP)\b)",
     re.I,
 )
 _VER_RE = re.compile(r"\bv?\d+\.\d+(?:\.\d+)?\b", re.I)
@@ -34,7 +28,6 @@ _NUM_UNIT_RE = re.compile(
 _DATE_RE = re.compile(r"\b(?:19|20)\d{2}(?:[-/.]\d{1,2}(?:[-/.]\d{1,2})?)?\b")
 _URL_RE = re.compile(r"https?://[^\s)>\]\"']+")
 _HTTP_RE = re.compile(r"\bHTTP\s*[1-5]\d{2}\b", re.I)
-_DIGITS_RE = re.compile(r"\d+(?:\.\d+)?")
 
 
 def _canon_pair(raw_val: str) -> Tuple[Optional[float], str]:
@@ -97,21 +90,37 @@ def extract_evidence_ledger(source_text: str, source_label: str = "brief") -> Ev
     stripped = source_text.strip()
     if stripped.startswith(("{", "[")):
         try:
-            if isinstance((obj := json.loads(stripped)), Mapping):
-                for item in obj.get("facts", ()):
+            if (isinstance((obj := json.loads(stripped)), Mapping) and isinstance(obj.get("facts"), list)
+                    and all(isinstance(f, Mapping) and ("value" in f or "raw_value" in f) for f in obj["facts"])):
+                for item in obj["facts"]:
                     if isinstance(item, Mapping) and (raw := str(item.get("value", item.get("raw_value", ""))).strip()):
                         _add(str(item.get("kind", "number_unit")).strip(), raw, str(item.get("context", source_label)))
+                # Titles, IDs and surrounding notes are metadata, not additional source facts.
+                return ledger
         except (ValueError, TypeError) as exc:
             _ = exc  # Fall back to deterministic regex extraction on bracketed prose.
-    for kind, pat in (("url", _URL_RE), ("http_code", _HTTP_RE), ("percentage", _PCT_RE), ("currency", _CURR_RE), ("version", _VER_RE), ("date", _DATE_RE), ("number_unit", _NUM_UNIT_RE)):
-        for m in pat.finditer(source_text):
-            if kind == "number_unit" and any(x in m.group(0) for x in ("%", "$", "¥", "€", "£")):
-                continue
-            _add(kind, m.group(0), source_text[max(0, m.start() - 60) : min(len(source_text), m.end() + 60)].replace("\n", " ").strip())
+    def add_match(kind: str, match: re.Match[str]) -> None:
+        context = source_text[max(0, match.start() - 60):match.end() + 60].replace("\n", " ").strip()
+        _add(kind, match.group(), context)
+
+    typed_spans = []
+    for kind, pat in (("url", _URL_RE), ("http_code", _HTTP_RE), ("percentage", _PCT_RE), ("currency", _CURR_RE), ("version", _VER_RE), ("date", _DATE_RE)):
+        for match in pat.finditer(source_text):
+            if kind in ("currency", "percentage"):
+                typed_spans.append(match.span())
+            add_match(kind, match)
+
+    # A formatted amount supplies one typed fact. The same digits elsewhere can be a separate count.
+    spans = iter(sorted(typed_spans))
+    span = next(spans, None)
+    for match in _NUM_UNIT_RE.finditer(source_text):
+        while span is not None and span[1] <= match.start():
+            span = next(spans, None)
+        if span is None or match.end() <= span[0]:
+            add_match("number_unit", match)
     return ledger
 def verify_against_evidence(draft_text: str, ledger: EvidenceLedger, *, strict_provenance: bool = True, require_anchor_retention: bool = False) -> Dict[str, Any]:
     findings, unlocks = [], []
-    d_norm = WS_RE.sub("", draft_text).lower()
     d_led = extract_evidence_ledger(draft_text, source_label="draft")
     ev_ctx = " ".join(f.context for f in ledger.facts).lower()
     d_low = draft_text.lower()
@@ -121,19 +130,12 @@ def verify_against_evidence(draft_text: str, ledger: EvidenceLedger, *, strict_p
             findings.append(FactDriftFinding("claim-inflation", "blocking", f"Unsupported claim '{term}' not in EvidenceLedger.", observed=term, need_action=na))
             unlocks.append(na)
     locked_pairs: List[Tuple[str, Optional[float], str]] = [(f.kind, *_canon_pair(f.raw_value)) for f in ledger.facts]
-    derived_pairs = _derived_ledger_quantities(ledger)
-    d_curr_pairs = [_canon_pair(df.raw_value) for df in d_led.facts if df.kind == "currency"]
+    derived_pairs = None
+    protected = {"currency", "percentage", "http_code"}
+    draft_anchors = {(fact.kind, *_canon_pair(fact.raw_value)) for fact in d_led.facts if fact.kind in protected}
     missing: List[str] = []
     for fact in ledger.facts:
-        if fact.kind not in ("currency", "percentage", "http_code"):
-            continue
-        fv, fu = _canon_pair(fact.raw_value)
-        dm = _DIGITS_RE.search(fact.normalized)
-        curr_ok = fact.kind == "currency" and (
-            (fv is not None and any(dv is not None and du == fu and values_close(fv, dv) for dv, du in d_curr_pairs))
-            or (dm is not None and dm.group(0) in d_norm)
-        )
-        if fact.normalized not in d_norm and not curr_ok:
+        if fact.kind in protected and (fact.kind, *_canon_pair(fact.raw_value)) not in draft_anchors:
             missing.append(fact.raw_value)
             findings.append(FactDriftFinding("dropped-anchor-fact", "blocking" if require_anchor_retention else "advisory", f"Locked fact '{fact.raw_value}' ({fact.kind}) absent from draft.", expected=fact.raw_value, need_action=f"[NEED: 确认是否省略已锁定事实 {fact.raw_value}]"))
     ungrounded: List[str] = []
@@ -146,7 +148,11 @@ def verify_against_evidence(draft_text: str, ledger: EvidenceLedger, *, strict_p
             matched = any(
                 lv is not None and _units_compat(du, lu) and values_close(dv, lv)
                 for _, lv, lu in locked_pairs
-            ) or any(du == d_u and values_close(dv, d_v, rel_tol=0.03) for d_v, d_u in derived_pairs)
+            )
+            if not matched and du in ("x", "%"):
+                if derived_pairs is None:
+                    derived_pairs = _derived_ledger_quantities(ledger)
+                matched = any(du == d_u and values_close(dv, d_v, rel_tol=0.03) for d_v, d_u in derived_pairs)
         else:
             matched = any(df.normalized == WS_RE.sub("", lf.raw_value).lower() for lf in ledger.facts if lf.kind == df.kind)
         if not matched:

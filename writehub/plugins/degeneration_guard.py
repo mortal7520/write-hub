@@ -3,17 +3,11 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import QUOTE_STRIP_RE, WS_RE, compile_trie_regex, get_ir, mk_fnd
 
-MODULE_MANIFEST = {
-    "id": "degeneration_guard",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['degeneration_guard:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("degeneration_guard", "plugin", fallback="skip_in_audit")
 
 _ZW_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
 _TRACE_RE = re.compile(r"(?:<\s*(?:thinking|analysis|reasoning|scratchpad)\b[^>]*>|oaicite|contentReference\[oaicite|【\d+†source】|\[citation:)", re.I)

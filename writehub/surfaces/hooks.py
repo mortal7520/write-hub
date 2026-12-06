@@ -11,16 +11,10 @@ import threading
 import urllib.request
 from typing import Any, Dict, List, Mapping, Optional
 
+from ..kernel._cap_handlers import module_manifest
 from .. import __version__
 
-MODULE_MANIFEST = {
-    "id": "hooks",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:run_hook"],
-    "uses_slots": [],
-    "fallback": "fail_open_noop",
-}
+MODULE_MANIFEST = module_manifest("hooks", "surface", fallback="fail_open_noop")
 
 _PROSE_EXTS = {".md", ".mdx", ".qmd", ".typ", ".tex", ".rst", ".txt", ".html", ".htm"}
 

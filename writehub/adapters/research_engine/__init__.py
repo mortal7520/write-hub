@@ -10,21 +10,22 @@ import shutil
 import subprocess
 import urllib.parse
 import urllib.request
+from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from ..kernel.contracts import SCHEMA_VERSION
-from ..kernel.fast_core import mk_fnd, parse_doc
-from ..kernel.module_bus import invoke_capability
-from ..kernel.registry import get_domain, route_task
+from ...kernel._cap_handlers import module_manifest
+from ...kernel.contracts import SCHEMA_VERSION
+from ...kernel.fast_core import mk_fnd, parse_doc
+from ...kernel.module_bus import invoke_capability
+from ...kernel.registry import get_domain, route_task
+from ._research_sources import _fiction_role, _identify_passage, _norm_sources, _parse_ar_json, _passage_priority
+from ._work_study import build_work_study
 
-MODULE_MANIFEST = {
-    "id": "research_engine",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ["research_engine:recon", "research_engine:dossier", "research_engine:audit"],
-    "uses_slots": ["search_crawl", "citation_index"],
-    "fallback": "offline_gap_plan",
-}
+MODULE_MANIFEST = module_manifest(
+    "research_engine", "adapter", fallback="offline_gap_plan",
+    uses_slots=["search_crawl", "citation_index"],
+)
 
 _QUANT_RE = re.compile(
     r"([A-Za-z\u4e00-\u9fff][A-Za-z0-9_\u4e00-\u9fff-]{1,20})\s*(?:is|was|are|reached|achieved|measured|at|=|为|达|仅|约)?\s*([-+]?\d+(?:\.\d+)?)\s*(%|ms|s|MB|GB|TB|x|倍|fps|req/s)\b",
@@ -93,41 +94,28 @@ def _induce_standard_bus(
 
 def build_recon_queries(topic_or_prompt: str, *, domain_id: Optional[str] = None, draft_text: str = "", perspectives: Sequence[str] = ()) -> List[Dict[str, str]]:
     prof = get_domain(str(route_task(topic_or_prompt or draft_text, explicit_domain=domain_id)["domain_id"]))
-    cl = re.sub(r"\s+", " ", topic_or_prompt.strip())[:140]
+    cl = re.sub(r"\s+", " ", (topic_or_prompt or draft_text).strip())[:140]
+    form = prof.display_name
+    year = date.today().year
+    prefix = f"{cl} {form}"
     qs = [
-        {"angle": "baseline_exemplar", "query": f"{cl} benchmark OR exemplar OR survey" if prof.language == "en" else f"{cl} 标杆案例 综述 规范"},
+        {"angle": "baseline_exemplar", "query": f"{prefix} representative works editorial selection" if prof.language == "en" else f"{prefix} 代表作 编辑精选 评选理由"},
+        {"angle": "frontier", "query": f"{prefix} emerging approaches primary examples" if prof.language == "en" else f"{prefix} 新兴写法 先锋作品 原文"},
+        {"angle": "recent", "query": f"{prefix} newly published {year} publication date" if prof.language == "en" else f"{prefix} {year} 新作 首发日期"},
+        {"angle": "popular", "query": f"{prefix} audience chart ranking period methodology" if prof.language == "en" else f"{prefix} 受众榜单 平台 统计周期 排名口径"},
+        {"angle": "counter_exemplar", "query": f"{prefix} poorly received examples editorial critique" if prof.language == "en" else f"{prefix} 失败案例 评论 反例"},
         {"angle": "primary_evidence", "query": f"{cl} dataset evaluation methodology reproducible" if prof.language == "en" else f"{cl} 实验数据 评测方法 官方文档"},
         {"angle": "counter_evidence", "query": f"{cl} limitations failure modes rebuttal critique" if prof.language == "en" else f"{cl} 局限性 反例 质疑 边界条件"},
     ] + [{"angle": f"perspective:{str(p).strip()[:32]}", "query": f"{cl} {str(p).strip()}"} for p in list(perspectives)[:2]]
+    if prof.domain_id.startswith("novel_"):
+        terms = "出版社 授权节选 正文 第一章" if re.search(r"[\u4e00-\u9fff]", cl) else "publisher authorized excerpt first chapter"
+        qs.insert(0, {"angle": "primary_passage", "query": f"{cl} {terms}"})
     seen: set[str] = set()
     for ent, num, unit in _QUANT_RE.findall(draft_text)[:6]:
         if (k := f"{ent.lower()}:{unit.lower()}") not in seen:
             seen.add(k)
             qs.append({"angle": "claim_verification", "query": f"{cl} {ent} {num}{unit} benchmark verify"})
     return qs
-
-
-def _norm_sources(raw: Sequence[Any]) -> List[Dict[str, Any]]:
-    out, seen = [], set()
-    for i, item in enumerate(raw, start=1):
-        if isinstance(item, str) and item.strip():
-            t = item.strip()
-            d: Dict[str, Any] = {"title": t.splitlines()[0][:96], "url": "", "snippet": t, "text": t, "source_type": "inline_text", "year": 2026, "authors": ["Unknown"], "venue": "Inline", "citations_count": 0}
-        elif isinstance(item, Mapping):
-            tit, url = str(item.get("title") or item.get("name") or f"Source {i}").strip(), str(item.get("url") or item.get("link") or "").strip()
-            body = str(item.get("text") or item.get("abstract") or item.get("snippet") or item.get("description") or "").strip()
-            if not (tit or body or url):
-                continue
-            d = {"title": tit, "url": url, "snippet": str(item.get("snippet") or body[:320]).strip(), "text": body or tit, "source_type": str(item.get("source_type") or item.get("kind") or "external"), "year": int(item.get("year") or 2026), "authors": list(item.get("authors") or ["Anon"]), "venue": str(item.get("venue") or item.get("source") or "Web"), "citations_count": int(item.get("citations_count") or item.get("stars") or 0)}
-        else:
-            continue
-        if (sig := (d["url"] or d["title"]).lower().strip()) in seen:
-            continue
-        seen.add(sig)
-        idx = len(out) + 1
-        ck = re.sub(r"[^a-z0-9]", "", (str(d["authors"][0]).split()[-1] if d["authors"] else "src").lower())[:12] + f"{d['year']}s{idx}"
-        out.append({**d, "source_id": f"S{idx}", "cite_key": ck})
-    return out
 
 
 def _fetch_json(url: str) -> Optional[Dict[str, Any]]:
@@ -146,37 +134,14 @@ def _oa_abs(inv: Any) -> str:
     return " ".join(slots[i] for i in sorted(slots))[:1200]
 
 
-def _ar_authors(it: Mapping[str, Any]) -> List[str]:
-    if isinstance(it.get("authors"), list) and it["authors"]:
-        return [str(a) for a in it["authors"] if str(a or "").strip()]
-    if isinstance(it.get("author"), list):
-        out = [f"{a.get('given', '')} {a.get('family', '')}".strip() or str(a.get("name", "")) for a in it["author"] if isinstance(a, Mapping)]
-        return [x for x in out if x] or ["Anon"]
-    return ["Anon"]
-
-
-def _parse_ar_json(data: Any, plat: str) -> List[Dict[str, Any]]:
-    rows = data if isinstance(data, list) else (data.get("data") or data.get("results") or data.get("items") or [])
-    out: List[Dict[str, Any]] = []
-    for it in rows:
-        if isinstance(it, Mapping):
-            ym = re.search(r"\b(19|20)\d{2}\b", str(it.get("year") or it.get("published") or ""))
-            snip = str(it.get("snippet") or it.get("content") or it.get("abstract") or "").strip()
-            txt = str(it.get("text") or snip or it.get("title") or "").strip()
-            out.append({
-                "title": it.get("title", ""), "url": it.get("url", ""), "snippet": snip, "text": txt,
-                "source_type": "academic_paper" if (it.get("platform") == "papers" or plat == "papers") else "agent_reach",
-                "year": int(ym.group(0)) if ym else 2026, "authors": _ar_authors(it),
-                "venue": str(it.get("venue") or it.get("publisher") or it.get("platform") or "Web"),
-            })
-    return out
-
-
 def _search_agent_reach(query: str, lim: str, plat: str) -> Tuple[List[Dict[str, Any]], List[str]]:
     sb_env = os.environ.get("WRITEHUB_SEARCH_BIN", "").strip()
     sb = sb_env or shutil.which("agent-reach") or ""
     if not sb:
         return [], []
+    if sb.lower().endswith((".cmd", ".bat")):
+        # Dispatch keywords through Windows batch wrappers without shell syntax.
+        query = re.sub(r'["%!&|<>^()\r\n]', " ", query)
     try:
         pr = subprocess.run([sb, "search", plat, query, "--limit", lim], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=18, shell=False)
         if pr.returncode != 0 and sb_env:
@@ -191,31 +156,39 @@ def _search_agent_reach(query: str, lim: str, plat: str) -> Tuple[List[Dict[str,
             for ln in pr.stdout.splitlines():
                 if "http" in ln:
                     um = re.search(r"https?://\S+", ln)
-                    rows.append({"title": ln[:80], "url": um.group(0) if um else "", "snippet": ln, "source_type": "agent_reach"})
+                    if um:
+                        rows.append({"title": ln[:80], "url": um.group(0), "source_type": "agent_reach"})
             return rows, (["agent-reach-text"] if rows else [])
     except Exception as exc:
         _ = exc
         return [], []
 
 
-def _search_public_apis(query: str, max_results: int) -> Tuple[List[Dict[str, Any]], List[str]]:
+def _search_public_apis(query: str, max_results: int, family: str = "general") -> Tuple[List[Dict[str, Any]], List[str]]:
     res: List[Dict[str, Any]] = []
     prov: List[str] = []
     qe = urllib.parse.quote(query)
-    oa = _fetch_json(f"https://api.openalex.org/works?search={qe}&per-page={min(5, max_results)}")
+    oa = _fetch_json(f"https://api.openalex.org/works?search={qe}&per-page={min(5, max_results)}") if family in ("academic_ip", "tech_dev", "med_edu_l10n") else None
     if oa and isinstance(oa.get("results"), list):
         prov.append("openalex")
         for w in oa["results"]:
             if isinstance(w, Mapping):
                 auths = [str((a.get("author") or {}).get("display_name") or "") for a in (w.get("authorships") or [])[:3] if isinstance(a, Mapping)]
                 ven = (((w.get("primary_location") or {}).get("source") or {}).get("display_name")) or "OpenAlex"
-                res.append({"title": w.get("title") or "Untitled", "url": w.get("doi") or w.get("id") or "", "text": _oa_abs(w.get("abstract_inverted_index")) or str(w.get("title") or ""), "source_type": "academic_paper", "year": int(w.get("publication_year") or 2026), "authors": [a for a in auths if a] or ["Unknown"], "venue": str(ven), "citations_count": int(w.get("cited_by_count") or 0)})
-    gh = _fetch_json(f"https://api.github.com/search/repositories?q={qe}&per_page=3")
+                res.append({"title": w.get("title") or "Untitled", "url": w.get("doi") or w.get("id") or "", "abstract": _oa_abs(w.get("abstract_inverted_index")), "source_type": "academic_paper", "year": w.get("publication_year"), "published_at": w.get("publication_date"), "authors": [a for a in auths if a] or ["Unknown"], "venue": str(ven), "citations_count": w.get("cited_by_count")})
+                try:
+                    published = date.fromisoformat(w.get("publication_date") or "")
+                except (TypeError, ValueError):
+                    continue
+                if w.get("id") and 0 <= (date.today() - published).days <= 365:
+                    res[-1]["selection_evidence"] = [{"axis": "recent", "basis": f"OpenAlex publication date {published} falls within the past 365 days.",
+                                                      "url": w["id"], "as_of": date.today().isoformat()}]
+    gh = _fetch_json(f"https://api.github.com/search/repositories?q={qe}&per_page=3") if family == "tech_dev" else None
     if gh and isinstance(gh.get("items"), list):
         prov.append("github")
         for g in gh["items"]:
             if isinstance(g, Mapping):
-                res.append({"title": g.get("full_name") or "GitHub", "url": g.get("html_url") or "", "text": str(g.get("description") or g.get("full_name") or ""), "source_type": "github_repo", "year": int(str(g.get("pushed_at") or "2026")[:4] or 2026), "authors": [str((g.get("owner") or {}).get("login") or "oss")], "venue": "GitHub", "citations_count": int(g.get("stargazers_count") or 0)})
+                res.append({"title": g.get("full_name") or "GitHub", "url": g.get("html_url") or "", "snippet": g.get("description") or "", "source_type": "github_repo", "published_at": g.get("created_at"), "updated_at": g.get("pushed_at"), "authors": [str((g.get("owner") or {}).get("login") or "oss")], "venue": "GitHub", "stars": g.get("stargazers_count"), "observed_at": date.today().isoformat()})
     return res, prov
 
 
@@ -224,17 +197,64 @@ def _live_search(query: str, max_results: int = 5, *, family: str = "general") -
     plat = "papers" if family == "academic_ip" else "web"
     res, prov = _search_agent_reach(query, lim, plat)
     if len(res) < max_results:
-        api_res, api_prov = _search_public_apis(query, max_results)
+        api_res, api_prov = _search_public_apis(query, max_results, family)
         res.extend(api_res)
         prov.extend(api_prov)
     return res[:max_results], prov
 
 
+def _gather(queries, profile, limit, raw, providers):
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        results = workers.map(lambda q: _live_search(q["query"], max_results=limit, family=profile.family), queries)
+        for q, (rows, used) in zip(queries, results):
+            angle = q["angle"]
+            role = ("exemplar" if angle in ("baseline_exemplar", "frontier", "recent", "popular") else
+                    "anti_exemplar" if angle == "counter_exemplar" else "evidence")
+            raw.extend({**row, "source_role": _fiction_role(row) if profile.domain_id.startswith("novel_") else role,
+                        "query_angles": [angle]} for row in rows)
+            providers.extend(p for p in used if p not in providers)
+
+
+def _factual(sources):
+    return [s for s in sources if s["source_role"] in ("evidence", "evidence_only")
+            and s["reading_scope"] != "metadata" and (s["text"] or s["abstract"] or s["snippet"])]
+
+
+def _read_exemplars(sources):
+    """Read at most three distinct public hosts through the detachable crawler."""
+    selected, hosts = {}, set()
+    for row in sorted(sources, key=_passage_priority):
+        if row["source_role"] == "discovery_context":
+            continue
+        if row["source_role"] == "passage_candidate":
+            row["reading_status"] = "original_passage_unconfirmed"
+        elif row["reading_scope"] in ("full_text", "excerpt") or row["source_role"] == "evidence_only":
+            continue
+        row.setdefault("reading_status", "needs_source_passage")
+        try:
+            parsed = urllib.parse.urlsplit(row["url"])
+            host = parsed.hostname
+        except ValueError:
+            continue
+        if host and parsed.scheme in ("http", "https") and not parsed.username and host not in hosts and len(hosts) < 3:
+            selected[row["url"]] = row
+            hosts.add(host)
+    if selected:
+        packs = invoke_capability("wsc:claim_packs", {"urls_or_queries": list(selected), "max_docs": 3},
+                                  fallback_fn=list)["result"]
+        for pack in packs:
+            row = selected.get(pack["url"])
+            if row is not None and (body := pack.get("excerpt", "").strip()):
+                row.update(text=body, reading_scope="excerpt", reading_status="retrieved_excerpt",
+                           reading_receipt={k: pack[k] for k in ("url", "extractor", "quote_sha256")})
+                _identify_passage(row)
+
+
 def _rel_score(s: Mapping[str, Any], toks: set[str], dom: str) -> float:
-    blob = f"{s.get('title', '')} {s.get('text', '')}".lower()
+    blob = f"{s['title']} {s['text'] or s['abstract'] or s['snippet']}".lower()
     ov = sum(1 for t in toks if t in blob) / max(1, len(toks))
     qb = min(0.25, len(_QUANT_RE.findall(blob)) * 0.08)
-    ab = min(0.2, float(s.get("citations_count", 0)) / 500.0) if int(s.get("citations_count", 0)) > 0 else 0.05
+    ab = min(0.2, (s.get("citations_count") or 0) / 500.0) if dom.startswith("academic") else 0.0
     return round(min(1.0, ov * 0.55 + qb + ab + (0.15 if dom.startswith("academic") and s.get("source_type") == "academic_paper" else 0.05)), 3)
 
 
@@ -244,23 +264,31 @@ def recon_similar_content(
 ) -> Dict[str, Any]:
     prof = get_domain(str(route_task(topic_or_prompt, explicit_domain=domain_id)["domain_id"]))
     queries, raw, prov = build_recon_queries(topic_or_prompt, domain_id=prof.domain_id), list(sources), (["supplied_sources"] if sources else [])
-    if allow_live_web:
-        for q in queries[:2]:
-            its, lp = _live_search(q["query"], max_results=max_results, family=prof.family)
-            raw.extend(its)
-            prov.extend(p for p in lp if p not in prov)
+    max_results = max(0, int(max_results))
+    if allow_live_web and max_results:
+        _gather(queries, prof, max_results, raw, prov)
     toks = {t.lower() for t in re.findall(r"[A-Za-z0-9_-]{3,}|[\u4e00-\u9fff]{2,4}", topic_or_prompt)}
-    ranked = sorted(({**s, "relevance_score": _rel_score(s, toks, prof.domain_id)} for s in _norm_sources(raw)), key=lambda x: (-x["relevance_score"], -int(x.get("citations_count", 0))))[:max_results]
-    ex_t = [f"{s['title']}\n\n{s['text']}" for s in ranked if len(str(s.get("text", ""))) >= 30]
-    anti_t = [str(a.get("text") or a.get("snippet") or a) if isinstance(a, Mapping) else str(a) for a in anti_sources]
+    raw.extend({**(a if isinstance(a, Mapping) else {"text": a}), "source_role": "anti_exemplar"} for a in anti_sources)
+    all_sources = _norm_sources(raw)
+    anti = [s for s in all_sources if s["source_role"] == "anti_exemplar"]
+    ranked = sorted(({**s, "relevance_score": _rel_score(s, toks, prof.domain_id)} for s in all_sources
+                     if s["source_role"] not in ("anti_exemplar", "evidence_only", "discovery_context")),
+                    key=lambda s: (_passage_priority(s), -s["relevance_score"]))[:max_results]
+    if allow_live_web:
+        _read_exemplars(ranked + anti)
+    pending = [s for s in ranked if s["source_role"] == "passage_candidate"]
+    discovery = [s for s in all_sources if s["source_role"] == "discovery_context"] + pending
+    ranked = [s for s in ranked if s["source_role"] != "passage_candidate"]
+    ex_t = [s["text"] for s in ranked if len(s["text"]) >= 30 and s["reading_scope"] in ("excerpt", "full_text")]
+    anti_t = [s["text"] for s in anti if s["text"] and s["reading_scope"] in ("excerpt", "full_text")]
     spec = _induce_standard_bus(ex_t, domain_id=prof.domain_id, goal=goal, audience=audience, anti_exemplars=anti_t, task_context={"topic": topic_or_prompt, "providers": prov})
-    return {"schema_version": SCHEMA_VERSION, "domain_id": prof.domain_id, "topic": topic_or_prompt, "allow_live_web": bool(allow_live_web), "providers_used": prov or ["offline_domain_fallback"], "queries_planned": queries, "retrieved_count": len(ranked), "exemplars": ranked, "calibration_spec": spec}
+    return {"schema_version": SCHEMA_VERSION, "domain_id": prof.domain_id, "topic": topic_or_prompt, "allow_live_web": bool(allow_live_web), "providers_used": prov or ["offline_domain_fallback"], "queries_planned": queries, "retrieved_count": len(ranked), "exemplars": ranked, "anti_exemplars": anti, "discovery_sources": discovery, "work_study": build_work_study(prof.domain_id, topic_or_prompt, ranked + anti), "calibration_spec": spec}
 
 
 def _contradictions(sources: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     buckets: Dict[Tuple[str, str], List[Tuple[str, float, str]]] = {}
     for s in sources:
-        for ent, num, unit in _QUANT_RE.findall(f"{s.get('title', '')} {s.get('text', '')}"):
+        for ent, num, unit in _QUANT_RE.findall(s["text"] or s["abstract"] or s["snippet"]):
             try:
                 buckets.setdefault((ent.lower(), unit.lower()), []).append((str(s["source_id"]), float(num), f"{ent} {num}{unit}"))
             except ValueError as exc:
@@ -278,7 +306,7 @@ def _contradictions(sources: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]
 def _eval_cov(norm: Sequence[Mapping[str, Any]], secs: Sequence[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
     cm, gaps = [], []
     for sk in secs:
-        ms = [s["source_id"] for s in norm if any(k in f"{s['title']} {s['text']}".lower() for k in _KW_MAP.get(sk, (sk,)))]
+        ms = [s["source_id"] for s in norm if any(k in (s["text"] or s["abstract"] or s["snippet"]).lower() for k in _KW_MAP.get(sk, (sk,)))]
         cm.append({"section": sk, "covered": bool(ms), "supporting_sources": ms})
         if not ms:
             gaps.append(sk)
@@ -292,33 +320,34 @@ def compile_deep_research_dossier(
     prof = get_domain(str(route_task(topic or draft_text, explicit_domain=domain_id)["domain_id"]))
     h1, raw, prov = build_recon_queries(topic, domain_id=prof.domain_id, draft_text=draft_text), list(sources), (["supplied_sources"] if sources else [])
     if allow_live_web:
-        for q in h1[:3]:
-            its, lp = _live_search(q["query"], max_results=4, family=prof.family)
-            raw.extend(its)
-            prov.extend(p for p in lp if p not in prov)
+        _gather(h1, prof, 4, raw, prov)
     norm, secs = _norm_sources(raw), _SEC_NEED.get(prof.family, _SEC_NEED["general"])
-    cons, (cm, gaps) = _contradictions(norm), _eval_cov(norm, secs)
+    facts = _factual(norm)
+    cons, (cm, gaps) = _contradictions(facts), _eval_cov(facts, secs)
     h2: List[Dict[str, str]] = []
     if int(max_hops) >= 2:
         h2 = [{"angle": f"gap_fill:{g}", "query": f"{topic} {g.replace('_', ' ')} evidence"} for g in gaps[:3]] + [{"angle": "resolve_contradiction", "query": f"{topic} {c['topic_metric']} setup diff"} for c in cons[:2]]
         if allow_live_web and h2:
-            extra = []
-            for q in h2[:2]:
-                its, lp = _live_search(q["query"], max_results=3, family=prof.family)
-                extra.extend(its)
-                prov.extend(p for p in lp if p not in prov)
-            if extra:
-                norm = _norm_sources([*norm, *extra])
-                cons, (cm, gaps) = _contradictions(norm), _eval_cov(norm, secs)
+            _gather(h2, prof, 3, raw, prov)
+            norm = _norm_sources(raw)
+            facts = _factual(norm)
+            cons, (cm, gaps) = _contradictions(facts), _eval_cov(facts, secs)
+    if allow_live_web:
+        _read_exemplars([s for s in norm if s["source_role"] in ("exemplar", "anti_exemplar", "passage_candidate")])
     bib, gb = [], []
     for i, s in enumerate(norm, start=1):
-        auths, tit, ven, yr, u = s.get("authors") or ["Anon"], str(s.get("title", "Untitled")).replace("{", "").replace("}", ""), str(s.get("venue", "Online")).replace("{", "").replace("}", ""), int(s.get("year") or 2026), str(s.get("url") or "")
+        auths, tit, ven, yr, u = s.get("authors") or ["Anon"], str(s.get("title", "Untitled")).replace("{", "").replace("}", ""), str(s.get("venue", "Online")).replace("{", "").replace("}", ""), s.get("year") or "n.d.", str(s.get("url") or "")
         ent = "article" if s.get("source_type") == "academic_paper" else "misc"
         tag_gb = "J" if s.get("source_type") == "academic_paper" else ("EB/OL" if u else "M")
         bib.append(f"@{ent}{{{s['cite_key']},\n  title={{{tit}}},\n  author={{{' and '.join(map(str, auths))}}},\n  journal={{{ven}}},\n  year={{{yr}}}" + (f",\n  url={{{u}}}" if u else "") + "\n}")
         gb.append(f"[{i}] {', '.join(map(str, auths))}. {tit}[{tag_gb}]. {ven}, {yr}." + (f" {u}." if u else ""))
-    spec = _induce_standard_bus([f"{s['title']}\n\n{s['text']}" for s in norm if len(str(s.get("text", ""))) >= 30], domain_id=prof.domain_id, goal=goal, task_context={"topic": topic, "dossier": True})
-    return {"schema_version": SCHEMA_VERSION, "dossier_id": f"dos_{hashlib.sha256((topic + prof.domain_id + str(len(norm))).encode()).hexdigest()[:12]}", "domain_id": prof.domain_id, "topic": topic, "providers_used": prov or ["offline_gap_plan"], "sources_count": len(norm), "sources": norm, "hop1_queries": h1, "hop2_queries": h2, "contradictions": cons, "coverage_matrix": cm, "coverage_ratio": round(sum(1 for r in cm if r["covered"]) / max(1, len(cm)), 3), "knowledge_gaps": gaps, "evidence_text": "\n".join(f"[{s['source_id']}] ({s['cite_key']}) {s['title']}: {s['snippet']} {s['url']}".strip() for s in norm), "bibtex": "\n\n".join(bib), "gbt7714": gb, "calibration_spec": spec}
+    studies = [s for s in norm if s["source_role"] not in ("discovery_context", "passage_candidate")]
+    passages = [s for s in studies if s["reading_scope"] in ("excerpt", "full_text") and len(s["text"]) >= 30]
+    spec = _induce_standard_bus([s["text"] for s in passages if s["source_role"] not in ("anti_exemplar", "evidence_only")],
+                                anti_exemplars=[s["text"] for s in passages if s["source_role"] == "anti_exemplar"],
+                                domain_id=prof.domain_id, goal=goal, task_context={"topic": topic, "dossier": True})
+    identity = json.dumps([topic, prof.domain_id, goal, draft_text, h1, h2, norm], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"schema_version": SCHEMA_VERSION, "dossier_id": f"dos_{hashlib.sha256(identity.encode()).hexdigest()[:20]}", "domain_id": prof.domain_id, "topic": topic, "providers_used": prov or ["offline_gap_plan"], "sources_count": len(norm), "sources": norm, "hop1_queries": h1, "hop2_queries": h2, "contradictions": cons, "coverage_matrix": cm, "coverage_ratio": round(sum(1 for r in cm if r["covered"]) / max(1, len(cm)), 3), "knowledge_gaps": gaps, "work_study": build_work_study(prof.domain_id, topic, studies), "evidence_text": "\n".join(f"[{s['source_id']}] ({s['cite_key']}) {s['text'] or s['abstract'] or s['snippet']} {s['url']}".strip() for s in facts), "bibtex": "\n\n".join(bib), "gbt7714": gb, "calibration_spec": spec}
 
 
 def audit_research_grounding(text: str, domain_id: str = "general_prose_biz", context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:

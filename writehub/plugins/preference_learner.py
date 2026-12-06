@@ -6,19 +6,13 @@ import hashlib
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import mk_fnd
 from ..kernel.registry import route_task
 from ..kernel.store import WriteHubStore
 
-MODULE_MANIFEST = {
-    "id": "preference_learner",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['preference_learner:learn_diff', 'preference_learner:ingest_anchor_wheel', 'preference_learner:retrieve', 'preference_learner:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("preference_learner", "plugin", fallback="skip_in_audit")
 
 _DIGIT_RE = re.compile(r"\d+(?:\.\d+)?")
 def _candidate_anchor_wheel_paths() -> List[Path]:

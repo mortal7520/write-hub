@@ -3,18 +3,12 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import HANZI_RE, LATIN_WORD_RE, WS_RE, get_ir, mk_fnd
 from ..kernel.rule_engine import strip_frontmatter
 
-MODULE_MANIFEST = {
-    "id": "conversion_engine",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ['conversion_engine:score', 'conversion_engine:audit'],
-    "uses_slots": [],
-    "fallback": "skip_in_audit",
-}
+MODULE_MANIFEST = module_manifest("conversion_engine", "plugin", fallback="skip_in_audit")
 
 _CONVERSION_DOMAINS = frozenset({"ecommerce_listing", "overseas_en_copy", "xhs_cards", "short_video_script", "wechat_article", "open_source_launch", "email_newsletter_crm", "social_microblog"})
 _SWAP_TEST_PHRASES = ("专为现代团队打造", "一站式解决方案", "效率质的飞跃", "赋能千行百业", "built for modern teams", "all-in-one platform", "unlock your team's potential")

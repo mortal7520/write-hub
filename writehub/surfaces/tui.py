@@ -6,6 +6,7 @@ import json
 import os
 from typing import Any, Dict
 
+from ..kernel._cap_handlers import module_manifest
 from .. import __version__
 from ..kernel.contracts import discover_plugins, load_local_overlay
 from ..kernel.fast_core import run_benchmark
@@ -18,14 +19,7 @@ from .deriver import derive_multi_views
 from .hud import render_hud
 from .recipes import list_recipes, search_recipes
 
-MODULE_MANIFEST = {
-    "id": "tui",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ["surface:run_tui"],
-    "uses_slots": [],
-    "fallback": "cli_only",
-}
+MODULE_MANIFEST = module_manifest("tui", "surface", fallback="cli_only")
 
 
 def _ansi(rgb: str, text: str) -> str:

@@ -6,19 +6,16 @@ import math
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
 from ..kernel.fast_core import get_ir, mk_fnd
 from ..kernel.module_bus import invoke_capability
 from ..kernel.rule_engine import lint_text
 
-MODULE_MANIFEST = {
-    "id": "copy_arena",
-    "slot": "plugin",
-    "version": "4.0.0",
-    "capabilities": ["copy_arena:rank_variants", "copy_arena:compile_funnel", "copy_arena:audit"],
-    "uses_slots": ["council_orchestrator"],
-    "fallback": "detach_and_return_receipt",
-}
+MODULE_MANIFEST = module_manifest(
+    "copy_arena", "plugin", fallback="detach_and_return_receipt",
+    uses_slots=["council_orchestrator"],
+)
 
 AWARENESS_STAGES: Dict[str, str] = {
     "unaware": "Lead with relatable daily friction before naming mechanism.",

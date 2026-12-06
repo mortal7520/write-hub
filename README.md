@@ -1,7 +1,25 @@
 # WriteHub v4.0
-Modular, physically detachable, zero-dependency Python >= 3.10 stdlib + ES2022 omni-context writing, anti-checklist vitality, 5-index citation verification, multi-file manuscript systems, LaTeX-safe polishing, and 14-view derivation terminal (`CLI + Web Studio :5292 + TUI + 32 MCP tools + 40 MCP prompts + A2A`).
 
-[English](./README.md) | [**简体中文**](./README.zh-CN.md) | [**Architecture**](./ARCHITECTURE.md) | [**Spec**](./SPEC.md) | [**Design**](./DESIGN.md) | [**Changelog**](./CHANGELOG.md)
+WriteHub helps a writer study a field and make an original piece for its audience. A paper needs an argument that survives scrutiny. A buyer needs enough evidence to decide. A novelist can let a reader notice a discrepancy before a character gives it a name.
+
+A research dossier records why each example was selected, how much of it was available to read, and which editorial moves are worth trying. Recent publication, emerging methods, audience popularity and representative status each call for different evidence. The writer supplies the new work's material and makes the final choices. Short messages can go straight to a brief.
+
+
+[English](./README.md) | [**简体中文**](./README.zh-CN.md) | [**Changelog**](./CHANGELOG.md) | [**Security**](./SECURITY.md)
+
+## Start with something you need to say
+
+```bash
+python -m writehub.cli brief --prompt "Write a message to Mum. I'll be home late. Please eat without me." --domain everyday_writing --audience "Mum"
+```
+
+The brief keeps the assignment in your words. One possible message is “Home late tonight, Mum. Eat without me.” The writer supplies the final wording.
+
+For a product listing, pass the source material separately. Here the requested 80% saving is a target. The supplied file describes what the buyer actually gets.
+
+```bash
+python -m writehub.cli brief --prompt "Describe the product. We hope to save 80% of the time but have not measured it." --domain ecommerce_listing --evidence examples/sample_evidence.txt
+```
 
 ## Key Capabilities
 1. **Modular & Physically Detachable Micro-Kernel (`modules.json`, `wh module`)**: 6-layer Directed Acyclic Graph (`DAG`: `kernel -> plugins / renderers / adapters -> surfaces -> facade`), 45 manifest units (`41` detachable + `4` core surfaces) & `8` capability slots (`READY | DETACHED | SKIPPED | BROKEN`), `<= 400` lines per `.py` file, Spec-vs-Status separation, and SQLite `set_authorizer` table ownership.

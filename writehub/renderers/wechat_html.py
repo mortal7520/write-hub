@@ -6,16 +6,10 @@ import html
 import re
 from typing import Any, Dict, List, Sequence, Tuple
 
+from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import DerivedArtifact
 
-MODULE_MANIFEST = {
-    "id": "wechat_html",
-    "slot": "renderer",
-    "version": "4.0.0",
-    "capabilities": ["renderer:wechat", "wechat_html:compat_audit"],
-    "uses_slots": [],
-    "fallback": "skip_target",
-}
+MODULE_MANIFEST = module_manifest("wechat_html", "renderer", fallback="skip_target")
 
 _THEMES: Dict[str, Tuple[str, str]] = {
     "classic": ("font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;font-size:15px;line-height:1.75;color:#1f2329;", "#1f2329"),

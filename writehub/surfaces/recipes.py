@@ -3,14 +3,8 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
-MODULE_MANIFEST = {
-    "id": "recipes",
-    "slot": "surface",
-    "version": "4.0.0",
-    "capabilities": ['surface:list_recipes', 'surface:search_recipes'],
-    "uses_slots": [],
-    "fallback": "empty_list",
-}
+from ..kernel._cap_handlers import module_manifest
+MODULE_MANIFEST = module_manifest("recipes", "surface", fallback="empty_list")
 
 _RECIPE_TEXT = """
 everyday-quick-reply|everyday|everyday_writing|Direct Peer/Work Reply|Conclusion first, exact schedule, zero apologetic bloat.|balanced

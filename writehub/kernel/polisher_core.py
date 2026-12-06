@@ -7,130 +7,108 @@ import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from ._polish_rules import apply_surgery_passes
 from .contracts import SCHEMA_VERSION
-from .fast_core import FENCED_CODE_RE, LATEX_BLOCK_RE, _fast_key, memoize_call
+from .fast_core import LATEX_BLOCK_RE, _fast_key, memoize_call
 from .registry import get_domain
 _TRACE_RE = re.compile(r"<\s*(thinking|analysis|reasoning|scratchpad)\b[^>]*>.*?</\s*\1\s*>", re.DOTALL | re.I)
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-_URL_PFX_RE = re.compile(r"https?://")
 _HTML_OPEN_RE = re.compile(r"^\s*<(pre|script|style)\b[^>]*>", re.I)
-_INLINE_HTML_RE = re.compile(r"<(pre|script|style)\b[^>]*>.*?</\s*\1\s*>", re.I)
 _URL_STOP_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef\u00b7\u30fb“”‘’「」『』（）【】《》—…]")
-_LATEX_BLK_RE = re.compile(r"^\s*(?:\$\$|\\\[|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|tikzpicture|tabular|thebibliography)\})")
+_LATEX_BLK_RE = re.compile(r"^\s*(?:\$\$|\\\[|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|tikzpicture|tabular|thebibliography|verbatim|lstlisting|minted)\})")
 _PAREN_TEX_RE = re.compile(r"\\\(.*?\\\)")
-_INLINE_PROT_RE = re.compile(
+_INLINE_RE = re.compile(
+    r"(?P<ticks>`+)|(?P<url>(?i:https?://))|(?P<html>(?i:<(?P<tag>pre|script|style)\b[^>]*>.*?</\s*(?P=tag)\s*>))|"
     r"\$\$[^\n]+?\$\$|\\\[[^\n]+?\\\]|\\\(.*?\\\)"
-    r"|\$(?!\s)(?:[^$\n]*[\\^_{}=<>+\-*/][^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)"
+    r"|\$(?!\s)(?:(?=[^$\n]*[\\^_{}=<>+\-*/])[^$\n]*|[A-Za-z\u4e00-\u9fff][^$\n]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)"
     r"|\\(?:cite[a-zA-Z]*\*?(?:\[[^\]]*\])*|ref|eqref|autoref|label|bibitem(?:\[[^\]]*\])?|texttt|url)\{[^}\n]+\}"
     r"|\{\{[A-Za-z0-9_.:-]+\}\}|\{(?:[A-Za-z_][A-Za-z0-9_.:-]*|\d+(?::[^{}\n]+)?)\}"
     r"|(?<!\d)%(?:\([A-Za-z0-9_]+\))?(?:[-+#0 ]*\d+(?:\.\d+)?|\.\d+)?[sdifFeEgGxXocr]"
     r"|[A-Za-z]:\\[^\s\"'<>|\uE000\uE001]+"
 )
 _FORMAL_REGS = frozenset({"formal_prose", "en_clinical", "academic_scholarly", "academic_zh", "scholarly_rebuttal", "legal_normative", "official_document", "clinical_health", "patent_claims", "financial_analytical"})
-_SHA8 = lambda s: hashlib.sha256(s.encode("utf-8", errors="replace")).hexdigest()[:8]
-def _inline_code_spans(ln: str) -> List[Tuple[int, int, str]]:
-    spans, i, n = [], 0, len(ln)
-    while i < n:
-        if ln[i] != "`":
-            i += 1
-            continue
-        j = i
-        while j < n and ln[j] == "`":
-            j += 1
-        tl, k, found = j - i, j, -1
-        while k < n:
-            if ln[k] == "`":
-                k2 = k
-                while k2 < n and ln[k2] == "`":
-                    k2 += 1
-                if k2 - k == tl:
-                    found = k2
-                    break
-                k = k2
-            else:
-                k += 1
-        if found != -1:
-            spans.append((i, found, ln[i:found]))
-            i = found
-        else:
-            i = j
-    return spans
-def _url_spans(ln: str) -> List[Tuple[int, int, str]]:
-    spans, pos, n = [], 0, len(ln)
-    while pos < n and (m := _URL_PFX_RE.search(ln, pos)):
-        st, i, depth = m.start(), m.end(), 0
-        while i < n:
-            ch = ln[i]
-            if ch.isspace() or ch in "\"'<>[]{}`|" or _URL_STOP_RE.match(ch):
+
+def _sha8(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:8]
+
+
+def _backtick_pairs(line: str) -> Dict[int, int]:
+    # Each opener closes at the next delimiter run of exactly the same length.
+    previous, pairs = {}, {}
+    for match in re.finditer(r"`+", line):
+        length = match.end() - match.start()
+        if length in previous:
+            pairs[previous[length]] = match.end()
+        previous[length] = match.start()
+    return pairs
+
+
+def _url_end(line: str, start: int) -> int:
+    end, depth = start, 0
+    while end < len(line):
+        ch = line[end]
+        if ch.isspace() or ch in "\"'<>[]{}`|" or _URL_STOP_RE.match(ch):
+            break
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
                 break
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                if depth == 0:
-                    break
-                depth -= 1
-            i += 1
-        while i > st and ln[i - 1] in ".,;:!?。，；：！？":
-            i -= 1
-        spans.append((st, i, ln[st:i]))
-        pos = i
-    return spans
-def _build_fence_map(rest: Sequence[str]) -> Dict[int, Tuple[int, str]]:
-    fmap: Dict[int, Tuple[int, str]] = {}
-    fi = 0
-    while fi < len(rest):
-        if (fm := re.match(r"^( {0,3})(`{3,}|~{3,})", rest[fi])):
-            fc, fl, fj = fm.group(2)[0], len(fm.group(2)), fi + 1
-            while fj < len(rest) and not re.match(rf"^ {{0,3}}{re.escape(fc)}{{{fl},}}\s*$", rest[fj]):
-                fj += 1
-            end = fj if fj < len(rest) else len(rest) - 1
-            fmap[fi] = (end, "".join(rest[fi : end + 1]))
-            fi = end + 1
+            depth -= 1
+        end += 1
+    while end > start and line[end - 1] in ".,;:!?。，；：！？":
+        end -= 1
+    return end
+
+
+def _mask_line_inlines(line: str, alloc: Callable[[str, str], str]) -> str:
+    pieces, cursor, pos = [], 0, 0
+    pairs = None
+    while match := _INLINE_RE.search(line, pos):
+        start, pos = match.span()
+        if match.lastgroup == "ticks":
+            if pairs is None:
+                pairs = _backtick_pairs(line)
+            if start not in pairs:
+                continue
+            pos, kind = pairs[start], "inline_code"
+        elif match.lastgroup == "url":
+            pos, kind = _url_end(line, pos), "urls"
+        elif match.lastgroup == "html":
+            kind = "html_blocks"
+        elif line[start] in "$\\":
+            kind = "latex_math"
         else:
-            fi += 1
-    return fmap
+            kind = "placeholders" if line[start] in "{%" else "urls"
+        pieces.extend((line[cursor:start], alloc(kind, line[start:pos])))
+        cursor = pos
+    if not pieces:
+        return line
+    pieces.append(line[cursor:])
+    return "".join(pieces)
 
 
-def _mask_line_inlines(ln: str, nonce: str, alloc: Callable[[str, str], str]) -> str:
-    cur = ln
-    own_tag = f"\uE000WH_{nonce}_"
-    if "<" in cur:
-        cur = _INLINE_HTML_RE.sub(lambda m: m.group(0) if own_tag in m.group(0) else alloc("html_blocks", m.group(0)), cur)
-    for kind, finder in (("inline_code", _inline_code_spans), ("urls", _url_spans)):
-        if (sps := finder(cur)):
-            reb, cursor = [], 0
-            for s0, e0, r0 in sps:
-                if own_tag in r0:
-                    reb.append(cur[cursor:e0])
-                else:
-                    reb.extend((cur[cursor:s0], alloc(kind, r0)))
-                cursor = e0
-            cur = "".join(reb) + cur[cursor:]
-    return _INLINE_PROT_RE.sub(
-        lambda m: m.group(0)
-        if own_tag in m.group(0)
-        else alloc(
-            "latex_math" if m.group(0)[0] in "$\\" else ("placeholders" if m.group(0)[0] in "{%" else "urls"),
-            m.group(0),
-        ),
-        cur,
-    )
+def _is_table_divider(line: str) -> bool:
+    cells = line.strip().removeprefix("|").removesuffix("|").split("|")
+    return "|" in line and all(re.fullmatch(r":?-+:?", cell.strip()) for cell in cells)
 
 
-def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], str]:
-    nonce = _SHA8(text or "writehub")[:6]
+MaskedDocument = Tuple[str, List[str], Dict[str, List[str]], str]
+
+
+def _mask_and_extract(text: str) -> MaskedDocument:
+    nonce = _sha8(text or "writehub")[:6]
     while f"\uE000WH_{nonce}_" in text:
-        nonce = _SHA8(nonce + ":n")[:6]
+        nonce = _sha8(nonce + ":n")[:6]
     reg: List[str] = []
     inv: Dict[str, List[str]] = {k: [] for k in ("frontmatter", "fenced_code", "indented_code", "html_blocks", "latex_math", "tables", "inline_code", "urls", "headings", "placeholders")}
     def alloc(cat: str, raw: str) -> str:
         idx = len(reg)
         reg.append(raw)
         inv[cat].append(raw)
-        return f"\uE000WH_{nonce}_{idx}_{_SHA8(raw)}\uE001"
+        return f"\uE000WH_{nonce}_{idx}_{_sha8(raw)}\uE001"
     lines, out, idx = text.splitlines(keepends=True), [], 0
     if lines and lines[0].rstrip("\r\n") == "---":
         j = 1
-        while j < len(lines) and lines[j].rstrip("\r\n") != "---":
+        while j < min(42, len(lines)) and lines[j].rstrip("\r\n") != "---":
             j += 1
         if 1 <= j < len(lines) and j <= 41:
             inner = [ln.rstrip("\r\n") for ln in lines[1:j]]
@@ -138,37 +116,31 @@ def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], 
                 out.append(alloc("frontmatter", "".join(lines[: j + 1])))
                 idx = j + 1
     rest, r_idx = lines[idx:], 0
-    fmap = _build_fence_map(rest)
     while r_idx < len(rest):
-        if r_idx in fmap:
-            end, raw = fmap[r_idx]
-            out.append(alloc("fenced_code", raw))
-            r_idx = end + 1
-            continue
         ln = rest[r_idx]
         st = ln.rstrip("\r\n")
-        if (hm := _HTML_OPEN_RE.match(st)):
-            cp, he = re.compile(rf"</\s*{re.escape(hm.group(1))}\s*>", re.I), r_idx
-            if not cp.search(st):
-                he += 1
-                while he < len(rest) and not cp.search(rest[he]):
-                    he += 1
-                he = min(he, len(rest) - 1)
-            out.append(alloc("html_blocks", "".join(rest[r_idx : he + 1])))
-            r_idx = he + 1
-            continue
-        if (lm := _LATEX_BLK_RE.match(st)):
-            env = lm.group(1)
-            tok = st.lstrip()
-            ep = re.compile(rf"\\end\{{{re.escape(env)}\}}") if env else re.compile(r"\$\$" if tok.startswith("$$") else r"\\\]")
-            le = r_idx
-            if not bool(ep.search(st, lm.end())):
-                le += 1
-                while le < len(rest) and not ep.search(rest[le]):
-                    le += 1
-                le = min(le, len(rest) - 1)
-            out.append(alloc("latex_math", "".join(rest[r_idx : le + 1])))
-            r_idx = le + 1
+        closing = None
+        if opener := re.match(r"^ {0,3}(`{3,}|~{3,})", st):
+            marker = opener.group(1)
+            closing = re.compile(rf"^ {{0,3}}{marker[0]}{{{len(marker)},}}\s*$")
+            kind = "fenced_code"
+        elif opener := _HTML_OPEN_RE.match(st):
+            closing = re.compile(rf"</\s*{opener.group(1)}\s*>", re.I)
+            kind = "html_blocks"
+        elif opener := _LATEX_BLK_RE.match(st):
+            env = opener.group(1)
+            terminator = rf"\end{{{env}}}" if env else ("$$" if st.lstrip().startswith("$$") else r"\]")
+            closing = re.compile(re.escape(terminator))
+            kind = "latex_math"
+        if closing is not None:
+            end = r_idx
+            if not closing.search(st, opener.end()):
+                end += 1
+                while end < len(rest) and not closing.search(rest[end]):
+                    end += 1
+            end = min(end + 1, len(rest))
+            out.append(alloc(kind, "".join(rest[r_idx:end])))
+            r_idx = end
             continue
         is_ind = (ln.startswith("    ") or ln.startswith("\t")) and bool(ln.strip())
         deep = ln.startswith(("        ", "\t\t", "    \t"))
@@ -193,7 +165,7 @@ def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], 
             out.append(alloc("indented_code", "".join(rest[r_idx : ce + 1])))
             r_idx = ce + 1
             continue
-        if r_idx + 1 < len(rest) and "|" in st and re.match(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$", rest[r_idx + 1].rstrip("\r\n")):
+        if r_idx + 1 < len(rest) and "|" in st and _is_table_divider(rest[r_idx + 1]):
             te = r_idx + 2
             while te < len(rest) and "|" in rest[te] and rest[te].strip():
                 te += 1
@@ -204,33 +176,65 @@ def _mask_and_extract(text: str) -> Tuple[str, List[str], Dict[str, List[str]], 
             out.append(alloc("headings", ln))
             r_idx += 1
             continue
-        out.append(_mask_line_inlines(ln, nonce, alloc))
+        out.append(_mask_line_inlines(ln, alloc))
         r_idx += 1
     return "".join(out), reg, inv, nonce
-def _restore_masked(masked: str, reg: Sequence[str], nonce: str) -> str:
-    def _repl(m: re.Match[str]) -> str:
-        raw = reg[int(m.group(1))]
-        if _SHA8(raw) != m.group(2):
-            raise ValueError(f"Span checksum mismatch at #{m.group(1)}")
+
+
+def _restore_masked(masked: str, reg: Sequence[str], nonce: str, *, original_masked: Optional[str] = None) -> str:
+    pattern = re.compile(rf"\uE000WH_{re.escape(nonce)}_(\d+)_([0-9a-f]{{8}})\uE001")
+    # Older checkpoints assigned indices by token category within each line.
+    order = (int(m[1]) for m in pattern.finditer(original_masked)) if original_masked is not None else iter(range(len(reg)))
+
+    def restore(match: re.Match[str]) -> str:
+        index = next(order, None)
+        if index is None or index >= len(reg) or match[1] != str(index):
+            raise ValueError("Unexpected or reordered WriteHub placeholder")
+        raw = reg[index]
+        if _sha8(raw) != match[2]:
+            raise ValueError(f"Span checksum mismatch at #{index}")
         return raw
-    out = re.compile(rf"\uE000WH_{re.escape(nonce)}_(\d+)_([0-9a-f]{{8}})\uE001").sub(_repl, masked)
-    if f"\uE000WH_{nonce}_" in out:
-        raise ValueError("Residual WriteHub placeholder after restoration")
+
+    out = pattern.sub(restore, masked)
+    if next(order, None) is not None or f"\uE000WH_{nonce}_" in out:
+        raise ValueError("Missing or malformed WriteHub placeholder")
     return out
+
+
 def extract_structural_invariants(text: str) -> Dict[str, List[str]]:
     return _mask_and_extract(text)[2]
+
+
 def verify_invariants_preserved(before: str, after: str) -> Dict[str, Any]:
-    ia, ib = extract_structural_invariants(before), extract_structural_invariants(after)
-    dr = [c for c in ia if len(ia[c]) != len(ib.get(c, [])) or any(hashlib.sha256(x.encode()).digest() != hashlib.sha256(y.encode()).digest() for x, y in zip(ia[c], ib.get(c, [])))]
-    rb, ra = [hashlib.sha256(m.group(0).encode()).digest() for rx in (LATEX_BLOCK_RE, _PAREN_TEX_RE) for m in rx.finditer(before)], [hashlib.sha256(m.group(0).encode()).digest() for rx in (LATEX_BLOCK_RE, _PAREN_TEX_RE) for m in rx.finditer(after)]
-    if rb != ra and "latex_math" not in dr:
-        dr.append("latex_math")
-    return {"passed": not dr, "drifted_categories": dr, "counts": {k: len(ia[k]) for k in ia}}
+    return _verify_mask(before, after, _mask_and_extract(before))
+
+
+def _verify_mask(before: str, after: str, prepared: MaskedDocument) -> Dict[str, Any]:
+    _, original, ia, _ = prepared
+    drift = []
+    if before != after:
+        _, rewritten, ib, _ = _mask_and_extract(after)
+        drift = [cat for cat in ia if ia[cat] != ib[cat]]
+        if original != rewritten and not drift:
+            drift.append("span_order")
+        if "latex_math" not in drift and any(
+            [m.group() for m in pattern.finditer(before)] != [m.group() for m in pattern.finditer(after)]
+            for pattern in (LATEX_BLOCK_RE, _PAREN_TEX_RE)
+        ):
+            drift.append("latex_math")
+    return {"passed": not drift, "drifted_categories": drift, "counts": {k: len(v) for k, v in ia.items()}}
+
+
 def normalize_cjk_typography(text: str, *, quote_mode: str = "keep", strip_dividers: bool = False) -> Dict[str, Any]:
     try:
-        cur, reg, _, nonce = _mask_and_extract(text)
+        prepared = _mask_and_extract(text)
     except Exception as exc:
         return {"text": text, "fixes": [f"rollback-on-mask-error:{type(exc).__name__}"], "invariants_verified": False}
+    return _normalize_typography(text, prepared, quote_mode, strip_dividers)
+
+
+def _normalize_typography(text: str, prepared: MaskedDocument, quote_mode: str, strip_dividers: bool) -> Dict[str, Any]:
+    cur, reg, _, nonce = prepared
     fixes: List[str] = []
     for pat, repl, tag in ((_TRACE_RE, "", "stripped-reasoning-traces"), (re.compile(r"[\u200b\u200c\u200d\ufeff]"), "", "stripped-zero-width"), (re.compile(r"(?:contentReference\[oaicite:[^\]]+\]|\bturn\d+search\d+\b|【\d+†source】)"), "", "stripped-citation-artifacts")):
         if (nxt := pat.sub(repl, cur)) != cur:
@@ -261,7 +265,7 @@ def normalize_cjk_typography(text: str, *, quote_mode: str = "keep", strip_divid
         restored = _restore_masked(cur, reg, nonce)
     except Exception as exc:
         return {"text": text, "fixes": [f"rollback-on-restore-error:{type(exc).__name__}"], "invariants_verified": False}
-    if not verify_invariants_preserved(text, restored)["passed"]:
+    if restored != text and not _verify_mask(text, restored, prepared)["passed"]:
         return {"text": text, "fixes": ["rollback-on-invariant-drift"], "invariants_verified": False}
     return {"text": restored, "fixes": fixes, "invariants_verified": True}
 
@@ -283,13 +287,14 @@ def polish_text(
         sm = "formal-safe"
 
     def _run() -> Dict[str, Any]:
+        prepared = _mask_and_extract(text)
         try:
-            typo = normalize_cjk_typography(text, quote_mode=quote_mode)
+            typo = _normalize_typography(text, prepared, quote_mode, False)
             fixes, base = list(typo["fixes"]), typo["text"]
             if sm == "subtle":
                 final = base
             else:
-                cur, reg, _, nonce = _mask_and_extract(base)
+                cur, reg, _, nonce = prepared if base == text else _mask_and_extract(base)
                 cur, s_fixes = apply_surgery_passes(cur, sm)
                 fixes.extend(s_fixes)
                 for gr in glossary_rules:
@@ -306,26 +311,27 @@ def polish_text(
                 final = _restore_masked(re.sub(r"\n{3,}", "\n\n", cur), reg, nonce)
         except Exception as exc:
             final, fixes = text, [f"rollback-on-error:{type(exc).__name__}"]
-        inv = verify_invariants_preserved(text, final)
+        inv = _verify_mask(text, final, prepared)
         if not inv["passed"]:
-            final, fixes, inv = text, ["rollback-on-invariant-drift"], verify_invariants_preserved(text, text)
+            final, fixes, inv = text, ["rollback-on-invariant-drift"], _verify_mask(text, text, prepared)
         return {"schema_version": SCHEMA_VERSION, "domain_id": prof.domain_id, "mode": sm, "polished_text": final, "unified_diff": "".join(difflib.unified_diff(text.splitlines(keepends=True), final.splitlines(keepends=True), fromfile="before.txt", tofile="polished.txt")), "applied_fixes": fixes, "invariants_verified": bool(inv["passed"]) and not any(str(f).startswith("rollback-") for f in fixes), "invariants_summary": inv, "char_delta": len(final) - len(text)}
     return memoize_call("polish", (*_fast_key(text), prof.domain_id, sm, quote_mode), _run) if (voice_profile is None and not learned_rules and not glossary_rules) else _run()
-_EV_MATRIX = {r[0]: {"label_zh": r[1], "beats": r[2].split(";"), "openers": [r[3]], "taboos": r[4].split(";")} for ln in """
-align_schedule|对齐时间 / 推进联调|1. Name slot & scope;2. State preparation;3. Offer fallback|明早 10:00 我这边空着，可直接对一下……|谨祝安康;万分打扰
-say_no_gracefully|克制拒绝 / 守住边界|1. Acknowledge cleanly;2. State capacity cap;3. Narrower option|这周排期已锁在两个交付上，完整接过来会耽误进度。|不要误会;我们深感遗憾
-status_update|进度同步 / 周报|1. Done/Blocked/Next upfront;2. Verified numbers;3. Blockers owner|今天修完接口超时，24 组用例全通，待灰度验证。|全面赋能;圆满闭环
-apologize_fix|致歉修正 / 失误挽回|1. Own miss in 1 line;2. Shipped fix & proof;3. Re-check ETA|刚才那版少算了周三退款列，已重导核对发你。|痛定思痛;这不仅是一次失误
-ask_favor|请求协助 / 借调确认|1. Context + time cost;2. Why them;3. Urgency|方便看一眼第 3 页报错吗？约 3 分钟。|万分惶恐;期待高见
+_EV_MATRIX = {r[0]: {"label_zh": r[1], "beats": r[2].split(";"), "openers": [r[3]] if r[3] else [], "taboos": r[4].split(";")} for ln in """
+reply|日常回复|先说对方需要知道的事;有事情要对方做时再说清楚||谨祝安康;特此告知
+align_schedule|对齐时间 / 推进联调|1. Name slot & scope;2. State preparation;3. Offer fallback|想跟你对一下时间。|谨祝安康;万分打扰
+say_no_gracefully|克制拒绝 / 守住边界|1. Acknowledge cleanly;2. State capacity cap;3. Narrower option|这次我接不了。|不要误会;我们深感遗憾
+status_update|进度同步 / 周报|1. Done/Blocked/Next upfront;2. Verified numbers;3. Blockers owner||全面赋能;圆满闭环
+apologize_fix|致歉修正 / 失误挽回|1. Own miss in 1 line;2. Shipped fix & proof;3. Re-check ETA||痛定思痛;这不仅是一次失误
+ask_favor|请求协助 / 借调确认|1. Context + time cost;2. Why them;3. Urgency|想请你帮个忙。|万分惶恐;期待高见
 notes_to_prose|零散笔记整合成文本|1. Keep all numbers;2. Group 2-4 paragraphs;3. Cut glue|先把结论放前面：|综上所述;让我们从以下几个维度
 de_translationese|中英去翻译腔精修|1. Break '的' chains;2. Swap light verbs;3. Lock specs/URLs|保留原事实精度，去掉冗余介词外壳。|进行深入的探讨;It should be noted that
 """.strip().splitlines() for r in (ln.split("|"),)}
 def compose_everyday_blueprint(prompt: str, *, recipient: str = "peer", intent: str = "reply", tone: str = "natural", key_points: str = "", language: str = "zh") -> Dict[str, Any]:
     ik, lp = intent.strip().lower(), prompt.lower()
     if ik == "reply" or ik not in _EV_MATRIX:
-        ik = next((k for k, kws in (("say_no_gracefully", ("拒绝", "推掉", "decline", "say no", "排期满")), ("apologize_fix", ("道歉", "搞错", "漏了", "apolog", "sorry", "失误")), ("status_update", ("周报", "进度", "汇报", "status", "sync update")), ("ask_favor", ("帮忙", "请教", "麻烦", "favor", "review please")), ("notes_to_prose", ("笔记", "草稿", "碎念", "整理成", "notes")), ("de_translationese", ("翻译腔", "欧化", "translate", "translationese"))) if any(w in lp for w in kws)), "align_schedule")
+        ik = next((k for k, kws in (("say_no_gracefully", ("拒绝", "推掉", "decline", "say no", "排期满")), ("apologize_fix", ("道歉", "搞错", "漏了", "apolog", "sorry", "失误")), ("status_update", ("周报", "进度", "汇报", "status", "sync update")), ("ask_favor", ("帮忙", "请教", "麻烦", "favor", "review please")), ("notes_to_prose", ("笔记", "草稿", "碎念", "整理成", "notes")), ("de_translationese", ("翻译腔", "欧化", "translate", "translationese")), ("align_schedule", ("约时间", "对一下时间", "确认时间", "联调时间", "schedule", "meeting time"))) if any(w in lp for w in kws)), "reply")
     sp, rec = _EV_MATRIX[ik], recipient.strip().lower()
-    rules = {"superior": "Conclusion + numbers in top 2 lines.", "peer": "Direct spoken cadence; confirm exact timing.", "direct_report": "Clear deliverable, deadline & autonomy.", "client": "Factual transparency: deliverables & ETA.", "seller_buyer": "Warm practical list, compatibility & shipping.", "friend": "Short spoken cadence; zero corporate nouns.", "public_community": "Verified first-hand value; strip hype."}
+    rules = {"superior": "Conclusion + numbers in top 2 lines.", "peer": "Use the words you normally use with this person.", "direct_report": "Clear deliverable, deadline & autonomy.", "client": "Factual transparency: deliverables & ETA.", "seller_buyer": "Warm practical list, compatibility & shipping.", "friend": "Short spoken cadence; zero corporate nouns.", "public_community": "Verified first-hand value; strip hype."}
     rec = rec if rec in rules else "peer"
-    return {"schema_version": SCHEMA_VERSION, "domain_id": "everyday_writing", "recipient": rec, "intent": ik, "intent_label": sp["label_zh"], "tone": tone, "language": language, "recommended_max_chars": 180 if rec in ("friend", "seller_buyer", "peer") else 320, "social_calibration": rules[rec], "beats": list(sp["beats"]), "natural_openers": list(sp["openers"]), "avoid_cliches": list(sp["taboos"]), "key_points_locked": [p.strip() for p in re.split(r"[;\n；]+", key_points) if p.strip()]}
+    return {"schema_version": SCHEMA_VERSION, "domain_id": "everyday_writing", "author_request": prompt, "recipient": rec, "intent": ik, "intent_label": sp["label_zh"], "tone": tone, "language": language, "recommended_max_chars": 180 if rec in ("friend", "seller_buyer", "peer") else 320, "social_calibration": rules[rec], "beats": list(sp["beats"]), "natural_openers": list(sp["openers"]), "avoid_cliches": list(sp["taboos"]), "key_points_locked": [p.strip() for p in re.split(r"[;\n；]+", key_points) if p.strip()]}
 __all__ = ["_mask_and_extract", "_restore_masked", "compose_everyday_blueprint", "extract_structural_invariants", "normalize_cjk_typography", "polish_text", "verify_invariants_preserved"]

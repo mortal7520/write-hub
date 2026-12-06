@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from ...kernel._cap_handlers import module_manifest
 from ...kernel.contracts import SCHEMA_VERSION
 from ...kernel.module_bus import get_slot_provider
 from ...kernel.store import WriteHubStore
@@ -17,14 +18,10 @@ from ._parsers import (
 )
 from ._providers import match_custom_index, resolve_entry_online
 
-MODULE_MANIFEST = {
-    "id": "cite_verifier",
-    "slot": "adapter",
-    "version": "4.0.0",
-    "capabilities": ["cite:verify"],
-    "uses_slots": ["citation_index"],
-    "fallback": "offline_syntax_only",
-}
+MODULE_MANIFEST = module_manifest(
+    "cite_verifier", "adapter", fallback="offline_syntax_only",
+    uses_slots=["citation_index"],
+)
 
 
 def _author_overlap(entry_authors: Sequence[str], ref_authors: Sequence[str]) -> bool:

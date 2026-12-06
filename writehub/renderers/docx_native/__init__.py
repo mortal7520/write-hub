@@ -5,17 +5,14 @@ from __future__ import annotations
 import base64
 from typing import Any, Dict, Sequence
 
+from ...kernel._cap_handlers import module_manifest
 from ...kernel.contracts import DerivedArtifact
 from ._ooxml import build_docx_bytes
 
-MODULE_MANIFEST = {
-    "id": "docx_native",
-    "slot": "renderer",
-    "version": "4.0.0",
-    "capabilities": ["renderer:docx"],
-    "uses_slots": ["docx_renderer"],
-    "fallback": "skip_target",
-}
+MODULE_MANIFEST = module_manifest(
+    "docx_native", "renderer", fallback="skip_target",
+    uses_slots=["docx_renderer"],
+)
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 

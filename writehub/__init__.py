@@ -1,4 +1,4 @@
-"""WriteHub v5.0 — Modular plug-and-play omni-context writing & content engineering terminal."""
+"""WriteHub v6.0 — Modular plug-and-play omni-context writing & content engineering terminal."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import sys
 from types import ModuleType
 from typing import Any, Dict, Optional, Sequence
 
-__version__ = "5.0.0"
+__version__ = "6.0.0"
 
 _LEGACY_GROUPS = {
     "kernel": (
@@ -25,14 +25,16 @@ _LEGACY_GROUPS = {
         "claim_graph evidence_lock provenance_boundary dynamic_rubric stylometry_v2 voice_dna preference_learner "
         "manuscript_engine canon_engine editorial_council copy_arena compliance_guard "
         "conversion_engine degeneration_guard translationese_guard revision_guard span_lock "
-        "script_bridge vitality_guard xray_engine editorial_playbooks "
+        "script_bridge vitality_guard xray_engine editorial_playbooks data_bound_prose "
+        "four_state_verifier argument_forensics fiction_craft "
     ).split(),
     "renderers": (
         "wechat_html srt_captions markdown_views docx_native svg_cards epub_native pro_exports "
+        "script_fdx speech_media "
     ).split(),
     "adapters": (
         "typst_compiler research_engine collab_bridge rewrite_runner cite_verifier wsc_bridge "
-        "local_kb local_resources "
+        "local_kb local_resources capture_pipeline draftbox_hub local_gpu_engine "
     ).split(),
 }
 LEGACY_MODULE_MAP: Dict[str, str] = {

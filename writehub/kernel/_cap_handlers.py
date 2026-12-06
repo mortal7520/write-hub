@@ -107,7 +107,20 @@ _HANDLER_ROWS = (
     "surface:build_review_pack|inspector|build_review_pack;"
     "surface:check_upgrade_readiness|inspector|check_upgrade_readiness;"
     "surface:run_writing_pipeline|pipeline|run_writing_pipeline;"
-    "surface:isolate_objections|pipeline|isolate_editorial_objections"
+    "surface:isolate_objections|pipeline|isolate_editorial_objections;"
+    "capture:to_kb|capture_pipeline|capture_to_kb;"
+    "draftbox:prepare|draftbox_hub|prepare_draftbox_package;"
+    "gpu:perplexity|local_gpu_engine|analyze_sentence_perplexity;"
+    "gpu:pareto_evolve|local_gpu_engine|evolve_candidates_pareto;"
+    "prose:data_bind|data_bound_prose|compile_data_bound_prose;"
+    "claims:four_state|four_state_verifier|verify_claims_four_state;"
+    "argument:toulmin|argument_forensics|dissect_toulmin_argument;"
+    "argument:hostile_review|argument_forensics|run_hostile_review;"
+    "renderer:script_fdx|script_fdx|fountain_to_fdx;"
+    "fiction:golden3|fiction_craft|audit_golden_three_chapters;"
+    "fiction:lorebook|fiction_craft|extract_lorebook;"
+    "media:sparkline|speech_media|analyze_duarte_sparkline;"
+    "media:podcast|speech_media|build_media_render_plan"
 )
 
 CAPABILITY_HANDLERS: Dict[str, Tuple[str, str]] = {

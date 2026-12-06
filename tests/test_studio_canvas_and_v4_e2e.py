@@ -56,7 +56,7 @@ class StudioCanvasAndV4E2ETests(unittest.TestCase):
             with urllib.request.urlopen(req_hook, timeout=3.0) as r_hook:
                 hook_out = json.loads(r_hook.read().decode("utf-8"))
                 self.assertTrue(hook_out["ok"])
-                self.assertIn("WriteHub v5.0.0 Brief", hook_out["message"])
+                self.assertIn("WriteHub v6.0.0 Brief", hook_out["message"])
         finally:
             srv.shutdown()
             srv.server_close()

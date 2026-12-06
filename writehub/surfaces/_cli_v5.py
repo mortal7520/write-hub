@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from ..kernel.module_bus import detached_receipt, load_optional_module, resolve_home_dir
+from ._cli_v6 import register_v6_cli
 
 
 def _read_text(fp: Optional[str], inline: Optional[str]) -> str:
@@ -282,6 +283,7 @@ def register_v5_cli(sub: Any, emit_fn: Callable[[Any, bool], None]) -> None:
     p.add_argument("--clipboard", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=lambda a: _cmd_export(a, emit_fn))
+    register_v6_cli(sub, emit_fn)
 
 
 __all__ = ["register_v5_cli"]

@@ -38,7 +38,7 @@ class ProseEnforcementTests(unittest.TestCase):
         self.assertEqual(len(list_recipes()), 40)
         self.assertEqual(len(list_mcp_tools("core")), 13)
         self.assertEqual(len(list_mcp_tools("studio")), 23)
-        self.assertEqual(len(list_mcp_tools("full")), 37)
+        self.assertEqual(len(list_mcp_tools("full")), 43)
         self.assertEqual(len(list_mcp_prompts()), 40)
         mf = load_modules_manifest(REPO)
         self.assertGreaterEqual(len(mf["capability_slots"]), 9)

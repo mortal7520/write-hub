@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from ..kernel.module_bus import detached_receipt, load_optional_module, resolve_home_dir
+from ._mcp_v6 import dispatch_v6_tool
 
 
 def dispatch_v5_tool(
@@ -82,7 +83,7 @@ def dispatch_v5_tool(
         check_gpu = bool(args.get("check_gpu", True))
         return mod.probe_local_resources(home_dir=resolve_home_dir(), check_gpu=check_gpu)
 
-    return None
+    return dispatch_v6_tool(name, args, check_roots_fn=check_roots_fn, settings_fn=settings_fn)
 
 
 __all__ = ["dispatch_v5_tool"]

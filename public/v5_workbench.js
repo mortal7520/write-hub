@@ -113,21 +113,56 @@ function initSceneBinder(){
   render();
 }
 
+function renderPlaybookCards(out,res,btnLegalRedline,draft){
+  out.replaceChildren();
+  const mk=(t,tag,kind,body)=>{
+    const c=document.createElement("div");c.className="finding-item "+(kind==="bad"?"blocking":"ok");
+    const h=document.createElement("div");h.className="finding-head";
+    const s1=document.createElement("span");s1.textContent=t;
+    const s2=document.createElement("span");s2.className="v6-badge v6-"+kind;s2.textContent=tag;
+    h.append(s1,s2);c.append(h);
+    if(body){const d=document.createElement("div");d.className="finding-msg";d.textContent=body;c.append(d);}
+    out.append(c);
+  };
+  if(res.redline_edits&&res.redline_edits.length&&btnLegalRedline){
+    btnLegalRedline.hidden=false;
+    btnLegalRedline.onclick=async()=>{
+      const rl=await postJson("/api/redline",{original_text:draft.value,edits:res.redline_edits,author:"Legal Playbook"});
+      if(rl.docx_base64)downloadBase64(rl.docx_base64,"legal-redline.docx",rl.mime_type||"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    };
+  }else if(btnLegalRedline){btnLegalRedline.hidden=true;}
+  if(res.triage&&Array.isArray(res.triage)){
+    res.triage.forEach(tr=>mk(tr.clause||tr.rule||"Clause",(tr.tier||"AMBER").toUpperCase(),tr.tier==="red"?"bad":(tr.tier==="amber"?"warn":"ok"),tr.action||tr.fallback||""));
+  }
+  if(res.findings&&Array.isArray(res.findings)){
+    res.findings.forEach(f=>mk(f.code||f.rule_id||"Check",f.severity||"info",f.severity==="blocking"?"bad":(f.severity==="review_required"?"warn":"info"),f.message||""));
+  }
+  if(res.concrete_commitments||res.unbacked_promises||res.pushback_questions){
+    (res.concrete_commitments||[]).slice(0,5).forEach(x=>mk(L("对方给出的硬承诺","Commitment"),"FACT","ok",x));
+    (res.unbacked_promises||[]).slice(0,5).forEach(x=>mk(L("无依据空话/虚承诺","Unbacked"),"WARN","warn",x));
+    (res.hidden_omissions||[]).slice(0,5).forEach(x=>mk(L("刻意遗漏项","Omission"),"GAP","bad",x));
+    (res.pushback_questions||[]).slice(0,5).forEach(x=>mk(L("建议直接反问","Pushback"),"ASK","info",x));
+  }
+  if(!out.children.length){
+    mk(res.playbook||"Result",res.passed?"PASS":"CHECK",res.passed?"ok":"warn",L("检查完成，未发现阻断项。","Check completed with no blocking issues."));
+  }
+}
+
 function initPlaybooksAndDeSpin(){
-  const sel=$("v5PlaybookSelect"),btnPb=$("btnRunPlaybook"),btnDs=$("btnRunDeSpin"),out=$("v5PlaybookBox"),draft=$("draftInput");
+  const sel=$("v5PlaybookSelect"),btnPb=$("btnRunPlaybook"),btnDs=$("btnRunDeSpin"),btnLeg=$("btnLegalToRedline"),out=$("v5PlaybookBox"),draft=$("draftInput");
   if(!out||!draft)return;
   if(btnPb&&sel)btnPb.onclick=async()=>{
     out.textContent=L("运行编辑部剧本中...","Running editorial playbook...");
     try{
       const res=await postJson("/api/playbook",{playbook:sel.value,text:draft.value});
-      out.textContent=JSON.stringify(res,null,2);
+      renderPlaybookCards(out,res,btnLeg,draft);
     }catch(err){out.textContent="Error: "+err.message;}
   };
   if(btnDs)btnDs.onclick=async()=>{
     out.textContent=L("反向防忽悠阅读分析中...","Running Reverse De-Spin reader...");
     try{
       const res=await postJson("/api/despin",{text:draft.value});
-      out.textContent=JSON.stringify(res,null,2);
+      renderPlaybookCards(out,res,btnLeg,draft);
     }catch(err){out.textContent="Error: "+err.message;}
   };
 }

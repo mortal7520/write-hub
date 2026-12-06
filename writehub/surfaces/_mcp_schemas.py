@@ -47,6 +47,12 @@ writehub_despin|Reverse-read incoming pitch/PR/email to expose concrete commitme
 writehub_redline|Compile native Word Track Changes (.docx) redline with w:ins/w:del and comment margin bubbles.|original_text|original_text,revised_text,edits:@o,comments:@o,author
 writehub_kb|Manage local Obsidian-compatible Markdown knowledge base (ingest, query, lint, expand, bundle, drift).|action|action:[ingest/query/lint/expand/bundle/drift],kb_dir,title,content,text,source_url,tags:@s,query,limit:i,rel_paths:@s
 writehub_resources|Probe local GPU/CPU/CLI capability slots (secret-free).||check_gpu:b
+writehub_capture|Capture text, voice dictation, highlights, local file, or URL into local Obsidian-compatible KB + evidence snippet.|source|source,text,kb_dir,kind:[auto/note/voice/highlights/file/url],title,tags:@s,allow_live_tools:b
+writehub_draftbox|Prepare human-gated draftbox bundle (WeChat clipboard, Gmail draft, Feishu TSV, CF Pages, NotebookLM, Ghost/Substack).|text|title,text,target:[wechat_clipboard/gmail_draft/feishu_tsv/cf_pages_bundle/notebooklm_pack/substack_ghost_md],out_dir,recipient,execute_local:b
+writehub_verify_claims|Run two-stage evidence cards + 4-state atomic claim verification or compile {{csv/json/kv}} data-bound prose.|text|mode:[four_state/databind],text,draft_text,evidence_text,base_dir,strict:b
+writehub_argument_review|Run Toulmin argument dissection, calibrated hostile reviewer stress test, AIGC false-positive audit, or Origin Proof bundle.|text|action:[toulmin/hostile/aigc_risk/origin_bundle],text,domain_id,persona:[reviewer2/hostile_legal/skeptical_exec/competitor_teardown],doc_id
+writehub_fiction_media|Run Golden-3 web-novel audit, Lorebook extractor, Fountain/FDX screenplay compiler, Duarte Sparkline, or dual-host Podcast/ffmpeg plan.|text|action:[golden3/lorebook/to_fdx/to_fountain/script_coverage/sparkline/podcast],text,chapters:@s,title,platform:[qidian/fanqie/jinjiang]
+writehub_gpu_evolve|Score per-sentence cliché/perplexity heatmap (local GPU or fallback) or run Pareto multi-objective evolution across candidate drafts.|text|action:[perplexity/pareto],text,candidates:@s,domain_id,evidence_text,allow_live_server:b
 """.strip().splitlines()
 
 
@@ -119,7 +125,7 @@ def _render_ui(uri: str) -> Optional[str]:
             if (fp := pub / "styles.css").is_file():
                 css = fp.read_text(encoding="utf-8")
                 raw = re.sub(r'<link\s+rel="stylesheet"\s+href="styles\.css"\s*/?>', lambda _: f"<style>\n{css}\n</style>", raw)
-            for script_name in ("canvas.js", "gutter.js", "author.js", "v5_workbench.js", "app.js"):
+            for script_name in ("canvas.js", "gutter.js", "author.js", "v5_workbench.js", "v6_studio.js", "app.js"):
                 if (fp := pub / script_name).is_file():
                     js = fp.read_text(encoding="utf-8")
                     pat = rf'<script\s+src="{re.escape(script_name)}"></script>'

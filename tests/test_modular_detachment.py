@@ -65,7 +65,7 @@ class ModularDetachmentTests(unittest.TestCase):
     def test_legacy_imports_and_manifest_discovery(self) -> None:
         import writehub
 
-        self.assertEqual(writehub.__version__, "5.0.0")
+        self.assertEqual(writehub.__version__, "6.0.0")
         self.assertFalse((_REPO / "writehub" / "plugins.pyz").exists())
         for legacy in ALL_40_LEGACY:
             mod = importlib.import_module(f"writehub.{legacy}")

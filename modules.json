@@ -2,7 +2,7 @@
   "schema_version": "writehub-modules/v1",
   "generation": 1,
   "project": "write-hub",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "license_policy": {
     "allowed_spdx": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Python-2.0", "CC0-1.0"],
     "forbidden_spdx_prefixes": ["GPL", "AGPL", "LGPL", "SSPL", "BUSL", "EPL"]
@@ -1442,6 +1442,231 @@
       },
       "upstream": { "name": "write-hub/lsp_server", "version": "5.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 200.0, "max_error_rate_pct": 2.0, "auto_action": "cli_lint_only" }
+    },
+    {
+      "id": "capture_pipeline",
+      "slot": "adapter",
+      "title": "Multi-Source Capture-to-KB Ingestion Adapter",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/capture_pipeline.py",
+      "import_path": "writehub.adapters.capture_pipeline",
+      "required_paths": ["writehub/adapters/capture_pipeline.py"],
+      "uses_slots": ["search_crawl", "media_pipeline"],
+      "capabilities": ["capture:to_kb"],
+      "contracts": {
+        "inputs": ["source", "kb_dir", "kind", "title", "tags"],
+        "outputs": ["rel_path", "sha256", "evidence_snippet"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify capture_pipeline --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify capture_pipeline --json",
+        "rollback_cmd": "python -m writehub.cli module disable capture_pipeline"
+      },
+      "upstream": { "name": "write-hub/capture_pipeline", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 2500.0, "max_error_rate_pct": 5.0, "auto_action": "plain_markdown_ingest" }
+    },
+    {
+      "id": "draftbox_hub",
+      "slot": "adapter",
+      "title": "Human-Gated Draftbox Packager (WeChat/Gmail/Feishu/CF/NotebookLM/Ghost)",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/draftbox_hub.py",
+      "import_path": "writehub.adapters.draftbox_hub",
+      "required_paths": ["writehub/adapters/draftbox_hub.py"],
+      "uses_slots": ["draftbox_publisher", "notebooklm_bridge", "wechat_publisher"],
+      "capabilities": ["draftbox:prepare"],
+      "contracts": {
+        "inputs": ["title", "markdown_text", "target", "out_dir"],
+        "outputs": ["files", "written_paths", "human_review_required"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify draftbox_hub --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify draftbox_hub --json",
+        "rollback_cmd": "python -m writehub.cli module disable draftbox_hub"
+      },
+      "upstream": { "name": "write-hub/draftbox_hub", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 800.0, "max_error_rate_pct": 2.0, "auto_action": "local_bundle_only" }
+    },
+    {
+      "id": "local_gpu_engine",
+      "slot": "adapter",
+      "title": "Local GPU Perplexity Heatmap & Pareto Evolutionary Selector",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/local_gpu_engine.py",
+      "import_path": "writehub.adapters.local_gpu_engine",
+      "required_paths": ["writehub/adapters/local_gpu_engine.py"],
+      "uses_slots": ["local_llm_probe"],
+      "capabilities": ["gpu:perplexity", "gpu:pareto_evolve"],
+      "contracts": {
+        "inputs": ["text", "candidates", "evidence_text"],
+        "outputs": ["sentences", "pareto_frontier_indices", "next_iteration_directives"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify local_gpu_engine --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify local_gpu_engine --json",
+        "rollback_cmd": "python -m writehub.cli module disable local_gpu_engine"
+      },
+      "upstream": { "name": "write-hub/local_gpu_engine", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 3000.0, "max_error_rate_pct": 5.0, "auto_action": "deterministic_ngram_fallback" }
+    },
+    {
+      "id": "data_bound_prose",
+      "slot": "plugin",
+      "title": "Data-Bound Living Prose Compiler (CSV/JSON/KV + Drift Guard)",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/data_bound_prose.py",
+      "import_path": "writehub.plugins.data_bound_prose",
+      "required_paths": ["writehub/plugins/data_bound_prose.py"],
+      "uses_slots": [],
+      "capabilities": ["prose:data_bind"],
+      "contracts": {
+        "inputs": ["markdown_text", "base_dir"],
+        "outputs": ["rendered_text", "bindings", "drifts"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify data_bound_prose --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify data_bound_prose --json",
+        "rollback_cmd": "python -m writehub.cli module disable data_bound_prose"
+      },
+      "upstream": { "name": "write-hub/data_bound_prose", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 150.0, "max_error_rate_pct": 2.0, "auto_action": "static_prose_only" }
+    },
+    {
+      "id": "four_state_verifier",
+      "slot": "plugin",
+      "title": "Two-Stage Evidence Cards & Four-State Atomic Claim Verifier",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/four_state_verifier.py",
+      "import_path": "writehub.plugins.four_state_verifier",
+      "required_paths": ["writehub/plugins/four_state_verifier.py"],
+      "uses_slots": ["nli_verifier"],
+      "capabilities": ["claims:four_state"],
+      "contracts": {
+        "inputs": ["draft_text", "evidence_text"],
+        "outputs": ["counts", "claims", "evidence_cards"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify four_state_verifier --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify four_state_verifier --json",
+        "rollback_cmd": "python -m writehub.cli module disable four_state_verifier"
+      },
+      "upstream": { "name": "write-hub/four_state_verifier", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 150.0, "max_error_rate_pct": 2.0, "auto_action": "skip_in_audit" }
+    },
+    {
+      "id": "argument_forensics",
+      "slot": "plugin",
+      "title": "Toulmin Dissector, Hostile Reviewer & Human Origin Proof Bundle",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/argument_forensics.py",
+      "import_path": "writehub.plugins.argument_forensics",
+      "required_paths": ["writehub/plugins/argument_forensics.py"],
+      "uses_slots": [],
+      "capabilities": ["argument:toulmin", "argument:hostile_review"],
+      "contracts": {
+        "inputs": ["text", "persona", "doc_id"],
+        "outputs": ["slots", "open_objections", "false_positive_risk", "manifest"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify argument_forensics --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify argument_forensics --json",
+        "rollback_cmd": "python -m writehub.cli module disable argument_forensics"
+      },
+      "upstream": { "name": "write-hub/argument_forensics", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 150.0, "max_error_rate_pct": 2.0, "auto_action": "skip_in_audit" }
+    },
+    {
+      "id": "script_fdx",
+      "slot": "renderer",
+      "title": "Zero-Dep Fountain <-> Final Draft (.fdx) XML & Script Coverage",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/script_fdx.py",
+      "import_path": "writehub.renderers.script_fdx",
+      "required_paths": ["writehub/renderers/script_fdx.py"],
+      "uses_slots": [],
+      "capabilities": ["renderer:script_fdx"],
+      "contracts": {
+        "inputs": ["fountain_text", "fdx_xml", "revision_color"],
+        "outputs": ["fdx_xml", "fountain_text", "marked_script", "findings"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify script_fdx --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify script_fdx --json",
+        "rollback_cmd": "python -m writehub.cli module disable script_fdx"
+      },
+      "upstream": { "name": "write-hub/script_fdx", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 150.0, "max_error_rate_pct": 2.0, "auto_action": "skip_target" }
+    },
+    {
+      "id": "fiction_craft",
+      "slot": "plugin",
+      "title": "Web-Novel Golden Three Chapters Audit & Multi-Chapter Lorebook Extractor",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/fiction_craft.py",
+      "import_path": "writehub.plugins.fiction_craft",
+      "required_paths": ["writehub/plugins/fiction_craft.py"],
+      "uses_slots": [],
+      "capabilities": ["fiction:golden3", "fiction:lorebook"],
+      "contracts": {
+        "inputs": ["chapters", "platform"],
+        "outputs": ["per_chapter", "characters", "canon_ir_seed"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify fiction_craft --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify fiction_craft --json",
+        "rollback_cmd": "python -m writehub.cli module disable fiction_craft"
+      },
+      "upstream": { "name": "write-hub/fiction_craft", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 150.0, "max_error_rate_pct": 2.0, "auto_action": "skip_in_audit" }
+    },
+    {
+      "id": "speech_media",
+      "slot": "renderer",
+      "title": "Duarte Sparkline Analyzer, Dual-Host Podcast Compiler & Local ffmpeg Plan",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/speech_media.py",
+      "import_path": "writehub.renderers.speech_media",
+      "required_paths": ["writehub/renderers/speech_media.py"],
+      "uses_slots": ["media_pipeline"],
+      "capabilities": ["media:sparkline", "media:podcast"],
+      "contracts": {
+        "inputs": ["text", "markdown_text", "title"],
+        "outputs": ["oscillations", "turns", "srt", "ffmpeg_cmd"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify speech_media --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify speech_media --json",
+        "rollback_cmd": "python -m writehub.cli module disable speech_media"
+      },
+      "upstream": { "name": "write-hub/speech_media", "version": "6.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 3.0, "auto_action": "text_script_only" }
     }
   ]
 }

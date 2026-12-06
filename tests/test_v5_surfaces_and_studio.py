@@ -151,7 +151,7 @@ class V5SurfacesAndStudioTests(unittest.TestCase):
         self.assertEqual(len(list_mcp_tools("core")), 13)
         self.assertEqual(len(list_mcp_tools("studio")), 23)
         full_names = {t["name"] for t in list_mcp_tools("full")}
-        self.assertEqual(len(full_names), 37)
+        self.assertEqual(len(full_names), 43)
         self.assertTrue({"writehub_playbook", "writehub_despin", "writehub_redline", "writehub_kb", "writehub_resources"}.issubset(full_names))
 
         r1 = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "writehub_resources", "arguments": {"check_gpu": False}}})

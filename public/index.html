@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>WriteHub v5.0</title>
+<title>WriteHub v6.0</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="styles.css" />
 </head>
@@ -52,7 +52,11 @@
 <details id="sceneBinderTools" class="cmt"><summary>Scene tree, stitched scroll &amp; per-scene snapshots</summary>
 <div class="br"><button id="btnSplitScenes" class="b bs" type="button">Split by ##</button><button id="btnAddScene" class="b bs" type="button">+ Scene</button><button id="btnToggleStitch" class="b bs" type="button">Stitched</button><button id="btnSceneSnap" class="b bs" type="button">Snap Scene</button><span id="sceneBinderStatus" class="mn"></span></div>
 <div id="sceneTreeList" class="finding-list cmt"></div>
-<div id="sceneSnapDiff" class="code-box cmt">-</div></details>
+<div id="sceneSnapDiff" class="code-box cmt">-</div>
+<div class="br cmt"><button id="btnExportProj" class="b bs" type="button">Save Project JSON</button><button id="btnImportProj" class="b bs" type="button">Load Project JSON</button><input id="importProjFile" type="file" accept=".json,application/json" hidden /><span id="projPersistStatus" class="mn"></span></div></details>
+<details id="selectionSurgeryBar" class="cmt"><summary>Surgical selection rewrite (word diff)</summary>
+<div class="br cmt"><button id="btnSurgicalPolish" class="b bp bs" type="button">Rewrite Selection</button><button id="btnSurgicalAccept" class="b bs" type="button" hidden>Accept</button><button id="btnSurgicalReject" class="b bs" type="button" hidden>Reject</button><span id="surgicalMeta" class="mn"></span></div>
+<div id="surgicalDiffBox" class="code-box cmt">-</div></details>
 <details id="snapshotTools" class="cmt"><summary data-i18n="i77">Local snapshots &amp; word diff</summary>
 <div class="br"><button id="btnSaveSnapshot" class="b bs" type="button" data-i18n="i78">Save snapshot</button></div>
 <div id="snapshotList" class="finding-list cmt"></div>
@@ -77,8 +81,12 @@
 <div id="auditKpis" class="kpi-grid"></div>
 <div class="ge"><div><h3 class="pt st" data-i18n="i41">Findings</h3><div id="findingsBox" class="finding-list"></div><div id="surgicalGutter" class="finding-list cmt"></div></div><div><h3 class="pt st" data-i18n="i42">Telemetry</h3><pre id="telemetryBox" class="code-box">{}</pre></div></div>
 <details id="v5PlaybookDrawer" class="cmt"><summary>Editorial playbooks &amp; Reverse De-Spin reader</summary>
-<div class="br cmt"><select id="v5PlaybookSelect" class="si"><option value="amazon_prfaq">Amazon PR/FAQ</option><option value="mckinsey_ghost_deck">McKinsey Ghost Deck</option><option value="pm_scope_lock">PM Scope Lock</option><option value="controlled_explosion">Controlled Explosion</option><option value="legal_playbook">Legal Green/Amber/Red</option></select><button id="btnRunPlaybook" class="b bp bs" type="button">Run Playbook</button><button id="btnRunDeSpin" class="b bs" type="button">Reverse De-Spin</button></div>
-<pre id="v5PlaybookBox" class="code-box cmt">Ready.</pre></details>
+<div class="br cmt"><select id="v5PlaybookSelect" class="si"><option value="amazon_prfaq">Amazon PR/FAQ</option><option value="mckinsey_ghost_deck">McKinsey Ghost Deck</option><option value="pm_scope_lock">PM Scope Lock</option><option value="controlled_explosion">Controlled Explosion</option><option value="legal_playbook">Legal Green/Amber/Red</option></select><button id="btnRunPlaybook" class="b bp bs" type="button">Run Playbook</button><button id="btnRunDeSpin" class="b bs" type="button">Reverse De-Spin</button><button id="btnLegalToRedline" class="b bs" type="button" hidden>Export Legal Redline (.docx)</button></div>
+<div id="v5PlaybookBox" class="finding-list cmt"><p class="mn">Ready.</p></div></details>
+<details id="v6DeepStudioDrawer" class="cmt"><summary>v6 Visual Diagnostics (4-State Claims, Auto-Pareto, Hostile Review, Perplexity, Sparkline, Golden-3, FDX, Draftbox, Local KB)</summary>
+<div class="br cmt"><input id="v6KbQuery" class="if" type="text" placeholder="Search local KB (21 research docs)..." /><button id="btnV6KbSearch" class="b bs" type="button">Search KB</button><button id="btnV6VerifyClaims" class="b bp bs" type="button">4-State Claims</button><button id="btnV6AutoPareto" class="b bs" type="button">Auto Pareto Evolve</button><select id="v6PersonaSelect" class="si"><option value="reviewer2">Reviewer #2</option><option value="hostile_legal">Hostile Legal</option><option value="skeptical_exec">Skeptical Exec</option><option value="competitor_teardown">Competitor</option></select><button id="btnV6Hostile" class="b bs" type="button">Hostile Review</button><button id="btnV6Perplexity" class="b bs" type="button">Perplexity Bars</button><button id="btnV6Sparkline" class="b bs" type="button">Sparkline</button><button id="btnV6Golden3" class="b bs" type="button">Golden-3</button><button id="btnV6Fdx" class="b bs" type="button">Export .fdx</button><select id="v6DraftboxTarget" class="si"><option value="wechat_clipboard">WeChat Draftbox</option><option value="gmail_draft">Gmail Draft</option><option value="feishu_tsv">Feishu TSV</option><option value="cf_pages_bundle">CF Pages Bundle</option><option value="notebooklm_pack">NotebookLM Pack</option><option value="substack_ghost_md">Ghost/Substack MD</option></select><button id="btnV6Draftbox" class="b bs" type="button">Draftbox</button></div>
+<div id="v6SparkBars" class="cmt"></div>
+<div id="v6ResultCards" class="finding-list cmt"></div></details>
 </div>
 </section>
 <section id="ws-derive" class="workspace">
@@ -123,6 +131,7 @@
 <script src="gutter.js"></script>
 <script src="author.js"></script>
 <script src="v5_workbench.js"></script>
+<script src="v6_studio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

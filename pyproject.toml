@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "write-hub"
-version = "5.0.0"
-description = "Modular plug-and-play local-first omni-context writing, deterministic polishing, Word Track Changes redline, EPUB 3, master editorial playbooks, reverse De-Spin reader, local Markdown KB, Writing LSP, and local resource orchestration with 32 domains, 16 specialist plugins, 40 recipes, 37 MCP tools, and 6-workspace Web Studio."
+version = "6.0.0"
+description = "Modular plug-and-play local-first omni-context writing OS: capture-to-KB, human-gated draftbox, local GPU perplexity & Pareto evolution, data-bound prose, 4-state claim verifier, Toulmin & hostile review, origin proof, Final Draft .fdx, Golden-3/Lorebook, Sparkline/Podcast, AST WeChat HTML, Word Track Changes, EPUB 3, Writing LSP, 32 domains, 16 specialist plugins, 40 recipes, and 43 MCP tools."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

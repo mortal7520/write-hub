@@ -27,7 +27,18 @@ _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 _TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?$")
 _HR_RE = re.compile(r"^(?:[-*_]\s*){3,}$")
-_ORD_LIST_RE = re.compile(r"^(\d+)[.)]\s+(.+)$")
+_MD_IMG_RE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)$")
+_PANGU_ZH_AN_RE = re.compile(r"([\u4e00-\u9fff])([A-Za-z0-9])")
+_PANGU_AN_ZH_RE = re.compile(r"([A-Za-z0-9])([\u4e00-\u9fff])")
+_NESTED_BULLET_RE = re.compile(r"^(\s*)([-*])\s+(.+)$")
+_NESTED_ORD_RE = re.compile(r"^(\s*)(\d+)[.)]\s+(.+)$")
+
+
+def apply_idempotent_pangu(text: str) -> str:
+    """Idempotent CJK-Latin spacing strictly on plain text (never touches HTML tags, URLs, or code)."""
+    s = _PANGU_ZH_AN_RE.sub(r"\1 \2", text or "")
+    s = _PANGU_AN_ZH_RE.sub(r"\1 \2", s)
+    return s
 _EXT_A_RE = re.compile(r'<a\b[^>]*\bhref\s*=\s*["\']([^"\']+)["\']', re.I)
 
 
@@ -74,6 +85,7 @@ def _wc_inline(ln: str, acc: str, footnotes: List[Tuple[int, str, str]], fn_inde
 
     work = _INLINE_CODE_RE.sub(_stash_code, ln)
     work = _MD_LINK_RE.sub(_stash_link, work)
+    work = apply_idempotent_pangu(work)
     esc = html.escape(work, quote=False)
     esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
     esc = re.sub(r"~~([^~]+)~~", r'<del style="color:#6b7280;">\1</del>', esc)
@@ -113,10 +125,16 @@ def _render_code_block(block: str) -> str:
     lang = re.sub(r"^[`~]{3,}", "", lines[0].strip()).strip()
     body_lines = lines[1:-1] if len(lines) >= 2 and lines[-1].strip().startswith(("```", "~~~")) else lines[1:]
     code = html.escape("\n".join(body_lines), quote=False)
-    badge = f'<div style="font-size:11px;color:#6b7280;margin-bottom:6px;text-transform:uppercase;">{html.escape(lang)}</div>' if lang else ""
+    dots = (
+        '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff5f56;margin-right:5px;"></span>'
+        '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffbd2e;margin-right:5px;"></span>'
+        '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#27c93f;margin-right:8px;"></span>'
+    )
+    lbl = f'<span style="font-size:11px;color:#6b7280;text-transform:uppercase;">{html.escape(lang)}</span>' if lang else ""
+    bar = f'<div style="display:flex;align-items:center;margin-bottom:8px;">{dots}{lbl}</div>'
     return (
-        '<section style="margin:14px 0;background:#f6f8fa;border:1px solid #e5e7eb;border-radius:6px;padding:12px;overflow-x:auto;">'
-        f'{badge}<pre style="margin:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.6;white-space:pre;"><code>{code}</code></pre></section>'
+        '<section style="margin:14px 0;background:#f6f8fa;border:1px solid #e5e7eb;border-radius:8px;padding:12px;overflow-x:auto;">'
+        f'{bar}<pre style="margin:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.6;white-space:pre;"><code>{code}</code></pre></section>'
     )
 
 
@@ -154,10 +172,21 @@ def _render_section_blocks(
             continue
         if len(st) > 130:
             warns.append(f"Long mobile paragraph ({len(st)} chars > 130).")
-        if st.startswith(("- ", "* ")):
-            out.append(f'<p style="margin:0 0 8px 0;padding-left:1.5em;text-indent:-1.1em;">- {_wc_inline(st[2:].strip(), acc, footnotes, fn_index)}</p>')
-        elif (om := _ORD_LIST_RE.match(st)):
-            out.append(f'<p style="margin:0 0 8px 0;padding-left:1.6em;text-indent:-1.4em;">{om.group(1)}. {_wc_inline(om.group(2).strip(), acc, footnotes, fn_index)}</p>')
+        if (im := _MD_IMG_RE.match(st)):
+            alt, src = html.escape(im.group(1).strip(), quote=True), html.escape(im.group(2).strip(), quote=True)
+            cap = f'<figcaption style="font-size:12px;color:#6b7280;margin-top:6px;">{alt}</figcaption>' if alt else ""
+            out.append(f'<figure style="margin:14px 0;text-align:center;"><img src="{src}" alt="{alt}" style="max-width:100%;height:auto;border-radius:6px;" />{cap}</figure>')
+            i += 1
+            continue
+        if (bm := _NESTED_BULLET_RE.match(p)):
+            lvl = min(3, len(bm.group(1).replace("\t", "  ")) // 2)
+            mark = ("•", "◦", "▪", "▫")[lvl]
+            pad = round(1.5 + lvl * 1.2, 1)
+            out.append(f'<p style="margin:0 0 8px 0;padding-left:{pad}em;text-indent:-1.1em;">{mark} {_wc_inline(bm.group(3).strip(), acc, footnotes, fn_index)}</p>')
+        elif (om := _NESTED_ORD_RE.match(p)):
+            lvl = min(3, len(om.group(1).replace("\t", "  ")) // 2)
+            pad = round(1.6 + lvl * 1.2, 1)
+            out.append(f'<p style="margin:0 0 8px 0;padding-left:{pad}em;text-indent:-1.4em;">{om.group(2)}. {_wc_inline(om.group(3).strip(), acc, footnotes, fn_index)}</p>')
         else:
             out.append(f'<p style="margin:0 0 12px 0;">{_wc_inline(st, acc, footnotes, fn_index)}</p>')
         i += 1
@@ -206,4 +235,4 @@ def render_wechat_html(title: str, sections: Sequence[Dict[str, Any]], theme: st
     )
 
 
-__all__ = ["MODULE_MANIFEST", "audit_wechat_html_compat", "render_wechat_html"]
+__all__ = ["MODULE_MANIFEST", "apply_idempotent_pangu", "audit_wechat_html_compat", "render_wechat_html"]

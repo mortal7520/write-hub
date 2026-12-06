@@ -8,6 +8,7 @@ from typing import Any, Dict, Mapping, Optional
 from ..kernel.contracts import load_local_overlay, repo_root
 from ..kernel.module_bus import detached_receipt, load_optional_module, resolve_home_dir
 from ..kernel.store import WriteHubStore
+from ._http_v6 import handle_v6_post
 
 
 def _safe_dir(raw: str, err_msg: str) -> Path:
@@ -76,7 +77,10 @@ def handle_v5_post(path: str, body: Mapping[str, Any], _store: Optional[WriteHub
         if mod is None:
             return detached_receipt("local_kb")
         act = str(body.get("action") or "lint").strip().lower()
-        kb_dir = _safe_dir(str(body.get("kb_dir") or "."), "kb_dir outside allowed workspace roots.")
+        raw_kb = str(body.get("kb_dir") or "").strip()
+        if not raw_kb and body.get("use_default_kb"):
+            raw_kb = str(resolve_home_dir() / "local" / "kb")
+        kb_dir = _safe_dir(raw_kb or ".", "kb_dir outside allowed workspace roots.")
         if act == "ingest":
             return mod.ingest_source(
                 kb_dir,
@@ -156,7 +160,7 @@ def handle_v5_post(path: str, body: Mapping[str, Any], _store: Optional[WriteHub
             return mod.build_unified_segment_manifest(txt)
         raise ValueError(f"Unsupported export format: {fmt}")
 
-    return None
+    return handle_v6_post(path, body, safe_dir_fn=_safe_dir)
 
 
 __all__ = ["handle_v5_get", "handle_v5_post"]

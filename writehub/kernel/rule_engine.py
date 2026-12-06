@@ -180,8 +180,12 @@ def _occurrences(rule: Mapping[str, Any], source: str, lowered: Optional[str]):
 def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc: str, filtered: Optional[str], m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
     kind = r["_k"]
     hints = r["_hints"]
-    if kind not in ("metric", "repetition") and filtered is not None and hints and not any(h in filtered for h in hints):
-        return
+    if kind not in ("metric", "repetition") and filtered is not None and hints:
+        for h in hints:
+            if h in filtered:
+                break
+        else:
+            return
     if kind in ("existence", "substitution"):
         limit = max(0, int(r.get("max_hits_reported", 3)))
         for pos, matched in islice(_rule_hits(r, sc, filtered), limit):
@@ -270,7 +274,13 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
     no_c = os.environ.get("WRITEHUB_NO_CACHE") == "1"
     use_built = packs_dir is None and not ov.get("extra_packs_dirs")
     pg = builtin_packs_gen() if (use_built and pack_memo is None) else (0, 0)
-    vocab, v_sig = load_accepted_vocab(ov)
+    vk = ("_vocab", ov.get("_ov_sig", ""))
+    if pack_memo is not None and vk in pack_memo:
+        vocab, v_sig = pack_memo[vk]
+    else:
+        vocab, v_sig = load_accepted_vocab(ov)
+        if pack_memo is not None:
+            pack_memo[vk] = (vocab, v_sig)
     use_memo = use_built and overlay is None and doc_ir is None and pack_memo is None and not no_c and not profile
     def _run() -> LintReport:
         ir = doc_ir if (doc_ir is not None and doc_ir.raw == text) else get_ir(text)

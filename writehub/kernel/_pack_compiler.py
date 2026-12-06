@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v6"
+SNAPSHOT_SCHEMA = "writehub-packs-snapshot/v7"
 
 _META = frozenset(".^$*+?{}[]\\|()")
 _SEV = {"b": "blocking", "r": "review_required", "a": "advisory"}
@@ -29,6 +29,7 @@ _KEXP = {
     "cs": "case_sensitive", "mk": "mask_code", "md": "mask_dialogue", "rp": "replacement", "h": "hints",
 }
 _WB_ALT_RE = re.compile(r"^(?:\\b|\(\?m\)\^)*\(\?:([^)\\?*+\[\]{}.$^]+)\)(?:\\b|\$)*$")
+_WB_LIT_RE = re.compile(r"^(?:\\b|\(\?m\)\^)+([^)\\?*+\[\]{}.$^|]+)(?:\\b|\$)+$")
 # These ranges contain no Unicode-only equivalents of ASCII cased letters.
 # Elsewhere Python's IGNORECASE can differ from lower(), including dotted I.
 _UNSAFE_LOWER = re.compile(r"[^\x00-\x7f\u2000-\u206f\u3000-\u303f\u4e00-\u9fff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]")
@@ -80,6 +81,8 @@ def _auto_hints(ps: Sequence[str]) -> Tuple[str, ...]:
             out.extend(lp)
         elif (m := _WB_ALT_RE.match(p)) and (lp2 := extract_literal_terms(m.group(1))):
             out.extend(lp2)
+        elif (m2 := _WB_LIT_RE.match(p)) and (lp3 := extract_literal_terms(m2.group(1))):
+            out.extend(lp3)
         else:
             return ()
     return tuple(dict.fromkeys(x.lower() for x in out if x)) if all(not _UNSAFE_LOWER.search(x) for x in out) else ()

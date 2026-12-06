@@ -312,7 +312,8 @@ def audit_batch_fast(
 ) -> Tuple[bool, List[str], int]:
     lint_rep = lint_text(text, domain_id, overlay=overlay, doc_ir=doc_ir, pack_memo=pack_memo)
     fw_rep = check_firewalls_and_blacklist(text, domain_id, overlay=overlay, doc_ir=doc_ir)
-    psums, pfnds = run_discovered_plugins(text, domain_id, {"_doc_ir": doc_ir, "_fast_audit": True, "register": lint_rep.register, "metrics": lint_rep.metrics})
+    ov_sig = pack_memo.setdefault("_ov_sig", override_state_signature())
+    psums, pfnds = run_discovered_plugins(text, domain_id, {"_doc_ir": doc_ir, "_fast_audit": True, "_ov_sig": ov_sig, "register": lint_rep.register, "metrics": lint_rep.metrics})
     promises = _unsupported_sales_claims(doc_ir, lint_rep.domain_id)
     br = _collect_blocking(lint_rep, fw_rep, {"passed": not promises, "findings": promises}, psums, pfnds)
     return len(br) == 0, br, len(lint_rep.findings) + len(pfnds) + len(promises)

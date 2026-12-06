@@ -54,11 +54,16 @@ def tokenize_reading_beats(text: str) -> List[str]:
 
 
 _FAST_BEAT_RE = re.compile(r"[\u4e00-\u9fff]|[A-Za-z0-9][A-Za-z0-9_.,'%+-]*")
+_BEAT_NORM_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.,'%+-]*")
+_NON_BEAT_RE = re.compile(r"[^\u4e00-\u9fff\x01。！？!?；;\n]+")
 
 
 def sentence_beat_lengths(text: str) -> List[int]:
     if not text:
         return []
+    if "\x01" not in text:
+        s = _NON_BEAT_RE.sub("", _BEAT_NORM_RE.sub("\x01", text))
+        return [len(seg) for seg in _SENT_SEP_RE.split(s) if len(seg) >= 2]
     subn = _FAST_BEAT_RE.subn
     return [cnt for seg in _SENT_SEP_RE.split(text) if len(seg) >= 2 and (cnt := subn("", seg)[1]) >= 2]
 

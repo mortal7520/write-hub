@@ -328,7 +328,8 @@ def run_discovered_plugins(
     fa = bool(ctx.get("_fast_audit"))
     if "_doc_ir" not in ctx:
         ctx = {**ctx, "_doc_ir": fast_core.parse_doc(text)}
-    mids = (fast_core.get_cache_epoch(), override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
+    ov_sig = ctx.get("_ov_sig") or override_state_signature()
+    mids = (fast_core.get_cache_epoch(), ov_sig, *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
     with _OV_LOCK:
         cached = _DISPATCH_CACHE.get(mids)
     if cached is None:

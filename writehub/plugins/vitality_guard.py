@@ -89,9 +89,15 @@ def audit_cn_structural_gates(text: str, domain_id: str = "novel_male", *, ir: O
 def audit_anti_defensive(text: str, domain_id: str = "academic_paper", *, ir: Optional[DocumentIR] = None) -> List[Dict[str, Any]]:
     _ = domain_id
     doc = ir if ir is not None else get_ir(text)
+    body, low = doc.masked_body, doc.masked_low
     findings: List[Dict[str, Any]] = []
-    for rx in (_DEFENSIVE_ZH_RE, _DEFENSIVE_EN_RE):
-        for m in rx.finditer(doc.masked_body):
+    if any(k in body for k in ("遗憾", "承认", "诚然", "谨慎", "落后", "有限")):
+        for m in _DEFENSIVE_ZH_RE.finditer(body):
+            findings.append(mk_fnd("anti-defensive-self-undermining", "review_required", doc.line_at(m.start(), "body"), f"防御性自我削弱表达 '{m.group(0)[:56]}'。", m.group(0)[:60], "平实陈述已测范围与未测边界，删掉'遗憾的是/应谨慎看待'等心虚修饰。"))
+            if len(findings) >= 3:
+                return findings
+    if any(k in low for k in ("unfortunately", "caution", "admit", "behind")):
+        for m in _DEFENSIVE_EN_RE.finditer(body):
             findings.append(mk_fnd("anti-defensive-self-undermining", "review_required", doc.line_at(m.start(), "body"), f"防御性自我削弱表达 '{m.group(0)[:56]}'。", m.group(0)[:60], "平实陈述已测范围与未测边界，删掉'遗憾的是/应谨慎看待'等心虚修饰。"))
             if len(findings) >= 3:
                 return findings

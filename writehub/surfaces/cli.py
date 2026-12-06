@@ -23,7 +23,7 @@ from ..kernel._file_io import replace_text
 from ..kernel.store import WriteHubStore
 from .auditor import run_unified_audit
 from .batch_runner import run_batch
-from .blueprints import compile_writing_brief, dossier_evidence_text, format_writer_study, route_brief, study_for_writer
+from .blueprints import compile_writing_brief, dossier_evidence_text, format_writer_audit, format_writer_study, route_brief, study_for_writer
 from .bootstrap import register_bootstrap_cli
 from .deriver import derive_multi_views
 from .hooks import run_hook
@@ -69,6 +69,9 @@ def _ret(res: Any, a: argparse.Namespace) -> int:
     if a.command == "research" and not a.json and isinstance(res.get("work_study"), dict):
         zh = any("\u3400" <= ch <= "\u9fff" for ch in a.topic)
         print(format_writer_study(res["work_study"], zh))
+    elif a.command == "audit" and not a.json and isinstance(res, dict) and "reader_check" in res:
+        zh = any("\u3400" <= ch <= "\u9fff" for ch in str(res.get("reader_check", {}).get("readback_question", "")))
+        print(format_writer_audit(res, zh))
     else:
         _emit(res, as_json=getattr(a, "json", False))
     return 1 if (getattr(a, "fail_on_block", False) and not res.get("passed", True)) else 0
@@ -189,11 +192,12 @@ def _cmd_xray(a: argparse.Namespace) -> int:
 
 def _cmd_audit(a: argparse.Namespace) -> int:
     txt, ev = _rtxt(a.file, a.text), (_rfile(a.evidence) if a.evidence else None)
+    pr = getattr(a, "prompt", None) or ""
     spec, dos = _rjson(a.spec), _rjson(a.dossier)
     exs = [_rfile(x) if Path(x).is_file() else x for x in (getattr(a, "exemplar", None) or ())]
-    if a.fast and not a.pack and not a.persist and not a.push_collabhub and not a.require_anchors and spec is None and dos is None and (hit := _fast_post("/api/audit", {"text": txt, "domain_id": a.domain, "evidence_text": ev, "strict_provenance": not a.relaxed, **({"exemplars": exs} if exs else {})})) is not None:
+    if a.fast and not a.pack and not a.persist and not a.push_collabhub and not a.require_anchors and spec is None and dos is None and (hit := _fast_post("/api/audit", {"text": txt, "domain_id": a.domain, "evidence_text": ev, "assignment_prompt": pr, "strict_provenance": not a.relaxed, **({"exemplars": exs} if exs else {})})) is not None:
         return _ret(hit, a)
-    rep = run_unified_audit(txt, a.domain, evidence_text=ev, extra_packs=a.pack or (), strict_provenance=not a.relaxed, require_anchor_retention=a.require_anchors, context={"exemplars": exs} if exs else None, calibration_spec=spec, dossier=dos)
+    rep = run_unified_audit(txt, a.domain, evidence_text=ev, assignment_prompt=pr, extra_packs=a.pack or (), strict_provenance=not a.relaxed, require_anchor_retention=a.require_anchors, context={"exemplars": exs} if exs else None, calibration_spec=spec, dossier=dos)
     pay = rep.to_dict()
     if a.persist:
         pay["run_id"] = WriteHubStore().record_audit_run(domain_id=rep.domain_id, passed=rep.passed, blocking_count=len(rep.blocking_reasons), payload=pay, source_label=a.file or "inline")
@@ -327,7 +331,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("lint", "Run rule packs & hygiene", _cmd_lint, "file=?", "--text", "--domain=REQ", "--pack=+", "FB", "J"),
         ("fact-lock", "Verify draft against EvidenceLedger", _cmd_fact_lock, "--evidence=REQ", "--draft", "--draft-text", "--relaxed=!", "--require-anchors=!", "--gaps-out", "FB", "J"),
         ("derive", "Derive 14 channel views", _cmd_derive, "master=?", "--text", "--targets=REQ", "--title", "--evidence", "--out", "--wechat-theme=classic", "--docx-style=[gbt9704/academic/memo]gbt9704", "J"),
-        ("audit", "Run unified 6-gate audit", _cmd_audit, "file=?", "--text", "--domain=REQ", "--evidence", "--spec", "--dossier", "--exemplar=+", "--pack=+", "--relaxed=!", "--require-anchors=!", "--persist=!", "--push-collabhub=!", "FB", "J"),
+        ("audit", "Run unified 6-gate audit", _cmd_audit, "file=?", "--text", "--domain=REQ", "--prompt", "--evidence", "--spec", "--dossier", "--exemplar=+", "--pack=+", "--relaxed=!", "--require-anchors=!", "--persist=!", "--push-collabhub=!", "FB", "J"),
         ("xray", "Academic/patent/gov/l10n X-Ray", _cmd_xray, "file=?", "--text", "--domain=general_prose_biz", "--source", "FB", "J"),
         ("revision-check", "Enforce deletion budget & glossary", lambda a: _opt_call("revision_guard", "evaluate_revision_pair", {"before_text": _rfile(a.before), "after_text": _rfile(a.after), "domain_id": a.domain, "budget": a.budget, "cut_log": json.loads(_rfile(a.cut_log)) if a.cut_log else (), "glossary": json.loads(_rfile(a.glossary)) if a.glossary else ()}, a), "before", "after", "--domain=novel_male", "--budget=[light/medium/heavy]medium", "--cut-log", "--glossary", "FB", "J"),
         ("batch", "Batch audit/polish directory", lambda a: _ret(run_batch(a.directory, action=a.action, domain_id=a.domain, mode=a.mode, pattern=a.pattern, in_place=a.in_place), a), "directory", "--action=[audit/polish]audit", "--domain", "--mode=balanced", "--pattern=*.md", "--in-place=!", "J"),

@@ -175,9 +175,9 @@ def audit_revision_and_quirks(text: str, domain_id: str = "general_prose_biz", c
     pile = list(_PILEUP_RE.finditer(clean)) if is_fic else []
     arc = list(_ARC_RE.finditer(clean)) if is_fic else []
     if len(stock) >= 3:
-        findings.append(_fnd("revision-webnovel-stock-tells", "review_required" if len(stock) >= 4 else "advisory", clean, stock[0].start(), f"Repeated stock tells ({len(stock)} hits).", stock[0].group(0), "Use physical action."))
+        findings.append({"rule_id": "revision-webnovel-stock-tells", "severity": "review_required" if len(stock) >= 4 else "advisory", "line": ir.line_at(stock[0].start(), "body"), "message": f"Repeated stock tells ({len(stock)} hits).", "excerpt": stock[0].group(0), "suggestion": "Use physical action."})
     if len(pile) >= 4:
-        findings.append(_fnd("revision-four-char-pileup", "advisory", clean, pile[0].start(), f"4-char idiom pileups ({len(pile)} hits).", pile[0].group(0)[:48], "Use concrete action."))
+        findings.append({"rule_id": "revision-four-char-pileup", "severity": "advisory", "line": ir.line_at(pile[0].start(), "body"), "message": f"4-char idiom pileups ({len(pile)} hits).", "excerpt": pile[0].group(0)[:48], "suggestion": "Use concrete action."})
     if arc:
         findings.append(_fnd("revision-arc-summary-telling", "review_required", clean, arc[0].start(), "Explanatory arc telling in fiction.", arc[0].group(0), "Show through action."))
     before_text = str(ctx.get("before_text") or ctx.get("source_text") or "").strip()

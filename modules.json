@@ -140,6 +140,31 @@
       "kill_switch": { "max_p99_latency_ms": 10.0, "max_error_rate_pct": 1.0, "auto_action": "detach_and_skip" }
     },
     {
+      "id": "provenance_boundary",
+      "slot": "plugin",
+      "title": "Assignment-Target vs Supplied-Evidence Provenance Boundary Guard",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/provenance_boundary.py",
+      "import_path": "writehub.plugins.provenance_boundary",
+      "required_paths": ["writehub/plugins/provenance_boundary.py"],
+      "uses_slots": [],
+      "capabilities": ["provenance_boundary:check"],
+      "contracts": {
+        "inputs": ["draft_text", "assignment_prompt", "evidence_text", "evidence_ledger"],
+        "outputs": ["passed", "findings", "need_unlocks", "ungrounded_claims"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify provenance_boundary --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify provenance_boundary --json",
+        "rollback_cmd": "python -m writehub.cli module disable provenance_boundary"
+      },
+      "upstream": { "name": "write-hub/provenance_boundary", "version": "4.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 10.0, "max_error_rate_pct": 1.0, "auto_action": "detach_and_skip" }
+    },
+    {
       "id": "dynamic_rubric",
       "slot": "plugin",
       "title": "Exemplar-Calibrated Dynamic Standard & Rubric Engine",

@@ -22,7 +22,7 @@ _LEGACY_GROUPS = {
         "batch_runner cli mcp_server http_server hooks hud tui "
     ).split(),
     "plugins": (
-        "claim_graph evidence_lock dynamic_rubric stylometry_v2 voice_dna preference_learner "
+        "claim_graph evidence_lock provenance_boundary dynamic_rubric stylometry_v2 voice_dna preference_learner "
         "manuscript_engine canon_engine editorial_council copy_arena compliance_guard "
         "conversion_engine degeneration_guard translationese_guard revision_guard span_lock "
         "script_bridge vitality_guard xray_engine "

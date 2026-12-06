@@ -11,6 +11,7 @@ _HANDLER_ROWS = (
     "evidence_lock:extract_ledger|evidence_lock|extract_evidence_ledger;"
     "evidence_lock:verify|evidence_lock|verify_against_evidence;"
     "evidence_lock:gaps_markdown|evidence_lock|format_data_gaps_markdown;"
+    "provenance_boundary:check|provenance_boundary|check_provenance_boundary;"
     "dynamic_rubric:induce_standard|dynamic_rubric|induce_dynamic_standard;"
     "dynamic_rubric:evaluate|dynamic_rubric|evaluate_against_standard;"
     "dynamic_rubric:audit|dynamic_rubric|audit_dynamic_rubric;"

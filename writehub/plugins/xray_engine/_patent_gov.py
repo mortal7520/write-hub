@@ -123,7 +123,7 @@ def audit_vertical_safety(text: str, ir: DocumentIR, dom: str, source_text: str)
             fnds.append(_f("news-editorial-intrusion", "review_required", ir.line_at(mo.start(), "raw"), f"First-person '{mo.group(0)}' in news.", mo.group(0), "Attribute to named sources."))
         if not re.search(r"(?:\d{1,2}月\d{1,2}日|今天|昨日|本周|\d{4}年|\b20\d{2}\b)", " ".join(ir.paragraphs[:2])):
             fnds.append(_f("news-missing-5w1h-time", "advisory", 1, "News lead lacks explicit date/time.", "", "Add 5W1H temporal anchor."))
-    if source_text.strip():
+    if source_text.strip() and (dom == "bilingual_localization" or _PH_TOK_RE.search(source_text) or _ICU_COMPLEX_RE.search(source_text)):
         if (
             Counter(_PH_TOK_RE.findall(source_text)) != Counter(_PH_TOK_RE.findall(text))
             or Counter(_ICU_COMPLEX_RE.findall(source_text)) != Counter(_ICU_COMPLEX_RE.findall(text))

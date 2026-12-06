@@ -188,14 +188,19 @@ SURGERY_PASSES_V4: List[PassEntry] = [
     *((tier, hint.lower(), pat, None, repl, tag) for tier, hint, pat, repl, tag in _REGEX_PASSES),
 ]
 
+_PASSES_BY_MODE: Dict[str, Tuple[PassEntry, ...]] = {
+    "formal-safe": tuple(p for p in SURGERY_PASSES_V4 if p[0] == "formal"),
+    "balanced": tuple(p for p in SURGERY_PASSES_V4 if p[0] in ("formal", "balanced")),
+    "voice-match": tuple(p for p in SURGERY_PASSES_V4 if p[0] in ("formal", "balanced")),
+    "full": tuple(SURGERY_PASSES_V4),
+}
+
 
 def apply_surgery_passes(cur: str, mode: str) -> Tuple[str, List[str]]:
-    allowed = {"formal"} if mode == "formal-safe" else ({"formal", "balanced"} if mode in ("balanced", "voice-match") else {"formal", "balanced", "full"})
+    passes = _PASSES_BY_MODE.get(mode, _PASSES_BY_MODE["full"])
     fixes: List[str] = []
     cur_low = cur.lower()
-    for tier, hint, pat, lit, repl, tag in SURGERY_PASSES_V4:
-        if tier not in allowed:
-            continue
+    for _, hint, pat, lit, repl, tag in passes:
         if hint and hint not in cur_low:
             continue
         if lit is not None:

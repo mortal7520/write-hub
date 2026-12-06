@@ -65,7 +65,7 @@ def analyze_readability_xray(
             for i, p in enumerate(ir.paragraphs[:20], start=1)
         ]
     acad: Dict[str, Any] = {}
-    if prof.family == "academic_ip" or any(t in ir.raw for t in ("\\cite{", "\\bibitem", "\\label{", "参考文献", "## References", "Reviewer #")):
+    if prof.family == "academic_ip" or any(t in ir.raw for t in ("\\cite{", "\\bibitem", "\\label{", "Reviewer #")) or re.search(r"(?m)^#{1,3}\s*(?:参考文献|References)\b", ir.raw):
         af, acad = audit_academic_and_rebuttal(ir, prof.domain_id)
         fnds.extend(af)
     if prof.domain_id == "patent_ip_spec":

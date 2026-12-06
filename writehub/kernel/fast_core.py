@@ -6,6 +6,7 @@ import bisect, copy, hashlib, importlib, marshal, math, os, pickle, re, sys, thr
 from collections import Counter, OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ._pack_compiler import _auto_hints, compile_trie_regex, extract_literal_terms, load_pack_cached, load_packs_snapshot
@@ -58,7 +59,6 @@ LATEX_INLINE_RE = re.compile(
 )
 BLOCKQUOTE_RE, INLINE_CODE_RE = re.compile(r"(?m)^>\s.*$"), re.compile(r"`[^`\n]+`")
 URL_RE, WIN_PATH_RE = re.compile(r"https?://[^\s)>\]\"']+"), re.compile(r"[A-Za-z]:\\[^\s\"'<>|]+")
-_HZ_OR_SEP_RE = re.compile(r"[\u4e00-\u9fff。！？!?]+")
 
 _LOCK, _EPOCH, _TLS = threading.RLock(), 1, threading.local()
 _DOC_CACHE: "OrderedDict[Tuple[int, int, str, str], DocumentIR]" = OrderedDict()
@@ -99,7 +99,12 @@ def _bnl(m: re.Match[str]) -> str:
 
 
 def _nl_pos(s: str) -> Tuple[int, ...]:
-    return tuple(m.start() for m in NL_RE.finditer(s))
+    res: List[int] = []
+    pos = s.find("\n")
+    while pos != -1:
+        res.append(pos)
+        pos = s.find("\n", pos + 1)
+    return tuple(res)
 
 
 def mask_protected_spans(text: str) -> str:
@@ -183,35 +188,54 @@ def get_clean_sentence_lengths(ir: "DocumentIR", *, is_en: bool) -> Tuple[int, .
 
 @dataclass(frozen=True)
 class DocumentIR:
-    raw: str; masked: str; _rnl: Optional[Tuple[int, ...]]; masked_body: str; paragraphs: Tuple[str, ...]
-    clean_body: str; _cnl: Optional[Tuple[int, ...]]; non_dialogue_body: str; _nnl: Optional[Tuple[int, ...]]
-    hanzi: Sequence[str]; latin_words: Tuple[str, ...]; metrics: Dict[str, Any]
+    raw: str; masked: str; _rnl: Optional[Tuple[int, ...]]; masked_body: str
+    _paragraphs: Optional[Tuple[str, ...]] = None; _clean_body: Optional[str] = None; _cnl: Optional[Tuple[int, ...]] = None
+    _non_dialogue_body: Optional[str] = None; _nnl: Optional[Tuple[int, ...]] = None
+    _hanzi: Optional[str] = None; _latin_words: Optional[Tuple[str, ...]] = None; _metrics: Optional[Mapping[str, Any]] = None
     _ld: Optional[float] = None; _ce: Optional[float] = None; masked_low: str = ""
     _sl_zh: Optional[Tuple[int, ...]] = None; _sl_en: Optional[Tuple[int, ...]] = None
 
-    @property
-    def raw_nl(self) -> Tuple[int, ...]:
-        if self._rnl is None:
-            object.__setattr__(self, "_rnl", _nl_pos(self.raw))
-        return self._rnl
+    def _lazy(self, attr: str, fn: Callable[[], Any]) -> Any:
+        if (val := getattr(self, attr)) is None:
+            val = fn()
+            object.__setattr__(self, attr, val)
+        return val
 
     @property
-    def clean_nl(self) -> Tuple[int, ...]:
-        if self._cnl is None:
-            object.__setattr__(self, "_cnl", _nl_pos(self.clean_body))
-        return self._cnl
-
+    def paragraphs(self) -> Tuple[str, ...]:
+        return self._lazy("_paragraphs", lambda: tuple(st for ln in self.masked_body.splitlines() if (st := ln.strip()) and st[0] != "#"))
+    @property
+    def clean_body(self) -> str: return self._lazy("_clean_body", lambda: "\n".join(self.paragraphs))
+    @property
+    def non_dialogue_body(self) -> str:
+        return self._lazy("_non_dialogue_body", lambda: self.masked if not any(q in self.masked for q in ('"', '“', '”', '「', '」', '『', '』')) else QUOTE_STRIP_RE.sub(_bnl, self.masked))
+    @property
+    def hanzi(self) -> str: return self._lazy("_hanzi", lambda: "".join(HANZI_RUN_RE.findall(self.clean_body)))
+    @property
+    def latin_words(self) -> Tuple[str, ...]: return self._lazy("_latin_words", lambda: tuple(LATIN_WORD_RE.findall(self.clean_body)))
+    @property
+    def metrics(self) -> Mapping[str, Any]:
+        if self._metrics is None:
+            if self.masked == self.raw:
+                mets = _metrics_from_clean(self.clean_body, self.paragraphs)
+                raw_sl = mets.pop("_sl", None)
+                if raw_sl is not None and self._sl_zh is None:
+                    object.__setattr__(self, "_sl_zh", raw_sl)
+            else:
+                nh = [st for ln in strip_frontmatter(self.raw).strip().splitlines() if (st := ln.strip()) and st[0] != "#"]
+                mets = _metrics_from_clean("\n".join(nh), nh)
+                mets.pop("_sl", None)
+            object.__setattr__(self, "_metrics", MappingProxyType(mets))
+        return self._metrics
+    @property
+    def raw_nl(self) -> Tuple[int, ...]: return self._lazy("_rnl", lambda: _nl_pos(self.raw))
+    @property
+    def clean_nl(self) -> Tuple[int, ...]: return self._lazy("_cnl", lambda: _nl_pos(self.clean_body))
     @property
     def non_diag_nl(self) -> Tuple[int, ...]:
-        if self._nnl is None:
-            object.__setattr__(self, "_nnl", self.clean_nl if self.non_dialogue_body is self.clean_body else _nl_pos(self.non_dialogue_body))
-        return self._nnl
-
+        return self._lazy("_nnl", lambda: self.raw_nl if self.non_dialogue_body is self.masked else _nl_pos(self.non_dialogue_body))
     @property
-    def lexical_density(self) -> float:
-        if self._ld is None:
-            object.__setattr__(self, "_ld", _lex_density(self.hanzi, self.latin_words, None))
-        return float(self._ld)
+    def lexical_density(self) -> float: return float(self._lazy("_ld", lambda: _lex_density(self.hanzi, self.latin_words, None)))
 
     @property
     def char_entropy(self) -> float:
@@ -224,7 +248,6 @@ class DocumentIR:
 
     def line_at(self, pos: int, which: str = "raw") -> int:
         if which == "body":
-            # Masking preserves offsets. A stripped body is a suffix of the mask.
             raw_offset = len(self.masked) - len(self.masked_body)
             return bisect.bisect_left(self.raw_nl, raw_offset + max(0, pos)) + 1
         nl = self.raw_nl if which in ("raw", "nondiag") else self.clean_nl
@@ -233,31 +256,20 @@ class DocumentIR:
 
 def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
     no_c = bypass_cache or os.environ.get("WRITEHUB_NO_CACHE") == "1"
-    if not no_c and getattr(_TLS, "raw", None) == text and getattr(_TLS, "ir", None) is not None:
+    if not no_c and getattr(_TLS, "epoch", 0) == _EPOCH and getattr(_TLS, "raw", None) == text and getattr(_TLS, "ir", None) is not None:
         return _TLS.ir
     if not no_c:
         key = _fast_key(text)
         with _LOCK:
             if (hit := _DOC_CACHE.get(key)) is not None and hit.raw == text:
                 _DOC_CACHE.move_to_end(key)
-                _TLS.raw, _TLS.ir = text, hit
+                _TLS.epoch, _TLS.raw, _TLS.ir = _EPOCH, text, hit
                 return hit
     mk = mask_protected_spans(text)
     mb = strip_frontmatter(mk)
-    prs = tuple([st for ln in mb.splitlines() if (st := ln.strip()) and st[0] != "#"])
-    cb = "\n".join(prs)
-    nd = mk if not any(q in mk for q in ('"', '“', '”', '「', '」', '『', '』')) else QUOTE_STRIP_RE.sub(_bnl, mk)
-    hz, lw = "".join(HANZI_RUN_RE.findall(cb)), tuple(LATIN_WORD_RE.findall(cb))
-    if mk == text:
-        mets = _metrics_from_clean(cb, prs, len(hz), len(lw))
-    else:
-        nh = [st for ln in strip_frontmatter(text).strip().splitlines() if (st := ln.strip()) and st[0] != "#"]
-        mets = _metrics_from_clean("\n".join(nh), nh)
-    raw_lengths = mets.pop("_sl", None)
-    sl_pre = raw_lengths if mk == text else None
-    ir = DocumentIR(text, mk, None, mb, prs, cb, None, nd, None, hz, lw, mets, None, None, mk.lower(), sl_pre, None)
+    ir = DocumentIR(raw=text, masked=mk, _rnl=None, masked_body=mb, masked_low=mk.lower())
     if not no_c:
-        _TLS.raw, _TLS.ir = text, ir
+        _TLS.epoch, _TLS.raw, _TLS.ir = _EPOCH, text, ir
         with _LOCK:
             _DOC_CACHE[key] = ir
             if len(_DOC_CACHE) > 128:
@@ -266,8 +278,10 @@ def parse_doc(text: str, *, bypass_cache: bool = False) -> DocumentIR:
 
 
 def get_ir(text: str, context: Optional[Mapping[str, Any]] = None) -> DocumentIR:
-    if isinstance(context, Mapping) and isinstance(di := context.get("_doc_ir"), DocumentIR) and di.raw == text:
-        return di
+    if context is not None and (isinstance(context, dict) or isinstance(context, Mapping)):
+        di = context.get("_doc_ir")
+        if isinstance(di, DocumentIR) and di.raw == text:
+            return di
     return parse_doc(text)
 
 
@@ -299,6 +313,7 @@ def bump_cache_epoch() -> int:
     global _EPOCH
     with _LOCK:
         _EPOCH += 1
+        _DOC_CACHE.clear()
         _CALL_CACHE.clear()
         _PACK_CACHE.clear()
         _SNAPSHOT_EPOCHS.clear()

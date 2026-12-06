@@ -231,15 +231,24 @@ async function showBrief(path,input) {
 const bindGutter=(rws)=>{if(!window.whRenderGutter)return;const refresh=async()=>{const xr=await api("/api/xray",{text:D(),domain_id:Ad(),source_text:Ev()});bindGutter(xr.rewrite_suggestions||xr.span_rewrites||[]);};window.whRenderGutter($("surgicalGutter"),D(),rws,async(ed,undoTxt)=>{if(undoTxt!==undefined){$("draftInput").value=undoTxt;updateCnt();await refresh();return;}await window.whApplySpanFix(api,D(),ed,async nx=>{$("draftInput").value=nx;updateCnt();await refresh();});});};
 const renderAudit=rep=>{
 S.lastAudit=rep;const bn=$("auditVerdict");bn.className="verdict-banner "+(rep.passed?"ok":"bad");
-bn.firstElementChild.textContent=S.demo?(S.lang==="zh"?"演示措辞检查":"Demo wording check"):rep.passed?"PASS | Gates cleared":"BLOCKED | "+(rep.blocking_reasons||[]).length+" issues";
+bn.firstElementChild.textContent=S.demo?label("演示措辞检查","Demo wording check"):rep.passed?label("机检未发现阻断项","PASS | No blocking issues"):label("发现 "+(rep.blocking_reasons||[]).length+" 处需先核实或修改","BLOCKED | "+(rep.blocking_reasons||[]).length+" issues");
 $("auditDigest").textContent="domain="+rep.domain_id;
+const rcBox=$("auditReaderCheck");
+if(rcBox){
+  rcBox.replaceChildren();
+  const rc=rep.reader_check||{};
+  if(nonempty(rc.readback_question))add(rcBox,"p",label("读完再问　","Read-back question: ")+rc.readback_question);
+  if(nonempty(rc.mechanical_scope))add(rcBox,"p",rc.mechanical_scope,"mn");
+  const note=nonempty(rc.human_judgment_note)?rc.human_judgment_note:label("机检通过只说明未触发明面规则，不能替代目标读者的真实理解、决定或感受。","Passing automated checks never replaces your intended reader's judgment.");
+  add(rcBox,"p",note,"mn");
+}
 const m=(rep.lint&&rep.lint.metrics)||{},cg=rep.claim_graph||(rep.evidence&&rep.evidence.claim_graph)||{};
-$("auditKpis").innerHTML=[["Hanzi",rep.lint?rep.lint.hanzi_count:0],["CV",m.sentence_cv??"-"],["Lex",m.lexical_density??"-"],["F1",cg.factuality_f1??"-"],["Facts",rep.evidence?.locked_facts_count??"-"],["Plugins",Array.isArray(rep.plugins)?rep.plugins.length:16]].map(([k,v])=>"<div class='kpi-card'><div class='kpi-label'>"+esc(k)+"</div><div class='kpi-val'>"+esc(v)+"</div></div>").join("");
+$("auditKpis").innerHTML=[[label("汉字","Hanzi"),rep.lint?rep.lint.hanzi_count:0],[label("句长变化","CV"),m.sentence_cv??"-"],[label("词汇密度","Lex"),m.lexical_density??"-"],[label("事实核验","F1"),cg.factuality_f1??"-"],[label("锁定事实","Facts"),rep.evidence?.locked_facts_count??"-"],[label("模块","Plugins"),Array.isArray(rep.plugins)?rep.plugins.length:16]].map(([k,v])=>"<div class='kpi-card'><div class='kpi-label'>"+esc(k)+"</div><div class='kpi-val'>"+esc(v)+"</div></div>").join("");
 const all=[].concat((rep.lint&&rep.lint.findings)||[],(rep.lint&&rep.lint.plugin_findings)||[],(rep.firewall&&rep.firewall.findings)||[],(rep.evidence&&rep.evidence.findings)||[]);
 window.__whLastFindings=all;if(window.whRenderBackdrop)window.whRenderBackdrop(D(),all);
-$("findingsBox").innerHTML=all.length?all.map(f=>"<div class='finding-item "+esc(f.severity||"advisory")+"'><div class='finding-head'>["+esc(f.severity||"info")+"] "+esc(f.rule_id||f.code||"rule")+" L"+esc(f.line||1)+"</div><div class='finding-msg'>"+esc(f.message||"")+"</div>"+(f.suggestion||f.need_action?"<div class='finding-tip'>"+esc(f.suggestion||f.need_action)+"</div>":"")+"</div>").join(""):"<div class='finding-item ok'>Zero issues.</div>";
+$("findingsBox").innerHTML=all.length?all.map(f=>"<div class='finding-item "+esc(f.severity||"advisory")+"'><div class='finding-head'>["+esc(f.severity||"info")+"] "+esc(f.rule_id||f.code||"rule")+" L"+esc(f.line||1)+"</div><div class='finding-msg'>"+esc(f.message||"")+"</div>"+(f.suggestion||f.need_action?"<div class='finding-tip'>"+esc(f.suggestion||f.need_action)+"</div>":"")+"</div>").join(""):"<div class='finding-item ok'>"+label("未发现显性规则问题。","Zero rule issues.")+"</div>";
 bindGutter(rep.span_rewrites||rep.rewrite_suggestions||[]);
-jOut("telemetryBox",{evidence:rep.evidence,claim_graph:cg,surgical_brief:rep.writer_surgical_brief||[],plugins:rep.plugins});
+jOut("telemetryBox",{reader_check:rep.reader_check||{},evidence:rep.evidence,claim_graph:cg,surgical_brief:rep.writer_surgical_brief||[],plugins:rep.plugins});
 };
 const renderDerive=t=>{
 S.tgt=t;qa("#deriveTabs button").forEach(b=>b.classList.toggle("bp",b.dataset.target===t));
@@ -254,7 +263,7 @@ const TB="telemetryBox",CB="collabBox",AU="audit",Ad=()=>Dm()||"academic_paper",
 const runTo=(box,ep,fn,tab,cb)=>async()=>{try{const r=await api(ep(),fn?fn():null);jOut(box,r);if(cb)cb(r);}catch(e){jOut(box,{error:String(e)});}if(tab)switchTab(tab);};
 const doBrief=()=>showBrief("/api/brief",P({prompt:Pr(),domain_id:chosenDomain(),audience:V("audienceSelect"),channel:V("mediumSelect"),draft_text:D(),calibration_spec:S.sp,research_dossier:S.ds}));
 const doPol=async go=>{const r=await api("/api/polish",{text:D(),domain_id:Dm()||"everyday_writing",mode:V("polishModeSelect")});S.lastPol=r.polished_text||"";$("polishOutputBox").textContent=S.lastPol;$("polishStatusText").textContent=r.invariants_verified?"INVARIANTS VERIFIED":"ROLLBACK";$("polishDeltaMeta").textContent="fixes="+(r.applied_fixes||[]).length;$("polishDiffBox").textContent=(r.unified_diff||"(no diff)")+"\nFixes: "+JSON.stringify(r.applied_fixes||[]);if(go)switchTab("polish");};
-const doAud=async()=>{try{renderAudit(await api("/api/audit",P({text:D(),strict_provenance:true,calibration_spec:S.sp,dossier:S.ds})));}catch(e){S.lastAudit=null;const b=$("auditVerdict");b.className="verdict-banner bad";b.firstElementChild.textContent=S.health?"ERROR | Request failed":"OFFLINE | Retry";$("findingsBox").textContent=String(e);jOut(TB,{error:String(e)});}switchTab(AU);};
+const doAud=async()=>{try{renderAudit(await api("/api/audit",P({text:D(),assignment_prompt:Pr(),strict_provenance:true,calibration_spec:S.sp,dossier:S.ds})));}catch(e){S.lastAudit=null;const b=$("auditVerdict");b.className="verdict-banner bad";b.firstElementChild.textContent=S.health?"ERROR | Request failed":"OFFLINE | Retry";$("findingsBox").textContent=String(e);jOut(TB,{error:String(e)});}switchTab(AU);};
 const doXray=runTo(TB,()=>"/api/xray",()=>({text:D(),domain_id:Ad(),source_text:Ev()}),AU,r=>bindGutter(r.rewrite_suggestions||r.span_rewrites||[]));
 const doReconCal=runTo(TB,()=>"/api/recon",()=>({topic:Pr()||"WriteHub",domain_id:Dm()||"general_prose_biz",draft_text:D(),sources:srcSeed()}),AU,r=>{if(r.calibration_spec)S.sp=r.calibration_spec;});
 let studyRevision=0;

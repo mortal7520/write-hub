@@ -72,7 +72,15 @@ def audit_degeneration(text: str, domain_id: str = "general_prose_biz", context:
     if ("<" in clean or "oaicite" in cl_low or "†source】" in clean or "[citation:" in cl_low) and _TRACE_RE.search(text) and (mt := _TRACE_RE.search(clean)):
         findings.append(mk_fnd("degen-reasoning-trace-leak", "blocking", ir.line_at(mt.start(), "body"), "Internal reasoning tag or residual citation leaked.", mt.group(0)[:60], "Remove scratchpad tags and search-engine artifacts."))
     if ("\ufffd" in clean or "as an ai" in cl_low or "cannot" in cl_low or "can't" in cl_low or "unable" in cl_low) and (mh := _REF_HARD_RE.search(clean)):
-        findings.append(mk_fnd("degen-refusal-or-corruption", "blocking", ir.line_at(mh.start(), "body"), "Corrupted glyph or raw assistant refusal leaked.", mh.group(0)[:60], "Regenerate cleanly without meta-refusal."))
+        hit_s = mh.group(0)
+        is_quoted_story = (
+            domain_id in ("novel_male", "novel_female", "screenplay_stage", "drama_vertical", "news_journalism")
+            and "\ufffd" not in hit_s
+            and "as an ai" not in hit_s.lower()
+            and any(q in clean[max(0, mh.start() - 24):mh.start()] for q in ('"', "“", "「", "『"))
+        )
+        if not is_quoted_story:
+            findings.append(mk_fnd("degen-refusal-or-corruption", "blocking", ir.line_at(mh.start(), "body"), "Corrupted glyph or raw assistant refusal leaked.", hit_s[:60], "Regenerate cleanly without meta-refusal."))
     lines = clean.splitlines()
     if ("模型" in clean or "助手" in clean or "机器人" in clean or "无法" in clean or "不能" in clean) and (mz := _REF_ZH_RE.search(clean)):
         ln_no = ir.line_at(mz.start(), "body")

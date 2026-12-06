@@ -26,7 +26,7 @@ def check_compliance(text: str, domain_id: str = "ecommerce_listing", context: O
     ctx, ir = context or {}, get_ir(text, context)
     fnds, cats, is_fic, is_comm, msk = [], [], domain_id in ("novel_male", "novel_female"), domain_id in _COMM, ir.masked
     low = ir.masked_low or text.lower()
-    maybe_special = ("有效" in msk or "薇" in msk or "威" in msk or "微" in msk or "加" in msk or "扣" in msk or "第" in msk or "vx" in low or "yyds" in low or (("no" in low or "top" in low) and "1" in msk) or "v我" in low or "v 我" in low)
+    maybe_special = ("有效" in msk or "薇" in msk or "威" in msk or "微" in msk or "加v" in low or "加 v" in low or "扣1" in msk or "扣 1" in msk or "第1" in msk or "第 1" in msk or "vx" in low or "yyds" in low or (("no" in low or "top" in low) and "1" in msk) or "v我" in low or "v 我" in low)
     if maybe_special or (_ZH_COMP_TRIE is not None and _ZH_COMP_TRIE.search(msk) is not None):
         for rid, sev, pat, sug, alw in _RULES:
             if rid != "internal-draft-qa-leak" and (is_fic or not is_comm):

@@ -179,7 +179,7 @@ def _occurrences(rule: Mapping[str, Any], source: str, lowered: Optional[str]):
 def _eval_pack_rule(r: Mapping[str, Any], pid: str, ir: DocumentIR, sc: str, filtered: Optional[str], m: Mapping[str, Any], scale: float, fnds: List[RuleFinding]) -> None:
     kind = r["_k"]
     hints = r["_hints"]
-    if filtered is not None and hints and not any(h in filtered for h in hints):
+    if kind not in ("metric", "repetition") and filtered is not None and hints and not any(h in filtered for h in hints):
         return
     if kind in ("existence", "substitution"):
         limit = max(0, int(r.get("max_hits_reported", 3)))
@@ -239,23 +239,27 @@ def _run_pack(pdata: Mapping[str, Any], *, ir: DocumentIR, reg: str,
     if lowered is None:
         lowered = {id(ir.masked): _safe_lower(ir.masked, ir.masked_low or None)}
     rules = pdata["rules"]
-    prefilter = pdata["_prefilter"]
+    prefilter = pdata.get("_prefilter")
     if prefilter is not None:
         masked = lowered[id(ir.masked)]
         if masked is not None and not prefilter.search(masked):
             rules = pdata["_always_rules"]
-    fnds, m = [], ir.metrics
-    scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
+    if not rules:
+        return []
+    fnds: List[RuleFinding] = []
+    m: Optional[Mapping[str, Any]] = None
+    scale = 1.0
     for r in rules:
         if reg not in r["_exempt"]:
-            # Use the exact representation for hints too. Dialogue and code masking
-            # can create sequences of spaces that did not exist in the source.
+            if m is None and r["_k"] in ("occurrence", "metric"):
+                m = ir.metrics
+                scale = max(1.0, (m["hanzi_count"] if m["hanzi_count"] >= 40 else m["word_count"]) / 1000.0)
             sc = ir.non_dialogue_body if r["_md"] else ir.masked if r["_mk"] else ir.raw
             key = id(sc)
             if key not in lowered:
                 lowered[key] = _safe_lower(sc)
             try:
-                _eval_pack_rule(r, pid, ir, sc, lowered[key], m, scale, fnds)
+                _eval_pack_rule(r, pid, ir, sc, lowered[key], m if m is not None else {}, scale, fnds)
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 fnds.append(RuleFinding("invalid-rule-pack", pid, "review_required", 1,
                                         f"Invalid rule {r.get('id', 'rule')}: {exc}"))
@@ -267,8 +271,8 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
     pg = builtin_packs_gen() if (use_built and pack_memo is None) else (0, 0)
     use_memo = use_built and overlay is None and doc_ir is None and pack_memo is None and not no_c
     def _run() -> LintReport:
-        ir = doc_ir if doc_ir is not None else get_ir(text)
-        m, fnds = ir.metrics, []
+        ir = doc_ir if (doc_ir is not None and doc_ir.raw == text) else get_ir(text)
+        fnds: List[RuleFinding] = []
         if "sk-" in text or "ghp_" in text or "github_pat_" in text:
             if (sm := _SEC_PATS[0][1].search(text)):
                 fnds.append(RuleFinding("credential-leak:api-key-literal", "core_security", "blocking", ir.line_at(sm.start(), "raw"), "Detected secret/token/cookie in copy.", "[REDACTED]"))
@@ -293,7 +297,7 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
         pnames = tuple(dict.fromkeys([*prof.default_packs, *(str(p) for p in extra_packs)]))
         apg = builtin_packs_gen() if (pack_memo is not None and pnames not in pack_memo and use_built and not no_c) else pg
         bk = (*apg, pnames)
-        compiled = pack_memo.get(pnames) if pack_memo is not None else None
+        compiled = pack_memo.get(pnames) if (pack_memo is not None and not no_c) else None
         if compiled is None and use_built and not no_c:
             compiled = _BUILTIN_PACKS.get(bk)
         if compiled is None:
@@ -306,12 +310,13 @@ def lint_text(text: str, domain_id: str, *, packs_dir: Optional[Path] = None, ex
             compiled = tuple(pds)
             if use_built and not no_c and len(compiled) == len(pnames):
                 _BUILTIN_PACKS[bk] = compiled
-        if pack_memo is not None and len(compiled) == len(pnames):
+        if pack_memo is not None and not no_c and len(compiled) == len(pnames):
             pack_memo[pnames] = compiled
         for pd in compiled:
             loaded.append(pd["pack_id"])
             fnds.extend(_run_pack(pd, ir=ir, reg=prof.register, lowered=lowered))
         blk, rev, adv = sum(1 for f in fnds if f.severity == "blocking"), sum(1 for f in fnds if f.severity == "review_required"), sum(1 for f in fnds if f.severity == "advisory")
+        m = ir.metrics
         return LintReport(SCHEMA_VERSION, prof.domain_id, prof.register, blk == 0, int(m["char_count"]), int(m["hanzi_count"]), int(m["word_count"]), blk, rev, adv, loaded, fnds, dict(m))
     return memoize_call("lint", (*_fast_key(text), prof.domain_id, tuple(extra_packs), ban_middle_dot, ov.get("_ov_sig", ""), pg), _run) if use_memo else _run()
 _load_pack_nocache = get_compiled_pack

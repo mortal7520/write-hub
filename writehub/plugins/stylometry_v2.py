@@ -48,8 +48,22 @@ def _mattr(seq: Sequence[Any], win: int, step: int, is_en: bool) -> float:
     n = len(bg)
     if n <= win:
         return round(len(set(bg)) / max(1, n), 3)
-    nw = (n - win) // step + 1
-    return round(sum(len(set(bg[i : i + win])) for i in range(0, n - win + 1, step)) / (nw * win), 3)
+    counts: Dict[Any, int] = {}
+    for item in bg[:win]:
+        counts[item] = counts.get(item, 0) + 1
+    tot, nw = len(counts), 1
+    for i in range(step, n - win + 1, step):
+        for old in bg[i - step : i]:
+            nv = counts[old] - 1
+            if nv == 0:
+                del counts[old]
+            else:
+                counts[old] = nv
+        for new in bg[i + win - step : i + win]:
+            counts[new] = counts.get(new, 0) + 1
+        tot += len(counts)
+        nw += 1
+    return round(tot / (nw * win), 3)
 def _uruns(lengths: Sequence[int], *, min_len: int, tol: int) -> Tuple[int, int, float]:
     runs, ms, ic, stk, prev = 0, (1 if lengths else 0), 0, 1, None
     for v in lengths:
@@ -104,7 +118,7 @@ def _analyze_zh_cadence(
     cd = round((sum(cb.count(c) for c in "，,;；、") + max(len(sl), 1)) / max(1, len(sl)), 2)
     mat = 0.0 if fa else _mattr(ir.hanzi, 100, 25, False)
     s1k = max(1.0, len(ir.hanzi) / 1000.0)
-    pre = [(i, m) for i, ln in enumerate(nd.splitlines(), 1) if len(ln) >= 17 and "的" in ln for m in _PRE_MOD_RE.finditer(ln)] if ((not fa or is_fic) and "的" in nd) else []
+    pre = [(ir.line_at(m.start(), "nondiag"), m) for m in _PRE_MOD_RE.finditer(nd)] if ((not fa or is_fic) and "的" in nd) else []
     nest = [] if fa else ([m for ln in nd.splitlines() if len(ln) >= 13 and ln.count("的") >= 2 for m in _NEST_DE_RE.finditer(ln)] if nd.count("的") >= 2 else [])
     de_h = [(ir.line_at(m.start(), "nondiag"), m.group(0)) for m in _DE_ADV_RE.finditer(nd) if not _is_de_compound(m.group(1), m.group(2))] if ((not fa or is_fic) and "地" in nd) else []
     conj = list(_CONJ_RE.finditer(nd)) if ((not fa or not is_frm) and any(w in nd for w in ("因此", "所以", "然而", "此外", "综上所述", "总而言之", "值得注意", "不仅如此", "与此同时", "换言之", "换句话说", "另一方面", "事实上"))) else []
@@ -126,7 +140,7 @@ def _append_zh_findings(
     out_s: int, out_st: str, con: List[Any], refl: bool, last_p: str, metrics: Mapping[str, Any], findings: List[Dict[str, Any]],
 ) -> None:
     if len(ir.hanzi) >= 180 and len(sl) >= 6 and not is_spk:
-        if (float(metrics["sentence_cv"]) < 0.24 and ur >= 2) or ms >= 6 or (ur_r >= 0.48 and ur >= 1):
+        if (float(metrics.get("sentence_cv", 1.0)) < 0.24 and ur >= 2) or ms >= 6 or (ur_r >= 0.48 and ur >= 1):
             findings.append(_fd("stylometry-flat-sentence-rhythm", "blocking" if strict and (ur >= 3 or ms >= 8) else "review_required", 1, f"Uniform cadence (cv={metrics['sentence_cv']}, runs={ur}, streak={ms}).", sug="Vary beat length."))
         if 0.0 < mat < 0.78 and len(ir.hanzi) >= 400:
             findings.append(_fd("stylometry-low-bigram-mattr", "advisory", 1, f"Repetitive Chinese phrasing (mattr={mat}).", sug="Vary transitional stems."))
@@ -200,7 +214,7 @@ def analyze_stylometry_v2(text: str, domain_id: str = "general_prose_biz", conte
         "domain_id": prof.domain_id, "register": reg, "language": "en" if is_en else "zh",
         "hanzi_count": int(bm.get("hanzi_count", len(ir.hanzi))), "word_count": int(bm.get("word_count", len(ir.latin_words) + len(ir.hanzi))),
         "sentence_count": int(bm.get("sentence_count", 0)), "sentence_mean": float(bm.get("sentence_mean", 0.0)),
-        "sentence_cv": float(bm.get("sentence_cv", 0.0)), "adj_delta": float(bm.get("adj_delta", 0.0)),
+        "sentence_cv": float(bm.get("sentence_cv", 1.0)) if "sentence_cv" in bm else float(ir.metrics.get("sentence_cv", 0.0)), "adj_delta": float(bm.get("adj_delta", 0.0)),
         "dialogue_ratio": float(bm.get("dialogue_ratio", 0.0)), "couplet_ratio": float(bm.get("couplet_ratio", 0.0)),
     }
     last_p = ir.paragraphs[-1] if ir.paragraphs else ""

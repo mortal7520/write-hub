@@ -162,15 +162,11 @@ def compile_pack_bytes(path: Path, raw_b: bytes) -> Dict[str, Any]:
         if rule is not None:
             _compile_single_rule(rule)
             rules.append(rule)
-            if rule["_hints"] and rule["_mk"] and not rule["_md"]:
+            if rule["_hints"] and rule["_mk"] and not rule["_md"] and rule["_k"] not in ("metric", "repetition"):
                 hints.extend(rule["_hints"])
             else:
                 always.append(rule)
-    # The trie can prove absence. A hit still checks every candidate so overlapping
-    # words and matches spanning adjacent words retain independent rule semantics.
     return {
-        # For small packs Python's native substring searches cost less than a
-        # full regex scan when the document contains none of the terms.
         "_prefilter": compile_trie_regex(hints) if len(hints) >= 128 else None,
         "_always_rules": tuple(always),
         "pack_id": str(raw.get("pack_id", path.stem)),

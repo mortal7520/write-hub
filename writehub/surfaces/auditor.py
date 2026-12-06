@@ -20,8 +20,9 @@ from ..kernel.contracts import (
 )
 from ..kernel.fast_core import DocumentIR, _fast_key, memoize_call, parse_doc
 from ..kernel.module_bus import get_slot_provider, invoke_capability, is_module_enabled, override_state_signature
-from ..kernel.registry import check_firewalls_and_blacklist
+from ..kernel.registry import check_firewalls_and_blacklist, get_domain
 from ..kernel.rule_engine import builtin_packs_gen, lint_text
+from .blueprints import _writer_blueprint, dossier_evidence_text
 
 MODULE_MANIFEST = module_manifest(
     "auditor", "surface", fallback="kernel_lint_only",
@@ -111,9 +112,28 @@ def _collect_blocking(
         reasons.extend(f"[{f.get('code')}:L{f.get('line', 1)}] {f.get('message')}" for f in fw_rep.get("findings", ()) if f.get("severity") == "blocking")
     if ev_rep is not None and not ev_rep.get("passed", True):
         reasons.extend(f"[{f.get('code')}] {f.get('message')}" for f in ev_rep.get("findings", ()) if f.get("severity") == "blocking")
+    blocking_packs = {pf.pack for pf in plugin_findings if pf.severity == "blocking"}
     reasons.extend(f"[{pf.pack}/{pf.rule_id}:L{pf.line}] {pf.message}" for pf in plugin_findings if pf.severity == "blocking")
-    reasons.extend(f"[{ps.get('module')}] Plugin reported failed check." for ps in plugin_summaries if ps.get("passed") is False and ps.get("findings_count", 0) == 0)
+    reasons.extend(
+        f"[{ps.get('module')}] Plugin reported failed check."
+        for ps in plugin_summaries
+        if ps.get("passed") is False and str(ps.get("module", "")).rsplit(".", 1)[-1] not in blocking_packs
+    )
     return reasons
+
+
+def _build_reader_check(domain_id: str, text: str, *, has_evidence: bool) -> Dict[str, Any]:
+    prof = get_domain(domain_id)
+    zh = any("\u3400" <= ch <= "\u9fff" for ch in text) or prof.language == "zh"
+    bp = _writer_blueprint(domain_id, text if zh else "")
+    readback = bp[3][0] if bp[3] else ""
+    if zh:
+        scope = "本次机检核查了显性规则、格式与所供材料的事实边界。" if has_evidence else "本次机检核查了显性规则与格式；未提供对照材料，未做事实核验。"
+        note = "机检通过只说明未触发明面规则，不能替代目标读者的理解、决定或感受；样式指标与检出率也不是原创性或写作好坏的依据。"
+    else:
+        scope = "Automated checks covered explicit lint, hygiene, and claim boundaries against supplied evidence." if has_evidence else "Automated checks covered explicit lint and hygiene rules; no source evidence was supplied for fact verification."
+        note = "Passing automated checks only means no explicit rule triggered; it cannot replace your intended reader's judgment, and style metrics never establish quality or authorship."
+    return {"readback_question": readback, "mechanical_scope": scope, "human_judgment_note": note}
 
 
 def run_unified_audit(
@@ -122,6 +142,7 @@ def run_unified_audit(
     *,
     evidence_text: Optional[str] = None,
     evidence_ledger: Optional[EvidenceLedger] = None,
+    assignment_prompt: str = "",
     packs_dir: Optional[Path] = None,
     extra_packs: Sequence[str] = (),
     overlay: Optional[Mapping[str, Any]] = None,
@@ -136,6 +157,7 @@ def run_unified_audit(
     pack_memo: Optional[Dict[Any, Any]] = None,
 ) -> TerminalAuditReport:
     ov = overlay if overlay is not None else _load_overlay_ref()
+    prompt_str = (assignment_prompt or "").strip() or str((context or {}).get("assignment_prompt") or (context or {}).get("prompt") or "").strip()
     can_memo = (
         evidence_ledger is None and packs_dir is None and overlay is None and doc_ir is None
         and not ov.get("extra_packs_dirs") and not context and calibration_spec is None and dossier is None
@@ -148,7 +170,7 @@ def run_unified_audit(
         fw_rep = check_firewalls_and_blacklist(text, domain_id, overlay=ov, doc_ir=ir)
         receipts: List[Dict[str, Any]] = []
         ledger = evidence_ledger
-        ev_raw = evidence_text if (evidence_text is not None and evidence_text.strip()) else (str(dossier.get("evidence_text") or "") if isinstance(dossier, Mapping) else "")
+        ev_raw = evidence_text if (evidence_text is not None and evidence_text.strip()) else (dossier_evidence_text(dossier) if isinstance(dossier, Mapping) else "")
         if ledger is None and ev_raw.strip():
             ev_call = invoke_capability(
                 "evidence_lock:extract_ledger",
@@ -193,6 +215,23 @@ def run_unified_audit(
             cg = dict(cg_call["result"])
             receipts.append({"module_id": "claim_graph", "status": "DETACHED" if cg_call["used_fallback"] else "READY"})
             ev_rep = {"passed": True, "locked_facts_count": 0, "draft_facts_count": 0, "dropped_anchors": [], "ungrounded_claims": [], "blocking_count": 0, "findings": [], "need_unlocks": [], "skipped": True, "claim_graph": cg}
+        if prompt_str:
+            pb_call = invoke_capability(
+                "provenance_boundary:check",
+                {"draft_text": text, "assignment_prompt": prompt_str, "evidence_text": ev_raw, "evidence_ledger": ledger, "domain_id": lint_rep.domain_id, "strict_provenance": strict_provenance, "doc_ir": ir},
+                fallback_fn=lambda: None,
+            )
+            receipts.append({"module_id": "provenance_boundary", "status": "DETACHED" if pb_call["used_fallback"] else "READY"})
+            if isinstance(pb_call["result"], Mapping) and pb_call["result"].get("findings"):
+                pb_res = pb_call["result"]
+                pb_fnds = list(pb_res["findings"])
+                ev_rep["skipped"] = False
+                ev_rep["findings"].extend(pb_fnds)
+                ev_rep["need_unlocks"].extend(u for u in pb_res.get("need_unlocks", ()) if u and u not in ev_rep["need_unlocks"])
+                ev_rep["ungrounded_claims"].extend(pb_res.get("ungrounded_claims", ()))
+                if strict_provenance and not pb_res.get("passed", True):
+                    ev_rep["passed"] = False
+                    ev_rep["blocking_count"] = int(ev_rep.get("blocking_count", 0)) + sum(1 for x in pb_fnds if x.get("severity") == "blocking")
         if ledger is None or not ledger.facts:
             promises = _unsupported_sales_claims(ir, lint_rep.domain_id)
             if promises:
@@ -252,13 +291,15 @@ def run_unified_audit(
             defensive_count=defensive_cnt,
             module_receipts=receipts,
             span_rewrites=span_rws,
+            reader_check=_build_reader_check(lint_rep.domain_id, text, has_evidence=bool(ledger is not None or ev_raw.strip())),
         )
 
     if can_memo:
         ev_k = _fast_key(evidence_text or "")
-        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS), *(id(sys.modules.get(m)) for m in ("writehub.vitality_guard", "writehub.evidence_lock", "writehub.claim_graph")))
+        pr_k = _fast_key(prompt_str)
+        mod_ids = (override_state_signature(), *(id(sys.modules.get(s["module"])) for s in PEER_PLUGIN_SPECS), *(id(sys.modules.get(m)) for m in ("writehub.vitality_guard", "writehub.evidence_lock", "writehub.claim_graph", "writehub.provenance_boundary")))
         pg = builtin_packs_gen()
-        key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)
+        key = (*_fast_key(text), domain_id.strip().lower(), tuple(extra_packs), ev_k, pr_k, strict_provenance, require_anchor_retention, ov.get("_ov_sig", ""), mod_ids, pg)
         return memoize_call("audit", key, _run)
     return _run()
 

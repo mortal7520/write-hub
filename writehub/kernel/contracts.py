@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import copy, importlib, json, os, sys, time
+import copy, importlib, json, os, sys, threading, time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -156,11 +156,13 @@ class TerminalAuditReport(_DictMixin):
     defensive_count: int = 0
     module_receipts: List[Dict[str, Any]] = field(default_factory=list)
     span_rewrites: List[Dict[str, Any]] = field(default_factory=list)
+    reader_check: Dict[str, Any] = field(default_factory=dict)
 
     def _marshal_tuple(self) -> Tuple[Any, ...]:
-        return (self.schema_version, self.domain_id, self.passed, self.lint, self.firewall, self.evidence, self.plugins, self.need_unlocks, self.blocking_reasons, self.claim_graph, self.writer_surgical_brief, self.defensive_count, self.module_receipts, self.span_rewrites)
+        return (self.schema_version, self.domain_id, self.passed, self.lint, self.firewall, self.evidence, self.plugins, self.need_unlocks, self.blocking_reasons, self.claim_graph, self.writer_surgical_brief, self.defensive_count, self.module_receipts, self.span_rewrites, self.reader_check)
 
 
+_OV_LOCK = threading.RLock()
 _OVERLAY_MEM: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
 _OV_TTL: Tuple[Any, float, Dict[str, Any]] = (None, 0.0, {})
 
@@ -173,9 +175,10 @@ def _load_overlay_ref(overlay_path: Optional[Path] = None) -> Dict[str, Any]:
     no_c = env.get("WRITEHUB_NO_CACHE") == "1"
     qk = (fast_core._EPOCH, os.getcwd(), env_ov, hd, cu) if (overlay_path is None and not no_c) else None
     if qk is not None:
-        ent = _OV_TTL
-        if ent[0] == qk and time.monotonic() < ent[1]:
-            return ent[2]
+        with _OV_LOCK:
+            ent = _OV_TTL
+            if ent[0] == qk and time.monotonic() < ent[1]:
+                return ent[2]
     if overlay_path is None and not env_ov and not hd and not os.path.isfile(".writehub.local.json"):
         res = {"loaded_from": [], "blacklist_rules": [], "workspaces": [], "extra_packs_dirs": [], "domain_overrides": {}, "collabhub_url": cu, "_ov_sig": ""}
         if qk is not None:
@@ -243,15 +246,16 @@ def _load_overlay_ref(overlay_path: Optional[Path] = None) -> Dict[str, Any]:
             if not ut or (pu.scheme in ("http", "https") and (pu.hostname or "").lower() in ("127.0.0.1", "localhost", "::1")):
                 merged["collabhub_url"] = nurl
     if not no_c:
-        if _OVERLAY_MEM and ck not in _OVERLAY_MEM:
-            ep = fast_core.bump_cache_epoch()
-            ck = (ep, cu, tuple(sig))
+        with _OV_LOCK:
+            if _OVERLAY_MEM and ck not in _OVERLAY_MEM:
+                ep = fast_core.bump_cache_epoch()
+                ck = (ep, cu, tuple(sig))
+                if qk is not None:
+                    qk = (ep, os.getcwd(), env_ov, hd, cu)
+            _OVERLAY_MEM.clear()
+            _OVERLAY_MEM[ck] = merged
             if qk is not None:
-                qk = (ep, os.getcwd(), env_ov, hd, cu)
-        _OVERLAY_MEM.clear()
-        _OVERLAY_MEM[ck] = merged
-        if qk is not None:
-            _OV_TTL = (qk, time.monotonic() + 0.25, merged)
+                _OV_TTL = (qk, time.monotonic() + 0.25, merged)
     return merged
 
 
@@ -299,6 +303,23 @@ _CONV_DOMS = frozenset({"ecommerce_listing", "overseas_en_copy", "xhs_cards", "s
 _XRAY_DOMS = frozenset({"academic_paper", "academic_thesis_zh", "grant_proposal", "peer_review_rebuttal", "patent_ip_spec", "gov_official", "medical_clinical", "news_journalism", "bilingual_localization"})
 
 
+def _can_skip_plugin(sn: str, text: str, domain_id: str, reg_nm: str, ctx: Mapping[str, Any]) -> bool:
+    return (
+        (sn == "voice_dna" and "voice_profile" not in ctx and "reference_text" not in ctx)
+        or (sn == "dynamic_rubric" and "calibration_spec" not in ctx and "exemplars" not in ctx)
+        or (sn == "research_engine" and "dossier" not in ctx and "research_dossier" not in ctx)
+        or (sn == "manuscript_engine" and "manuscript_files" not in ctx and "requirements" not in ctx)
+        or (sn == "preference_learner" and "learned_rules" not in ctx and "before_text" not in ctx)
+        or (sn == "copy_arena" and domain_id not in ("ecommerce_listing", "overseas_en_copy") and "variants" not in ctx)
+        or (sn == "conversion_engine" and domain_id not in _CONV_DOMS)
+        or (sn == "revision_guard" and reg_nm not in ("fiction_cold", "fiction_angst") and not any(k in ctx for k in ("before_text", "glossary", "cut_log")))
+        or (sn == "span_lock" and "<<<<<<<" not in text and ">>>>>>>" not in text and "proposed_edits" not in ctx)
+        or (sn == "editorial_council" and "[" not in text and "reviews" not in ctx and "panel" not in ctx)
+        or (sn == "script_bridge" and domain_id not in ("drama_vertical", "short_video_script") and not any(k in text for k in ("[", "LOCK-", "△", "【听觉三拍")))
+        or (sn == "xray_engine" and domain_id not in _XRAY_DOMS and "source_text" not in ctx and not any(k in text for k in ("\\", "参考文献", "## References", "Reviewer #")))
+    )
+
+
 def run_discovered_plugins(
     text: str, domain_id: str, context: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[RuleFinding]]:
@@ -307,9 +328,9 @@ def run_discovered_plugins(
     fa = bool(ctx.get("_fast_audit"))
     if "_doc_ir" not in ctx:
         ctx = {**ctx, "_doc_ir": fast_core.parse_doc(text)}
-    pure_fast = fa and len(ctx) <= 4
     mids = (fast_core.get_cache_epoch(), override_state_signature(), *(id(sys.modules.get(sp["module"])) for sp in PEER_PLUGIN_SPECS))
-    cached = _DISPATCH_CACHE.get(mids)
+    with _OV_LOCK:
+        cached = _DISPATCH_CACHE.get(mids)
     if cached is None:
         items, receipts = [], []
         for sp in PEER_PLUGIN_SPECS:
@@ -326,9 +347,10 @@ def run_discovered_plugins(
             else:
                 receipts.append({"module_id": short_id, "status": "DETACHED"})
         cached = (tuple(items), tuple(receipts))
-        if len(_DISPATCH_CACHE) > 32:
-            _DISPATCH_CACHE.clear()
-        _DISPATCH_CACHE[mids] = cached
+        with _OV_LOCK:
+            if len(_DISPATCH_CACHE) > 32:
+                _DISPATCH_CACHE.clear()
+            _DISPATCH_CACHE[mids] = cached
     plan, rec_tpl = cached
     if isinstance(context, dict) and "_module_receipts" in context and isinstance(context["_module_receipts"], list):
         context["_module_receipts"].extend(dict(r) for r in rec_tpl)
@@ -336,7 +358,9 @@ def run_discovered_plugins(
     for sp, ep, fn in plan:
         mn = sp["module"]
         sn = mn.rsplit(".", 1)[-1]
-        if pure_fast and (sn in _FAST_SKIP_MODS or (sn == "copy_arena" and domain_id not in ("ecommerce_listing", "overseas_en_copy")) or (sn == "conversion_engine" and domain_id not in _CONV_DOMS) or (sn == "revision_guard" and reg_nm not in ("fiction_cold", "fiction_angst")) or (sn == "span_lock" and "<<<<<<<" not in text and "=======" not in text and ">>>>>>>" not in text) or (sn == "editorial_council" and "[" not in text) or (sn == "script_bridge" and domain_id not in ("drama_vertical", "short_video_script") and "[" not in text and "LOCK-" not in text and "△" not in text and "【听觉三拍" not in text) or (sn == "xray_engine" and domain_id not in _XRAY_DOMS and "\\" not in text and "参考文献" not in text and "## References" not in text and "Reviewer #" not in text)):
+        if _can_skip_plugin(sn, text, domain_id, reg_nm, ctx):
+            if not fa:
+                sums.append({"module": mn, "owner": sp["owner"], "entrypoint": ep, "passed": True, "skipped": True, "findings_count": 0, "metrics": {}})
             continue
         try:
             res = fn(text, domain_id, ctx) if ep == "run_plugin_audit" else fn(text, domain_id=domain_id)

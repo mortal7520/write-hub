@@ -234,3 +234,20 @@ class StudioWriterBriefTests(unittest.TestCase):
         response = brief.value.json()
         self.assertEqual(response["work_study"]["works"][0]["title"], "雨夜窗口")
         self.assertEqual(response["locked_evidence"], [])
+
+    def test_studio_audit_enforces_prompt_boundary_and_shows_reader_check(self):
+        page = self.open_page(width=390)
+        page.locator("#domainSelect").select_option("ecommerce_listing")
+        page.locator("#promptInput").fill("写闲鱼介绍，希望节省 80% 时间，目前还没做对照测试。")
+        page.locator("#evidenceInput").fill("包里有 5 个 Python 脚本，Win11 实测跑通，19.9 元。")
+        page.locator("#draftInput").fill("包里有 5 个 Python 脚本，Win11 实测跑通，19.9 元，直接帮你节省 80% 时间。")
+        with page.expect_response(lambda r: r.url.endswith("/api/audit")) as audit_resp:
+            page.locator("#btnRunAudit").click()
+        sent = audit_resp.value.request.post_data_json
+        self.assertIn("80%", sent["assignment_prompt"])
+        self.assertFalse(audit_resp.value.json()["passed"])
+        self.assertIn("需先核实或修改", page.locator("#auditVerdict").inner_text())
+        rc_text = page.locator("#auditReaderCheck").inner_text()
+        self.assertIn("读完再问", rc_text)
+        self.assertIn("不能替代目标读者", rc_text)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)

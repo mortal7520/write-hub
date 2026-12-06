@@ -16,7 +16,7 @@ writehub_brief|Compile pre-write brief, 4-axis matrix & EvidenceLedger.|prompt|p
 writehub_lint|Run Trie/Vale packs & hygiene checks.|text,domain_id|text,domain_id,extra_packs:@s
 writehub_fact_lock|Verify numbers/versions against EvidenceLedger.|evidence_text,draft_text|evidence_text,draft_text,strict_provenance:b
 writehub_derive|Derive 14 views (incl. docx, xhs_svg, typst_pdf) from canonical master.|master_text,targets|master_text,targets:@s,title,evidence_text,wechat_theme:[classic/tech/warm/minimal],docx_style:[gbt9704/academic/memo]
-writehub_audit|Run 6-gate audit (rules, firewalls, claim graph, 16 plugins incl. X-Ray, rubric, research, manuscript).|text,domain_id|text,domain_id,evidence_text,strict_provenance:b,calibration_spec:o,dossier:o,manuscript_files:o,requirements:@s,exemplars:@s,strict_calibration:b
+writehub_audit|Run 6-gate audit (rules, firewalls, claim graph, 16 plugins incl. X-Ray, rubric, research, manuscript).|text,domain_id|text,domain_id,evidence_text,assignment_prompt,strict_provenance:b,calibration_spec:o,dossier:o,manuscript_files:o,requirements:@s,exemplars:@s,strict_calibration:b
 writehub_polish|Polish prose keeping code, LaTeX, tables, URLs & placeholders.|text|text,domain_id,mode:[subtle/balanced/full/voice-match/formal-safe],quote_mode:[keep/corner/curly],apply_learned:b
 writehub_everyday|Build everyday writing blueprint by recipient & intent.|prompt|prompt,recipient,intent,tone,key_points,language
 writehub_pipeline|Prepare an original draft with optional research notes, or audit and polish existing writing.|text|text,action:[draft/refactor/polish/audit/commit],domain_id,evidence_text,research_dossier:o,tier:[deterministic/local/agent],checkpoint_id,rewritten_masked_text

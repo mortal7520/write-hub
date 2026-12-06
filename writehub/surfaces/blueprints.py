@@ -66,9 +66,13 @@ def dossier_evidence_text(dossier: Optional[Mapping[str, Any]]) -> str:
         return ""
     if not isinstance(dossier, Mapping):
         raise ValueError("research_dossier must be a JSON object")
-    if "work_study" in dossier and not any(
-        isinstance(source, Mapping) and source.get("source_role") in ("evidence", "evidence_only")
-        for source in (dossier.get("sources") or ())
+    sources = [s for s in (dossier.get("sources") or ()) if isinstance(s, Mapping)]
+    has_factual = any(s.get("source_role") in ("evidence", "evidence_only") for s in sources)
+    if "work_study" in dossier and not has_factual:
+        return ""
+    if sources and not has_factual and all(
+        s.get("source_role") in ("exemplar", "anti_exemplar", "passage_candidate", "discovery_context")
+        for s in sources
     ):
         return ""
     return str(dossier.get("evidence_text") or "")
@@ -199,6 +203,32 @@ def format_writer_study(study: Mapping[str, Any], zh: bool) -> str:
     if study["selection_gaps"]:
         missing = [axes.get(axis, axis) if zh else axis for axis in study["selection_gaps"]]
         lines.append(("尚缺选样依据：" if zh else "Selection evidence still needed for ") + ", ".join(missing))
+    return "\n".join(lines)
+
+
+def format_writer_audit(report: Mapping[str, Any], zh: bool) -> str:
+    passed = bool(report.get("passed", True))
+    blocking = list(report.get("blocking_reasons") or ())
+    verdict = (
+        ("机检未发现阻断项" if passed else f"发现 {len(blocking)} 处需先核实或修改")
+        if zh else
+        ("No blocking issues found" if passed else f"{len(blocking)} blocking issue(s) to fix or verify")
+    )
+    lines = [f"{verdict} ({report.get('domain_id', '')})"]
+    for item in (report.get("writer_surgical_brief") or ())[:8]:
+        if isinstance(item, Mapping):
+            lines.append(f"- [{item.get('severity', 'info')} L{item.get('line', 1)}] {item.get('action', '')}")
+    for need in (report.get("need_unlocks") or ())[:4]:
+        if isinstance(need, str) and need.strip():
+            lines.append(("待补依据：" if zh else "Needs evidence: ") + need.strip())
+    rc = report.get("reader_check")
+    if isinstance(rc, Mapping):
+        if q := str(rc.get("readback_question") or "").strip():
+            lines.append(("读完再问：" if zh else "Read-back question: ") + q)
+        if sc := str(rc.get("mechanical_scope") or "").strip():
+            lines.append(sc)
+        if nt := str(rc.get("human_judgment_note") or "").strip():
+            lines.append(nt)
     return "\n".join(lines)
 
 

@@ -117,7 +117,7 @@ def dispatch_tool(
             ctx["exemplars"] = list(exs)
         if "strict_calibration" in args:
             ctx["strict_calibration"] = b("strict_calibration")
-        return run_unified_audit(s("text"), dom, evidence_text=args.get("evidence_text"), overlay=overlay, strict_provenance=b("strict_provenance", True), context=ctx or None, calibration_spec=cs, dossier=ds, manuscript_files=mf, requirements=rq).to_dict()
+        return run_unified_audit(s("text"), dom, evidence_text=args.get("evidence_text"), assignment_prompt=s("assignment_prompt") or s("prompt"), overlay=overlay, strict_provenance=b("strict_provenance", True), context=ctx or None, calibration_spec=cs, dossier=ds, manuscript_files=mf, requirements=rq).to_dict()
     if name == "writehub_xray":
         if (xr := load_optional_module("xray_engine")) is None:
             return detached_receipt("xray_engine")

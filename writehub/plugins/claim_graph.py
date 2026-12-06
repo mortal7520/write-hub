@@ -22,7 +22,7 @@ _SIGNAL_RE = re.compile(r"(?:\d|[¥$元秒天%]|小时|版本|ms|v\d|http\s*\d{3
 _HEDGE_RE = re.compile(r"(?:可能|或许|估计|大概|通常|倾向于|建议|个人觉得|\b(?:might|maybe|likely|estimate|suggest|recommend|probably)\b)", re.I)
 _RATIO_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|\bslower\b|提速|加速|倍率|提升|缩减|降至|dropped)", re.I)
 _SPEEDUP_CUE_RE = re.compile(r"(?:\bspeedup\b|\bfaster\b|提速|加速)", re.I)
-_DELTA_PCT_CUE_RE = re.compile(r"(?:\breduction\b|\bdecrease\b|\bincrease\b|\bdrop(?:ped)?\b|\bcut\b|\bgrowth\b|下降|降低|缩减|减少|提升|增长|降幅|增幅)", re.I)
+_DELTA_PCT_CUE_RE = re.compile(r"(?:\breduction\b|\bdecreas(?:e[sd]?|ing)\b|\bincreas(?:e[sd]?|ing)\b|\bdrop(?:ped|s)?\b|\bcut(?:s|ting)?\b|\bgrowth\b|\bgrew\b|\brose\b|下降|降低|缩减|减少|提升|增长|上升|增加|降幅|增幅)", re.I)
 
 
 def _fallback_ledger(source_text: str) -> EvidenceLedger:
@@ -37,7 +37,23 @@ def _fallback_ledger(source_text: str) -> EvidenceLedger:
 
 def _split_atomic_claims(text: str, ir: Any = None, *, light: bool = False) -> List[Dict[str, Any]]:
     ir_obj = ir if ir is not None else get_ir(text)
-    masked, start, claims = ir_obj.masked_body, 0, []
+    masked = ir_obj.masked_body
+    if not _SIGNAL_RE.search(masked):
+        return []
+    start, claims = 0, []
+    if light:
+        raw_offset = len(ir_obj.masked) - len(masked)
+        line_no = ir_obj.raw.count("\n", 0, raw_offset) + 1
+        for sep in chain(_CLAUSE_SPLIT_RE.finditer(masked), (None,)):
+            end = sep.start() if sep else len(masked)
+            raw_seg = masked[start:end]
+            seg = raw_seg.strip()
+            if len(seg) >= 2 and seg[0] not in "#|-*" and _SIGNAL_RE.search(seg):
+                lead_nl = raw_seg[: raw_seg.find(seg[0])].count("\n")
+                claims.append({"claim_id": f"C{len(claims) + 1}", "text": seg[:240], "line": line_no + lead_nl})
+            line_no += raw_seg.count("\n") + (sep.group(0).count("\n") if sep else 0)
+            start = sep.end() if sep else end
+        return claims
     for sep in chain(_CLAUSE_SPLIT_RE.finditer(masked), (None,)):
         end = sep.start() if sep else len(masked)
         raw_seg = masked[start:end]
@@ -47,29 +63,27 @@ def _split_atomic_claims(text: str, ir: Any = None, *, light: bool = False) -> L
         if len(seg) < 2 or seg[0] in "#|-*" or not _SIGNAL_RE.search(seg):
             continue
         line = ir_obj.line_at(offset + raw_seg.index(seg), "body")
-        if light:
-            claims.append({"claim_id": f"C{len(claims) + 1}", "text": seg[:240], "line": line})
-        else:
-            claims.append({
-                "claim_id": f"C{len(claims) + 1}",
-                "text": seg[:240],
-                "line": line,
-                "tuples": extract_5tuples(seg),
-                "hedged": bool(_HEDGE_RE.search(seg)),
-            })
+        claims.append({
+            "claim_id": f"C{len(claims) + 1}",
+            "text": seg[:240],
+            "line": line,
+            "tuples": extract_5tuples(seg),
+            "hedged": bool(_HEDGE_RE.search(seg)),
+        })
     return claims
 
 
 _DerivedValues = Dict[float, Tuple[str, str]]
+_DerivedDeltas = List[Tuple[float, int, Tuple[str, str]]]
 
 
-def _derive_arithmetic(evidence: List[Tuple[str, Dict[str, Any]]]) -> Tuple[_DerivedValues, _DerivedValues, _DerivedValues]:
+def _derive_arithmetic(evidence: List[Tuple[str, Dict[str, Any]]]) -> Tuple[_DerivedValues, _DerivedValues, _DerivedDeltas]:
     groups: Dict[str, list] = {}
     for fid, item in evidence:
         unit, value = str(item["unit"]), float(item["value"])
         if unit not in ("", "x", "%", "http_status") and value > 0:
             groups.setdefault(unit, []).append((fid, value, set(item.get("entities") or ())))
-    ratios, speedups, deltas = {}, {}, {}
+    ratios, speedups, deltas = {}, {}, []
     for unit, items in groups.items():
         for (left, a, e1), (right, b, e2) in combinations(items, 2):
             if e1 and e2 and e1 != e2 and ("unrelated" in (e1 | e2) or (
@@ -81,7 +95,8 @@ def _derive_arithmetic(evidence: List[Tuple[str, Dict[str, Any]]]) -> Tuple[_Der
             if min(a, b) > 1e-9:
                 ratios.setdefault(max(a, b) / min(a, b), sources)
             if a > 1e-9:
-                deltas.setdefault(abs(b - a) / a * 100, sources)
+                ddir = 1 if b > a else (-1 if b < a else 0)
+                deltas.append((abs(b - a) / a * 100, ddir, sources))
                 if unit == "ms" and b < a:
                     speedups.setdefault(a / b, sources)
                 elif unit != "ms" and b > a:
@@ -102,7 +117,7 @@ def _pol_or_dir_inverted(ct: Dict[str, Any], et: Dict[str, Any]) -> Optional[str
 def _match_tuple(
     ct: Dict[str, Any],
     ev_tuples: List[Tuple[str, Dict[str, Any]]],
-    arith: Tuple[_DerivedValues, _DerivedValues, _DerivedValues],
+    arith: Tuple[_DerivedValues, _DerivedValues, _DerivedDeltas],
     claim_text: str,
 ) -> Tuple[str, List[str], str]:
     c_val, c_unit, c_subj = float(ct["value"]), str(ct["unit"]), set(ct["subjects"])
@@ -126,7 +141,7 @@ def _match_tuple(
                 if inv := _pol_or_dir_inverted(ct, et):
                     return ("contradicted", [], inv)
             return ("supported", [fid for fid, _ in exact], "")
-        if c_unit == "%" and has_delta_cue and any(values_close(c_val, dp, rel_tol=0.025) for dp in delta_pcts):
+        if c_unit == "%" and has_delta_cue and any(values_close(c_val, dp, rel_tol=0.025) for dp, _, _ in delta_pcts):
             continue
         swapped = any(values_close(c_val, float(et["value"])) for _, et in same_unit)
         tag = "entity_metric_swapped" if swapped else "value_mismatch"
@@ -150,10 +165,17 @@ def _match_tuple(
             return ("contradicted", [], f"arithmetic_or_direction_mismatch: claimed {c_val:g}x speedup vs evidence")
 
     if c_unit == "%" and has_delta_cue and delta_pcts:
-        for delta, sources in delta_pcts.items():
+        c_dir = int(ct.get("direction", 0))
+        dir_conflict = False
+        for delta, ddir, sources in delta_pcts:
             if values_close(c_val, delta, rel_tol=0.025):
+                if c_dir != 0 and ddir != 0 and c_dir != ddir:
+                    dir_conflict = True
+                    continue
                 return ("supported", list(sources), "")
-        return ("contradicted", [], f"delta_pct_mismatch: claimed {c_val:g}% vs derived {next(iter(delta_pcts)):.2g}%")
+        if dir_conflict:
+            return ("contradicted", [], f"delta_direction_mismatch: claimed {c_dir:+d} {c_val:g}% contradicts evidence change direction")
+        return ("contradicted", [], f"delta_pct_mismatch: claimed {c_val:g}% vs derived {delta_pcts[0][0]:.2g}%")
 
     if c_unit and same_unit:
         exp_vals = ", ".join(dict.fromkeys(et["raw"] for _, et in same_unit[:3]))
@@ -193,10 +215,12 @@ def build_claim_evidence_graph(
     seen_ev: Set[Tuple[str, float, str]] = set()
     if evidence_text.strip():
         fid_by_raw = {f.raw_value: f.fact_id for f in ledger.facts}
+        fid_by_norm = {WS_RE.sub("", f.raw_value).lower(): f.fact_id for f in ledger.facts}
         for et in extract_5tuples(evidence_text):
-            fid = fid_by_raw.get(et["raw"])
+            norm_et = WS_RE.sub("", str(et["raw"])).lower()
+            fid = fid_by_raw.get(et["raw"]) or fid_by_norm.get(norm_et)
             if fid is None:
-                fid = next((v for k, v in fid_by_raw.items() if et["raw"] in k or k in et["raw"]), ledger.facts[0].fact_id if ledger.facts else "EV-001")
+                fid = ledger.facts[0].fact_id if ledger.facts else "EV-001"
             sig = (str(et["clause"]), float(et["value"]), str(et["unit"]))
             if sig not in seen_ev:
                 seen_ev.add(sig)
@@ -210,7 +234,7 @@ def build_claim_evidence_graph(
                     ev_tuples.append((f.fact_id, et))
 
     needs_arithmetic = any(t["unit"] in ("x", "%") for claim in claims for t in claim["tuples"])
-    global_arith = _derive_arithmetic(ev_tuples) if needs_arithmetic else ({}, {}, {})
+    global_arith = _derive_arithmetic(ev_tuples) if needs_arithmetic else ({}, {}, [])
     nodes, edges, matched_fids = [], [], set()
     sup = con = unv = hdg = 0
 

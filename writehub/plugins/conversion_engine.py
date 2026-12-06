@@ -12,7 +12,12 @@ MODULE_MANIFEST = module_manifest("conversion_engine", "plugin", fallback="skip_
 
 _CONVERSION_DOMAINS = frozenset({"ecommerce_listing", "overseas_en_copy", "xhs_cards", "short_video_script", "wechat_article", "open_source_launch", "email_newsletter_crm", "social_microblog"})
 _SWAP_TEST_PHRASES = ("专为现代团队打造", "一站式解决方案", "效率质的飞跃", "赋能千行百业", "built for modern teams", "all-in-one platform", "unlock your team's potential")
-_PROOF_SIGNAL_RE = re.compile(r"(?:\d+(?:\.\d+)?%|\d+\s*(?:个文件|个脚本|分钟|秒|小时|ms|tests?|files?|GB|MB)|[¥$€£]\s*\d+|https?://)", re.I)
+_PROOF_SIGNAL_RE = re.compile(
+    r"(?:\d+(?:\.\d+)?\s*(?:%|％|元|块|美元|RMB|CNY|USD|EUR|GBP|分钟|秒|小时|ms|GB|MB|KB|tests?|files?|scripts?|items?)"
+    r"|\d+\s*(?:个|份|套|条|张|页|篇|款)\s*[\u4e00-\u9fffA-Za-z0-9_-]{0,12}(?:文件|脚本|模板|工具|清单|案例|步骤|卡片)"
+    r"|[¥$€£]\s*\d+|https?://)",
+    re.I,
+)
 _RISKY_METRIC_RE = re.compile(r"(?:\b(?:ROI|CTR|conversion\s+rate|organic\s+traffic|reviews?|rating)\b|转化率|复购率|点击率|销量|好评率|提速\s*\d+)", re.I)
 _RISKY_VALUE_RE = re.compile(r"(?:\d+(?:\.\d+)?\s*(?:%|倍|x|ms|s|万|千)|\btop\s+\d+\b|#\s*\d+)", re.I)
 _SOURCE_MARKER_RE = re.compile(r"(?:sources?\s*:|retrieved(?:\s+at|\s+on)?\s*:|evidence\s*:|artifact\s*:|https?://|\[source[^\]]*\]|来源|实测|测试日志|截图|账单)", re.I)
@@ -138,7 +143,7 @@ def score_conversion(text: str, domain_id: str = "ecommerce_listing", context: O
             if (hz := len(HANZI_RE.findall(st))) > 14:
                 findings.append(mk_fnd("ecom-hero-image-text-overlong", "review_required", clean[:sm.start()].count("\n") + 1, f"Hero copy has {hz} Hanzi (>14 limit).", st[:24], "Keep hero <=10-12 Hanzi."))
                 break
-        if len(compact) >= 120 and not re.search(r"(?:适合|适用|包含|清单|格式|注意|边界|includes|format|requires)", clean, re.I):
+        if len(compact) >= 120 and not re.search(r"(?:适合|适用|包含|包里有|内含|清单|格式|注意|边界|实测|未测|还没做|系统|Win1[01]|macOS|Linux|includes|format|requires)", clean, re.I):
             findings.append(mk_fnd("ecom-missing-suitability-boundary", "review_required", 1, "Listing lacks inventory/suitability boundary.", fold[:48], "State files & who should skip."))
     sc = max(35, min(100, 100 - len(findings) * 12 - (10 if tm.get("long_mobile_paras", 0) > 2 else 0)))
     return {

@@ -6,11 +6,11 @@ from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
-from ..kernel.fast_core import mk_fnd
+from ..kernel.fast_core import mask_protected_spans, mk_fnd
 
 MODULE_MANIFEST = module_manifest("span_lock", "plugin", fallback="skip_in_audit")
 
-_CONFLICT_RE = re.compile(r"^(?:<<<<<<<|=======|>>>>>>>)", re.M)
+_CONFLICT_RE = re.compile(r"^(?:<<<<<<<|>>>>>>>)", re.M)
 EDITOR_ALLOWED_CATEGORIES: Dict[str, frozenset[str]] = {
     "structural": frozenset({"information_hierarchy", "cta_cadence", "section_order", "hook_placement"}),
     "line_editor": frozenset({"tone_drift", "readability", "formatting_style", "banned_words", "channel_constraints"}),
@@ -91,10 +91,11 @@ def reconcile_agent_proposals(source_text: str, proposals: Sequence[Mapping[str,
 def run_plugin_audit(text: str, domain_id: str, context: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     ctx = context or {}
     pr = ctx.get("proposed_edits")
-    has_mk = "<<<<<<<" in text or "=======" in text or ">>>>>>>" in text
+    has_mk = "<<<<<<<" in text or ">>>>>>>" in text
     if not has_mk and not (isinstance(pr, Sequence) and not isinstance(pr, (str, bytes))):
         return {"plugin": "span_lock", "schema_version": SCHEMA_VERSION, "domain_id": domain_id, "passed": True, "findings": [], "metrics": {"conflict_markers": 0, "proposed_edits_checked": 0, "reconciled": False}}
-    fnds = [mk_fnd("unresolved-merge-marker", "blocking", text[:m.start()].count("\n") + 1, "Unresolved merge marker.", m.group(0), "Resolve markers.") for m in _CONFLICT_RE.finditer(text)] if has_mk else []
+    scan_txt = mask_protected_spans(text) if has_mk else text
+    fnds = [mk_fnd("unresolved-merge-marker", "blocking", scan_txt[:m.start()].count("\n") + 1, "Unresolved merge marker.", m.group(0), "Resolve markers.") for m in _CONFLICT_RE.finditer(scan_txt)] if has_mk else []
     rec = None
     if isinstance(pr, Sequence) and not isinstance(pr, (str, bytes)):
         prot = ctx.get("protected_spans", ())

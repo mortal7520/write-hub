@@ -28,6 +28,7 @@ from ..kernel.sanitize_audit import audit_repo_sanitization
 from ..kernel.store import WriteHubStore
 from ._mcp_prompts import get_mcp_prompt, list_mcp_prompts
 from ._mcp_schemas import _MCP_RESOURCES, _PROFILE_NAMES, _render_ui, _to_toon, list_mcp_tools, norm_mcp_profile, normalize_str_seq
+from ._mcp_v5 import dispatch_v5_tool
 from .auditor import run_unified_audit
 from .batch_runner import run_batch
 from .blueprints import compile_writing_brief
@@ -293,6 +294,8 @@ def dispatch_tool(
                 raise ValueError("slot and provider_id are required for swap.")
             return swap_slot_provider(s("slot").strip(), s("provider_id").strip())
         return emit_status_receipt()
+    if (v5 := dispatch_v5_tool(name, args, check_roots_fn=_check_roots, settings_fn=settings)) is not None:
+        return v5
     raise KeyError(f"Unknown MCP tool: {name}")
 
 

@@ -65,7 +65,7 @@ class ModularDetachmentTests(unittest.TestCase):
     def test_legacy_imports_and_manifest_discovery(self) -> None:
         import writehub
 
-        self.assertEqual(writehub.__version__, "4.0.0")
+        self.assertEqual(writehub.__version__, "5.0.0")
         self.assertFalse((_REPO / "writehub" / "plugins.pyz").exists())
         for legacy in ALL_40_LEGACY:
             mod = importlib.import_module(f"writehub.{legacy}")
@@ -88,6 +88,10 @@ class ModularDetachmentTests(unittest.TestCase):
             "docx_renderer",
             "visual_card_renderer",
             "wechat_publisher",
+            "local_llm_probe",
+            "notebooklm_bridge",
+            "media_pipeline",
+            "draftbox_publisher",
         }
         self.assertEqual(set(manifest["capability_slots"].keys()), expected_cap_slots)
         self.assertTrue(any("used_by" in v for v in manifest["capability_slots"].values()))

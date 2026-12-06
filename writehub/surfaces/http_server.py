@@ -24,6 +24,7 @@ from ..kernel.module_bus import detached_receipt, emit_status_receipt, load_opti
 from ..kernel.registry import list_domains
 from ..kernel.store import WriteHubStore
 from ._http_extra import handle_extra_post
+from ._http_v5 import handle_v5_get, handle_v5_post
 from .mcp_server import dispatch_tool, handle_jsonrpc_request, list_mcp_tools
 from .recipes import get_recipe, list_recipes, search_recipes
 
@@ -304,6 +305,9 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/runs":
             self._json({"runs": st.recent_runs(20), "stats": st.stats()} if st else {"runs": [], "note": "ephemeral mode"}, head_only=head_only)
             return True
+        if (v5g := handle_v5_get(path, qs, st)) is not None:
+            self._json(v5g, head_only=head_only)
+            return True
         return False
 
     def do_POST(self) -> None:  # noqa: N802
@@ -341,6 +345,9 @@ class WriteHubHTTPHandler(BaseHTTPRequestHandler):
                 return
             if (extra_res := handle_extra_post(path, b, st)) is not None:
                 self._json(extra_res)
+                return
+            if (v5_res := handle_v5_post(path, b, st)) is not None:
+                self._json(v5_res)
                 return
             if path not in _POST_MAP:
                 self._json({"error": f"Unknown endpoint: {path}"}, status=HTTPStatus.NOT_FOUND)

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
-from typing import Any, Dict, List, Mapping, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ..kernel._cap_handlers import module_manifest
 from ..kernel.contracts import SCHEMA_VERSION
-from ..kernel.fast_core import get_ir, mk_fnd
+from ..kernel.fast_core import DocumentIR, get_ir, mk_fnd
 from ..kernel.registry import get_domain
 
 MODULE_MANIFEST = module_manifest("vitality_guard", "plugin", fallback="skip_in_audit")
@@ -39,6 +41,100 @@ _NOVEL_DEAD_ENDING_RE = re.compile(
 # Spoken / Vertical Drama written-monotone connectors
 _SPOKEN_WRITTEN_GLUE_RE = re.compile(r"(?:与此同时|不仅如此|综上所述|从某种意义上|由此可见|显而易见)")
 _SPOKEN_PARTICLE_RE = re.compile(r"[吧呢嘛呀啊啦呗咯哦哈？?！!]")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_DIALOGUE_SPAN_RE = re.compile(r"(?:“[^”\n]{1,1200}”|「[^」\n]{1,1200}」|『[^』\n]{1,1200}』|\"[^\"\n]{1,1200}\")")
+_SANDWICH_RE = re.compile(r"(?:“[^”\n]{1,800}”[^“”\n]{2,}“[^”\n]{1,800}”|「[^」\n]{1,800}」[^「」\n]{2,}「[^」\n]{1,800}」|『[^』\n]{1,800}』[^『』\n]{2,}『[^』\n]{1,800}』|\"[^\"\n]{1,800}\"[^\"\n]{2,}\"[^\"\n]{1,800}\")")
+_AI_PET_WORDS: Tuple[str, ...] = ("偏偏", "偏生", "硬生生", "硬是", "登时", "霎时", "立时", "陡地", "陡然", "半步", "半寸", "半秒", "半拍", "半息", "半分", "半点", "好在", "倒是")
+_AI_PET_RE = re.compile("|".join(sorted(_AI_PET_WORDS, key=len, reverse=True)))
+_BRACKET_LEAK_RE = re.compile(r"【[^】\n]{1,40}】")
+_STOCK_TELL_RE = re.compile(r"(?:目光瞬间一凝|目光一凝|神色彻底沉冷|神色沉冷|脸色瞬间白透|脸色骤变|背脊一寸寸绷直|瞳孔微缩|瞳孔骤缩|喉结滚动|眸色一暗|呼吸一滞|下颌紧绷)")
+_SUMMARY_TELLING_RE = re.compile(r"(?:这些天(?:他|她)一直|(?:他|她)暗中已盘算|由此可见|说到底全|不难看出|归根结底|这意味着)")
+_DEFENSIVE_ZH_RE = re.compile(r"(?:(?:遗憾的是|必须承认|不得不承认|诚然)[^。！？\n]{2,40}(?:有限|不足|落后|尚未|谨慎)|因此应谨慎(?:理解|看待|解读)(?:这些|上述)?结果|仍明显落后于|效果(?:较为)?有限)")
+_DEFENSIVE_EN_RE = re.compile(r"\b(?:unfortunately[^.!?\n]{0,60}(?:limited|lags?|inferior|not\s+yet)|results?\s+should\s+be\s+interpreted\s+with\s+(?:great\s+)?caution|we\s+must\s+admit\s+that\s+our\s+(?:method|approach)|still\s+(?:lags?|falls?)\s+(?:far\s+)?behind)\b", re.I)
+_OPENING_QUESTION_RE = re.compile(r"[？?]\s*$")
+_OPENING_NUM_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|％|倍|万|亿|年|小时|分钟|ms|s|x)", re.I)
+_OPENING_CONTRAST_RE = re.compile(r"(?:不是.{1,18}而是|你以为.{1,18}其实|与其.{1,18}不如|most people think|contrary to)", re.I)
+
+
+def audit_cn_structural_gates(text: str, domain_id: str = "novel_male", *, ir: Optional[DocumentIR] = None) -> Dict[str, Any]:
+    doc = ir if ir is not None else get_ir(text)
+    hz, paras, findings = int(doc.metrics.get("hanzi_count", len(doc.hanzi))), [p for p in doc.paragraphs if p and not p.startswith("#")], []
+    if hz < 180 or not paras:
+        return {"passed": True, "skipped": True, "metrics": {"hanzi_count": hz}, "findings": []}
+    diag_paras = [p for p in paras if _DIALOGUE_SPAN_RE.search(p)]
+    sand_n = sum(1 for p in diag_paras if _SANDWICH_RE.search(p))
+    sand_r = round(sand_n / max(1, len(diag_paras)), 3) if diag_paras else 0.0
+    p_cjk = [len(_CJK_RE.findall(p)) for p in paras]
+    mid_n, short_n = sum(1 for c in p_cjk if 40 <= c <= 100), sum(1 for c in p_cjk if 0 < c <= 20)
+    mid_r, short_r = round(mid_n / len(paras), 3), round(short_n / len(paras), 3)
+    pets, brks, stocks, tells = _AI_PET_RE.findall(doc.non_dialogue_body), _BRACKET_LEAK_RE.findall(doc.masked_body), _STOCK_TELL_RE.findall(doc.non_dialogue_body), _SUMMARY_TELLING_RE.findall(doc.non_dialogue_body)
+    pet_3k = round(len(pets) * 3000.0 / max(1, hz), 2)
+    if len(diag_paras) >= 4 and sand_r > 0.25:
+        findings.append(mk_fnd("cn-sandwich-dialogue-overuse", "review_required", 1, f"三明治对话占比过高（{sand_n}/{len(diag_paras)} = {sand_r:.0%} > 25%）。", diag_paras[0][:56], "拆成干净动作起句或纯对话交替，不要每段硬夹神态。"))
+    if len(paras) >= 6 and mid_r > 0.55:
+        findings.append(mk_fnd("cn-uniform-sausage-paragraphs", "advisory", 1, f"40-100 字中段占比过高（{mid_n}/{len(paras)} = {mid_r:.0%} > 55%）。", paras[0][:56], "拉开段落长度反差，冲突处切 <=20 字短段。"))
+    if len(paras) >= 6 and short_r < 0.15:
+        findings.append(mk_fnd("cn-missing-breath-paragraphs", "advisory", 1, f"<=20 字短促呼吸段不足（{short_n}/{len(paras)} = {short_r:.0%} < 15%）。", paras[0][:56], "在反转或关键动作落点留出单句短段。"))
+    if pet_3k > 4.0 and len(pets) >= 2:
+        findings.append(mk_fnd("cn-ai-pet-word-density", "review_required", 1, f"AI 口头禅密度偏高（{pet_3k}/3k 字：{', '.join(dict.fromkeys(pets[:5]))}）。", ", ".join(pets[:4]), "删掉惯性副词，改用具体动作承接。"))
+    if brks and domain_id in ("novel_male", "novel_female"):
+        findings.append(mk_fnd("cn-outline-bracket-leak", "blocking", 1, f"正文混入方头括号大纲标记（{len(brks)} 处：{brks[0]}）。", brks[0], "删去正文中的【】标签，收回大纲备注。"))
+    if len(stocks) >= 2:
+        findings.append(mk_fnd("cn-stock-melodrama-tells", "advisory", 1, f"高频网文套话表情包重复（{', '.join(dict.fromkeys(stocks[:4]))}）。", stocks[0], "换掉现成神态模板，写贴合人物身份的具体小动作。"))
+    if len(tells) >= 2 and domain_id in ("novel_male", "novel_female"):
+        findings.append(mk_fnd("cn-arc-summary-telling", "advisory", 1, f"旁白总结式'告诉而非展示'（{', '.join(dict.fromkeys(tells[:3]))}）。", tells[0], "删掉旁白替读者下的结论，只展示行为与后果。"))
+    return {"passed": not any(f["severity"] == "blocking" for f in findings), "skipped": False, "metrics": {"hanzi_count": hz, "sandwich_dialogue_ratio": sand_r, "mid_band_paragraph_ratio": mid_r, "short_para_ratio": short_r, "ai_pet_word_per_3k": pet_3k, "bracket_leak_count": len(brks), "stock_tell_count": len(stocks)}, "findings": findings}
+
+
+def audit_anti_defensive(text: str, domain_id: str = "academic_paper", *, ir: Optional[DocumentIR] = None) -> List[Dict[str, Any]]:
+    _ = domain_id
+    doc = ir if ir is not None else get_ir(text)
+    findings: List[Dict[str, Any]] = []
+    for rx in (_DEFENSIVE_ZH_RE, _DEFENSIVE_EN_RE):
+        for m in rx.finditer(doc.masked_body):
+            findings.append(mk_fnd("anti-defensive-self-undermining", "review_required", doc.line_at(m.start(), "body"), f"防御性自我削弱表达 '{m.group(0)[:56]}'。", m.group(0)[:60], "平实陈述已测范围与未测边界，删掉'遗憾的是/应谨慎看待'等心虚修饰。"))
+            if len(findings) >= 3:
+                return findings
+    return findings
+
+
+def extract_style_signature(text: str, *, ir: Optional[DocumentIR] = None) -> Dict[str, Any]:
+    doc = ir if ir is not None else get_ir(text)
+    paras = [p for p in doc.paragraphs if p and not p.startswith("#")]
+    first = paras[0] if paras else ""
+    om = "contrast_inversion" if _OPENING_CONTRAST_RE.search(first) else ("question_hook" if _OPENING_QUESTION_RE.search(first) else ("numeric_lead" if _OPENING_NUM_RE.search(first) else ("dialogue_open" if first.startswith(("“", '"', "「")) else "direct_statement")))
+    has_list, has_tbl = bool(re.search(r"(?m)^\s*(?:[-*]|\d+[.)、])\s+", doc.masked_body)), ("|" in doc.raw and bool(re.search(r"(?m)^\|.+\|$", doc.raw)))
+    shape = "list_heavy" if has_list and len(paras) <= 8 else ("table_backed" if has_tbl else "narrative_prose")
+    avg_p = round(sum(len(p) for p in paras) / max(1, len(paras)), 1)
+    return {"opening_move": om, "shape": shape, "para_band": "short" if avg_p < 45 else ("medium" if avg_p < 110 else "long"), "avg_para_chars": avg_p}
+
+
+class StyleLedger:
+    """Rolling appearance/style ledger (last N=6 pieces) preventing self-homogenization."""
+    def __init__(self, path: Optional[Path] = None, *, window: int = 6) -> None:
+        self.path, self.window = (Path(path) if path is not None else None), max(2, int(window))
+        self._entries: List[Dict[str, Any]] = []
+        if self.path is not None and self.path.is_file():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                self._entries = list(raw) if isinstance(raw, list) else []
+            except Exception as exc:
+                _ = exc
+    def check_and_record(self, text: str, *, domain_id: str = "general_prose_biz", record: bool = True) -> Dict[str, Any]:
+        sig = {**extract_style_signature(text), "domain_id": domain_id}
+        recent, warnings = self._entries[-self.window :], []
+        so = sum(1 for e in recent if e.get("opening_move") == sig["opening_move"])
+        ss = sum(1 for e in recent if e.get("shape") == sig["shape"] and e.get("para_band") == sig["para_band"])
+        if so >= 3:
+            warnings.append({"code": "style-ledger-opening-collision", "severity": "advisory", "message": f"最近 {len(recent)} 篇中已有 {so} 篇使用相同开头套路 ({sig['opening_move']})，建议换切口。"})
+        if ss >= 4:
+            warnings.append({"code": "style-ledger-shape-collision", "severity": "advisory", "message": f"最近 {len(recent)} 篇中已有 {ss} 篇呈相同板式 ({sig['shape']}/{sig['para_band']})，建议调整节奏。"})
+        if record:
+            self._entries = (self._entries + [sig])[-self.window :]
+            if self.path is not None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(json.dumps(self._entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"signature": sig, "recent_count": len(recent), "warnings": warnings, "passed": True}
 
 
 def audit_domain_vitality(
@@ -190,6 +286,15 @@ def audit_domain_vitality(
                 )
                 break
 
+    # 5. Reclaimed Chinese 5-gate structural checks (novel) & Anti-Defensive check (academic/biz/tech)
+    cn_gates_metrics: Dict[str, Any] = {}
+    if prof.domain_id in ("novel_male", "novel_female"):
+        cg = audit_cn_structural_gates(text, prof.domain_id, ir=ir)
+        cn_gates_metrics = dict(cg.get("metrics") or {})
+        fnds.extend(cg.get("findings") or ())
+    if fam in ("academic_ip", "tech_dev", "biz_gov_legal"):
+        fnds.extend(audit_anti_defensive(text, prof.domain_id, ir=ir))
+
     vitality_score = max(0.0, round(100.0 - 18.0 * sum(1 for f in fnds if f["severity"] == "review_required") - 8.0 * sum(1 for f in fnds if f["severity"] == "advisory"), 1))
     return {
         "schema_version": SCHEMA_VERSION,
@@ -199,8 +304,8 @@ def audit_domain_vitality(
         "passed": not any(f["severity"] == "blocking" for f in fnds),
         "vitality_score": vitality_score,
         "findings": fnds,
-        "metrics": {"vitality_score": vitality_score, "vitality_findings": len(fnds)},
+        "metrics": {"vitality_score": vitality_score, "vitality_findings": len(fnds), **cn_gates_metrics},
     }
 
 
-__all__ = ["MODULE_MANIFEST", "audit_domain_vitality"]
+__all__ = ["MODULE_MANIFEST", "StyleLedger", "audit_anti_defensive", "audit_cn_structural_gates", "audit_domain_vitality", "extract_style_signature"]

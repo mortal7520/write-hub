@@ -6,6 +6,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ..kernel._cap_handlers import module_manifest
 MODULE_MANIFEST = module_manifest("canon_engine", "plugin", fallback="detach_and_return_receipt")
+FORBIDDEN_SCORE_KEYS = frozenset({"overall_score", "total_score", "score", "grade", "rating_10", "stars"})
+ACTIONABLE_PANEL_SLOTS = ("momentum_loss", "worst_scene", "cut_candidate", "best_scene")
+_CHARGE_MAP = {"+": 1, "pos": 1, "positive": 1, "up": 1, "win": 1, "gain": 1, "hope": 1, "trust": 1, "-": -1, "neg": -1, "negative": -1, "down": -1, "loss": -1, "danger": -1, "despair": -1, "betrayal": -1, "0": 0, "neutral": 0, "flat": 0, "mixed": 0, "+/-": 0, "-/+": 0}
 
 GENERIC_TEMPLATE_BANLIST: Tuple[str, ...] = (
     "陆砚深", "周砚深", "顾沉舟", "傅沉渊", "傅斯年", "陆景深", "顾夜寒",
@@ -113,6 +116,7 @@ class CanonStateEngine:
                     aff = sorted(set(ep + ([pu] if pu is not None and pu < u else [])))
                     debts.append({"debt_type": "retroactive-rule-change", "source_unit": u, "target": tg, "affected_units": aff, "message": f"Unit {u} modifies rule for '{tg}', requiring audit of prior units {aff}."})
                 fr.setdefault(tg, u)
+        debts.extend(d for d in check_stale_promises(self.commits) if d["debt_type"] == "overdue-promise")
         return debts
     def audit_strand_weave(self, *, max_gap_units: int = 3) -> Dict[str, Any]:
         last, counts, issues = {}, {"quest": 0, "fire": 0, "constellation": 0}, []
@@ -281,4 +285,70 @@ def validate_canon_consistency(
     return {"passed": not any(f["severity"] == "blocking" for f in findings), "units_checked": len(texts), "propagation_debts": debts, "svo": svo_res, "findings": findings}
 
 
-__all__ = ["CanonStateEngine", "GENERIC_TEMPLATE_BANLIST", "MODULE_MANIFEST", "audit_name_hygiene", "compute_serial_style_stats", "extract_incremental_canon_delta", "select_codex_context", "validate_canon_consistency"]
+def _norm_charge(val: Any) -> Optional[int]:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return 1 if val > 0 else (-1 if val < 0 else 0)
+    return _CHARGE_MAP.get(str(val or "").strip().lower())
+
+
+def audit_scene_turns(scenes: Sequence[Mapping[str, Any]], *, max_same_polarity_run: int = 3) -> Dict[str, Any]:
+    """Audit each scene for a genuine value-charge turn (McKee kill rule for static nonevents)."""
+    findings, dirs, turned = [], [], 0
+    for idx, sc in enumerate(scenes, start=1):
+        sid = str(sc.get("scene_id") or sc.get("id") or f"S{idx:02d}")
+        oc, cc = _norm_charge(sc.get("open_charge", sc.get("opening_charge"))), _norm_charge(sc.get("close_charge", sc.get("closing_charge")))
+        axis = str(sc.get("value_axis") or sc.get("value") or "stakes").strip()
+        if oc is None or cc is None:
+            findings.append({"code": "scene-missing-value-charge", "severity": "advisory", "scene_id": sid, "message": f"Scene {sid} omits open_charge/close_charge on '{axis}'."})
+        elif oc == cc:
+            findings.append({"code": "scene-no-value-turn", "severity": "review_required", "scene_id": sid, "value_axis": axis, "message": f"Scene {sid} starts and ends at ({oc:+d}) on '{axis}' - static exposition nonevent; cut or fold into a turning scene."})
+        else:
+            turned += 1
+            delta = 1 if cc > oc else -1
+            dirs.append(delta)
+            if len(dirs) >= max_same_polarity_run and len(set(dirs[-max_same_polarity_run:])) == 1:
+                pol = "all-positive" if delta > 0 else "all-negative"
+                findings.append({"code": "scene-monotonous-turn-polarity", "severity": "advisory", "scene_id": sid, "message": f"{max_same_polarity_run} consecutive {pol} scene turns ending at {sid}; vary turn direction."})
+    return {"passed": not any(f["severity"] in ("blocking", "review_required") for f in findings), "scenes_checked": len(scenes), "turned_scenes": turned, "findings": findings}
+
+
+def validate_editorial_panel(panel_reviews: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Enforce actionable, zero-vanity-score editorial critiques."""
+    findings: List[Dict[str, Any]] = []
+    for idx, rev in enumerate(panel_reviews, start=1):
+        role = str(rev.get("role") or rev.get("reviewer") or f"reviewer_{idx}")
+        bad = sorted(k for k in rev.keys() if str(k).lower() in FORBIDDEN_SCORE_KEYS)
+        if bad:
+            findings.append({"code": "panel-forbidden-vanity-score", "severity": "blocking", "role": role, "message": f"Reviewer '{role}' emitted vanity score key(s) {bad}; replace with concrete cut/fix targets."})
+        missing = [k for k in ACTIONABLE_PANEL_SLOTS if not str(rev.get(k, "")).strip()]
+        if missing:
+            findings.append({"code": "panel-missing-actionable-slots", "severity": "review_required", "role": role, "missing": missing, "message": f"Reviewer '{role}' omitted concrete critique fields: {', '.join(missing)}."})
+    return {"passed": not any(f["severity"] == "blocking" for f in findings), "reviewers_checked": len(panel_reviews), "findings": findings}
+
+
+def check_stale_promises(commits: Sequence[Mapping[str, Any]], *, current_unit: Optional[int] = None, default_max_age: int = 15) -> List[Dict[str, Any]]:
+    ordered = sorted((dict(c) for c in commits), key=lambda x: int(x.get("unit", 0)))
+    max_u = int(current_unit) if current_unit is not None else (int(ordered[-1].get("unit", 0)) if ordered else 0)
+    open_p: Dict[str, Dict[str, Any]] = {}
+    for c in ordered:
+        u = int(c.get("unit", 0))
+        for prm in c.get("promise_deltas", ()):
+            pid = str(prm.get("promise_id", "")).strip()
+            if not pid:
+                continue
+            if str(prm.get("status", "open")).lower() == "resolved":
+                open_p.pop(pid, None)
+            else:
+                dl = prm.get("deadline_unit")
+                open_p[pid] = {"promise_id": pid, "summary": str(prm.get("summary", "")), "opened_unit": u, "deadline_unit": int(dl) if dl is not None else None}
+    debts: List[Dict[str, Any]] = []
+    for pid, rec in open_p.items():
+        dl, age = rec["deadline_unit"], max_u - rec["opened_unit"]
+        if dl is not None and max_u > dl:
+            debts.append({"debt_type": "overdue-promise", "source_unit": max_u, "target": pid, "affected_units": [rec["opened_unit"], dl], "message": f"Promise '{pid}' missed deadline unit {dl} (at unit {max_u})."})
+        elif dl is None and age >= default_max_age:
+            debts.append({"debt_type": "stale-open-promise", "source_unit": max_u, "target": pid, "affected_units": [rec["opened_unit"]], "message": f"Promise '{pid}' unresolved after {age} units."})
+    return debts
+
+
+__all__ = ["ACTIONABLE_PANEL_SLOTS", "CanonStateEngine", "FORBIDDEN_SCORE_KEYS", "GENERIC_TEMPLATE_BANLIST", "MODULE_MANIFEST", "audit_name_hygiene", "audit_scene_turns", "check_stale_promises", "compute_serial_style_stats", "extract_incremental_canon_delta", "select_codex_context", "validate_canon_consistency", "validate_editorial_panel"]

@@ -2,7 +2,7 @@
   "schema_version": "writehub-modules/v1",
   "generation": 1,
   "project": "write-hub",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "license_policy": {
     "allowed_spdx": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Python-2.0", "CC0-1.0"],
     "forbidden_spdx_prefixes": ["GPL", "AGPL", "LGPL", "SSPL", "BUSL", "EPL"]
@@ -93,6 +93,34 @@
       "allowed_providers": ["inline-html", "wenyan-mcp", "noop"],
       "env_override": "WRITEHUB_SLOT_WECHAT_PUBLISHER",
       "fallback_mode": "inline_html_only"
+    },
+    "local_llm_probe": {
+      "description": "Local GPU/CPU LLM sidecar (llama-server / llama-perplexity) for zero-API perplexity and fidelity checks",
+      "default_provider": "offline-heuristic",
+      "allowed_providers": ["offline-heuristic", "llama-cpp-vulkan", "noop"],
+      "env_override": "WRITEHUB_SLOT_LOCAL_LLM_PROBE",
+      "fallback_mode": "offline_heuristic"
+    },
+    "notebooklm_bridge": {
+      "description": "Optional local NotebookLM CLI/MCP bridge for closed-source synthesis",
+      "default_provider": "noop",
+      "allowed_providers": ["noop", "notebooklm-cli", "local-kb"],
+      "env_override": "WRITEHUB_SLOT_NOTEBOOKLM_BRIDGE",
+      "fallback_mode": "local_kb_only"
+    },
+    "media_pipeline": {
+      "description": "Optional audio/video/image pipeline bridge (FFmpeg, TTS, cloud/local GPU workflows)",
+      "default_provider": "segment-manifest-only",
+      "allowed_providers": ["segment-manifest-only", "local-ffmpeg", "hybrid-media-bridge", "noop"],
+      "env_override": "WRITEHUB_SLOT_MEDIA_PIPELINE",
+      "fallback_mode": "segment_manifest_only"
+    },
+    "draftbox_publisher": {
+      "description": "Optional human-gated draft-box publishing connectors (Gmail, Cloudflare, logged-in browser)",
+      "default_provider": "noop",
+      "allowed_providers": ["noop", "gmail-draft", "cloudflare-pages", "ego-browser-draftbox"],
+      "env_override": "WRITEHUB_SLOT_DRAFTBOX_PUBLISHER",
+      "fallback_mode": "local_export_only"
     }
   },
   "modules": [
@@ -710,10 +738,11 @@
       "import_path": "writehub.renderers.docx_native",
       "required_paths": [
         "writehub/renderers/docx_native/__init__.py",
-        "writehub/renderers/docx_native/_ooxml.py"
+        "writehub/renderers/docx_native/_ooxml.py",
+        "writehub/renderers/docx_native/_redline.py"
       ],
       "uses_slots": ["docx_renderer"],
-      "capabilities": ["renderer:docx"],
+      "capabilities": ["renderer:docx", "renderer:redline_docx"],
       "contracts": {
         "inputs": ["title", "sections", "style"],
         "outputs": ["DerivedArtifact"],
@@ -1263,6 +1292,156 @@
       },
       "upstream": { "name": "write-hub/pipeline", "version": "4.0.0", "license": "MIT" },
       "kill_switch": { "max_p99_latency_ms": 500.0, "max_error_rate_pct": 1.0, "auto_action": "deterministic_polisher" }
+    },
+    {
+      "id": "epub_native",
+      "slot": "renderer",
+      "title": "Zero-Dependency Spec-Valid EPUB 3 Book Compiler",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/epub_native.py",
+      "import_path": "writehub.renderers.epub_native",
+      "required_paths": ["writehub/renderers/epub_native.py"],
+      "uses_slots": [],
+      "capabilities": ["renderer:epub3"],
+      "contracts": {
+        "inputs": ["markdown_text", "title", "author", "chapters"],
+        "outputs": ["epub_base64", "chapters_count", "byte_length"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify epub_native --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify epub_native --json",
+        "rollback_cmd": "python -m writehub.cli module disable epub_native"
+      },
+      "upstream": { "name": "write-hub/epub_native", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 200.0, "max_error_rate_pct": 1.0, "auto_action": "skip_target" }
+    },
+    {
+      "id": "pro_exports",
+      "slot": "renderer",
+      "title": "Pro Native Export Compilers (Feishu TSV, CF_HTML, llms.txt Bundle, Unified Segments)",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/renderers/pro_exports.py",
+      "import_path": "writehub.renderers.pro_exports",
+      "required_paths": ["writehub/renderers/pro_exports.py"],
+      "uses_slots": [],
+      "capabilities": ["renderer:feishu_tsv", "renderer:cf_html", "renderer:llms_bundle", "renderer:segment_manifest"],
+      "contracts": {
+        "inputs": ["markdown_text", "html_fragment"],
+        "outputs": ["tsv", "cf_html", "llms_txt", "segments", "srt", "ass"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify pro_exports --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify pro_exports --json",
+        "rollback_cmd": "python -m writehub.cli module disable pro_exports"
+      },
+      "upstream": { "name": "write-hub/pro_exports", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 120.0, "max_error_rate_pct": 1.0, "auto_action": "skip_target" }
+    },
+    {
+      "id": "editorial_playbooks",
+      "slot": "plugin",
+      "title": "Master Human Editorial Playbooks & Reverse De-Spin Forensics",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/plugins/editorial_playbooks.py",
+      "import_path": "writehub.plugins.editorial_playbooks",
+      "required_paths": ["writehub/plugins/editorial_playbooks.py"],
+      "uses_slots": [],
+      "capabilities": ["editorial_playbooks:run", "editorial_playbooks:de_spin"],
+      "contracts": {
+        "inputs": ["text", "playbook", "spec"],
+        "outputs": ["passed", "findings", "redline_edits", "pushback_questions"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify editorial_playbooks --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify editorial_playbooks --json",
+        "rollback_cmd": "python -m writehub.cli module disable editorial_playbooks"
+      },
+      "upstream": { "name": "write-hub/editorial_playbooks", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 100.0, "max_error_rate_pct": 1.0, "auto_action": "detach_and_return_receipt" }
+    },
+    {
+      "id": "local_kb",
+      "slot": "adapter",
+      "title": "Local Living Markdown KB (LLM-Wiki), Partials, Closed Evidence & Docs-Drift",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/local_kb.py",
+      "import_path": "writehub.adapters.local_kb",
+      "required_paths": ["writehub/adapters/local_kb.py"],
+      "uses_slots": [],
+      "capabilities": ["local_kb:ingest", "local_kb:query", "local_kb:lint", "local_kb:docs_drift"],
+      "contracts": {
+        "inputs": ["kb_dir", "title", "content", "query"],
+        "outputs": ["hits", "issues", "evidence_text", "bundle_sha256"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify local_kb --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify local_kb --json",
+        "rollback_cmd": "python -m writehub.cli module disable local_kb"
+      },
+      "upstream": { "name": "write-hub/local_kb", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 250.0, "max_error_rate_pct": 1.0, "auto_action": "offline_empty_kb" }
+    },
+    {
+      "id": "local_resources",
+      "slot": "adapter",
+      "title": "Local Resource Slots, Summary Fidelity Audit, WAL Telemetry Ratchet & Authorship Trail",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/adapters/local_resources.py",
+      "import_path": "writehub.adapters.local_resources",
+      "required_paths": ["writehub/adapters/local_resources.py"],
+      "uses_slots": ["local_llm_probe", "notebooklm_bridge", "media_pipeline", "draftbox_publisher"],
+      "capabilities": ["local_resources:probe", "local_resources:summary_fidelity"],
+      "contracts": {
+        "inputs": ["home_dir", "source_text", "summaries"],
+        "outputs": ["tools", "slots_ready", "per_summary", "verified"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify local_resources --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify local_resources --json",
+        "rollback_cmd": "python -m writehub.cli module disable local_resources"
+      },
+      "upstream": { "name": "write-hub/local_resources", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 1500.0, "max_error_rate_pct": 5.0, "auto_action": "offline_minimal" }
+    },
+    {
+      "id": "lsp_server",
+      "slot": "surface",
+      "title": "Zero-Dependency Writing LSP Server (JSON-RPC 2.0 over Stdio)",
+      "enabled": true,
+      "detachable": true,
+      "entrypoint": "writehub/surfaces/lsp_server.py",
+      "import_path": "writehub.surfaces.lsp_server",
+      "required_paths": ["writehub/surfaces/lsp_server.py"],
+      "uses_slots": [],
+      "capabilities": ["surface:lsp_server"],
+      "contracts": {
+        "inputs": ["uri", "text", "jsonrpc_message"],
+        "outputs": ["diagnostics", "code_actions"],
+        "owned_tables": [],
+        "read_grants": []
+      },
+      "verify_cmd": "python -m writehub.cli module verify lsp_server --json",
+      "upgrade_policy": {
+        "verify_cmd": "python -m writehub.cli module verify lsp_server --json",
+        "rollback_cmd": "python -m writehub.cli module disable lsp_server"
+      },
+      "upstream": { "name": "write-hub/lsp_server", "version": "5.0.0", "license": "MIT" },
+      "kill_switch": { "max_p99_latency_ms": 200.0, "max_error_rate_pct": 2.0, "auto_action": "cli_lint_only" }
     }
   ]
 }

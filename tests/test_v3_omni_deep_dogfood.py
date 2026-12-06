@@ -80,7 +80,7 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   with tf.TemporaryDirectory() as tmp:
    out_pyz = Path(tmp) / "plugins.pyz"
    info = json.loads(sp.run([sys.executable, str(_R / "scripts" / "pack_pyz.py"), "--pack", str(out_pyz), "--verify"], cwd=str(_R), capture_output=True, text=True, check=True).stdout)
-   self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 32))
+   self.T(info["ok"]); self.E((info["plugins_loaded"], info["mcp_tools"]), (16, 37))
    with zipfile.ZipFile(out_pyz, "r") as zf:
     self.T(all(zi.create_system == 3 for zi in zf.infolist() if not zi.is_dir()))
  def test_12_sanitize_inside_pyz(self):
@@ -229,6 +229,6 @@ class V3OmniDeepDogfoodTests(U.TestCase):
   for ps in (ex_r["plugins"], da.plugins): self.E(next(p for p in ps if p["module"] == "writehub.dynamic_rubric")["metrics"]["dynamic_calibration_active"], 1)
   with tf.TemporaryDirectory() as tmp:
    tp = Path(tmp) / "p.tex"; tp.write_text("A\u00b7B", "utf-8"); self.IN("middle-dot", hk.run_hook("post-tool-use", {"tool_input": {"path": str(tp)}})["message"])
-  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN('version = "4.0.0"', pp); self.IN("16 specialist plugins", pp); self.IN("32 MCP tools", pp); self.NI("../", pp)
+  pp = (_R / "pyproject.toml").read_text("utf-8"); self.IN('version = "5.0.0"', pp); self.IN("16 specialist plugins", pp); self.IN("37 MCP tools", pp); self.NI("../", pp)
 if __name__ == "__main__":
  U.main()

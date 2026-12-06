@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>WriteHub v4.0</title>
+<title>WriteHub v5.0</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="styles.css" />
 </head>
@@ -13,6 +13,7 @@
 <div class="brand"><span class="bm">WriteHub</span><span class="bsb" data-i18n="i0">Omni-Context Terminal</span></div>
 <div class="tc">
 <span id="statusPill" class="ps"><span id="statusDot" class="pd"></span><span id="statusText">Boot</span></span>
+<span id="localResPill" class="mn" title="Local hardware and capability slots"></span>
 <select id="quietModeSelect" class="si bs" aria-label="Writing mode"><option value="polish">Polish</option><option value="spar">Spar</option><option value="draft">Draft</option></select>
 <button id="btnCmdPalette" class="b bs" type="button">Ctrl+K</button>
 <button id="btnLangToggle" class="b bs" type="button">EN</button>
@@ -48,6 +49,10 @@
 <p id="studyStatus" class="mn" role="status"></p><div id="studyResult" class="tw"></div>
 <button id="studyClear" type="button" class="b bs" hidden data-i18n="i75">Remove this dossier</button></details>
 <label class="fl" for="draftInput" data-i18n="i22">Draft</label><div class="canvas-wrap"><div id="draftBackdrop" class="canvas-backdrop" aria-hidden="true"></div><textarea id="draftInput" rows="7"></textarea></div>
+<details id="sceneBinderTools" class="cmt"><summary>Scene tree, stitched scroll &amp; per-scene snapshots</summary>
+<div class="br"><button id="btnSplitScenes" class="b bs" type="button">Split by ##</button><button id="btnAddScene" class="b bs" type="button">+ Scene</button><button id="btnToggleStitch" class="b bs" type="button">Stitched</button><button id="btnSceneSnap" class="b bs" type="button">Snap Scene</button><span id="sceneBinderStatus" class="mn"></span></div>
+<div id="sceneTreeList" class="finding-list cmt"></div>
+<div id="sceneSnapDiff" class="code-box cmt">-</div></details>
 <details id="snapshotTools" class="cmt"><summary data-i18n="i77">Local snapshots &amp; word diff</summary>
 <div class="br"><button id="btnSaveSnapshot" class="b bs" type="button" data-i18n="i78">Save snapshot</button></div>
 <div id="snapshotList" class="finding-list cmt"></div>
@@ -71,12 +76,17 @@
 <div id="auditReaderCheck" class="cmt"></div>
 <div id="auditKpis" class="kpi-grid"></div>
 <div class="ge"><div><h3 class="pt st" data-i18n="i41">Findings</h3><div id="findingsBox" class="finding-list"></div><div id="surgicalGutter" class="finding-list cmt"></div></div><div><h3 class="pt st" data-i18n="i42">Telemetry</h3><pre id="telemetryBox" class="code-box">{}</pre></div></div>
+<details id="v5PlaybookDrawer" class="cmt"><summary>Editorial playbooks &amp; Reverse De-Spin reader</summary>
+<div class="br cmt"><select id="v5PlaybookSelect" class="si"><option value="amazon_prfaq">Amazon PR/FAQ</option><option value="mckinsey_ghost_deck">McKinsey Ghost Deck</option><option value="pm_scope_lock">PM Scope Lock</option><option value="controlled_explosion">Controlled Explosion</option><option value="legal_playbook">Legal Green/Amber/Red</option></select><button id="btnRunPlaybook" class="b bp bs" type="button">Run Playbook</button><button id="btnRunDeSpin" class="b bs" type="button">Reverse De-Spin</button></div>
+<pre id="v5PlaybookBox" class="code-box cmt">Ready.</pre></details>
 </div>
 </section>
 <section id="ws-derive" class="workspace">
 <div class="pn">
 <div class="ph"><h2 id="deriveTitle" class="pt" data-i18n="i43">14-View Derive</h2><div class="br bi"><select id="wechatThemeSelect" class="si"></select><button id="btnDeriveNow" class="b bp bs" type="button" data-i18n="i44">Generate</button><button id="btnCopyDerived" class="b bs" type="button" data-i18n="i45">Copy</button></div></div>
 <div id="deriveTabs" class="pr"></div>
+<div id="v5ExportBar" class="br cmt"><button id="btnExportRedline" class="b bs" type="button">Word Redline (.docx)</button><button id="btnExportEpub" class="b bs" type="button">EPUB 3 (.epub)</button><button id="btnExportFeishu" class="b bs" type="button">Feishu TSV</button><button id="btnExportLlms" class="b bs" type="button">llms.txt Bundle</button></div>
+<pre id="v5ExportBox" class="code-box cmt">-</pre>
 <div class="ge"><div><h3 class="pt st" data-i18n="i46">Source</h3><pre id="deriveSourceBox" class="code-box">-</pre></div><div><h3 class="pt st" data-i18n="i47">Preview</h3><div id="derivePreviewBox" class="preview-box">-</div></div></div>
 </div>
 <div class="pn mt">
@@ -104,7 +114,7 @@
 </section>
 <section id="ws-recipes" class="workspace">
 <div class="pn"><div class="ph"><h2 id="recipesTitle" class="pt" data-i18n="i61">40 Recipes</h2><div class="fr"><input id="recipeFilterInput" class="if" type="text" placeholder="Filter..." /></div></div><div id="recipesGrid" class="rg"></div></div>
-<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i62">Bench 100x &amp; A2A</h2><div class="br bi"><button id="btnRunBench" class="b bp bs" type="button" data-i18n="i63">Bench 100x</button><button id="btnRefreshModules" class="b bs" type="button">Modules</button><button id="btnRefreshFed" class="b bs" type="button" data-i18n="i64">Peers</button><button id="btnBuildHandoff" class="b bs" type="button" data-i18n="i39">Handoff</button><button id="btnViewA2A" class="b bs" type="button">A2A</button><button id="btnViewOtlp" class="b bs" type="button">OTLP</button></div></div><pre id="collabBox" class="code-box">Ready.</pre><div id="moduleSwitchboard" class="rg cmt"></div></div>
+<div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i62">Bench 100x &amp; A2A</h2><div class="br bi"><button id="btnRunBench" class="b bp bs" type="button" data-i18n="i63">Bench 100x</button><button id="btnRefreshModules" class="b bs" type="button">Modules</button><button id="btnProbeResources" class="b bs" type="button">Resources</button><button id="btnRefreshFed" class="b bs" type="button" data-i18n="i64">Peers</button><button id="btnBuildHandoff" class="b bs" type="button" data-i18n="i39">Handoff</button><button id="btnViewA2A" class="b bs" type="button">A2A</button><button id="btnViewOtlp" class="b bs" type="button">OTLP</button></div></div><pre id="collabBox" class="code-box">Ready.</pre><div id="moduleSwitchboard" class="rg cmt"></div></div>
 <div class="pn mt"><div class="ph"><h2 class="pt" data-i18n="i65">32 Domains</h2><span class="mn">7 families</span></div><div class="tw"><table class="fw-table"><thead><tr><th>Domain</th><th>Family</th><th>Register</th><th>Lang</th><th>Len</th><th>Track</th></tr></thead><tbody id="domainMatrixBody"></tbody></table></div></div>
 </section>
 </main>
@@ -112,6 +122,7 @@
 <script src="canvas.js"></script>
 <script src="gutter.js"></script>
 <script src="author.js"></script>
+<script src="v5_workbench.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

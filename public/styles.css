@@ -53,6 +53,6 @@ input,select,textarea{width:100%;max-width:100%;background:var(--c0);color:var(-
 .mod-ok{border-left:3px solid var(--ok)}.mod-det{border-left:3px solid var(--wn);opacity:.88}
 .wh-del{background:#b63e2e24;color:var(--bd);text-decoration:line-through;padding:0 2px;border-radius:3px}
 .wh-ins{background:#2e6b4e24;color:var(--ok);text-decoration:none;padding:0 2px;border-radius:3px}
-[data-quiet="draft"] #auditKpis,[data-quiet="draft"] #telemetryBox,[data-quiet="draft"] .canvas-backdrop{display:none}
+[data-quiet="draft"] #auditKpis,[data-quiet="draft"] #telemetryBox,[data-quiet="draft"] .canvas-backdrop,[data-quiet="draft"] #localResPill{display:none}
 [data-quiet="spar"] #telemetryBox{display:none}
 @media(max-width:900px){.g2,.ge,.g3,.g2i{grid-template-columns:1fr}.tbi,.sh{padding:10px}}

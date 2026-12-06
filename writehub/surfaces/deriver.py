@@ -20,7 +20,7 @@ MODULE_MANIFEST = module_manifest(
 _TARGETS = (
     "wechat", "xhs", "short_video", "srt", "slides", "academic_abstract",
     "rebuttal_matrix", "ecommerce", "overseas_en", "tech_security", "general_prose",
-    "docx", "xhs_svg", "typst_pdf",
+    "docx", "xhs_svg", "typst_pdf", "epub3", "feishu_tsv", "cf_html", "llms_bundle", "segment_manifest",
 )
 
 
@@ -182,6 +182,34 @@ def derive_multi_views(
                 continue
             receipts.append({"target": t, "module_id": "typst_compiler", "status": "READY"})
             art = rmod.render_typst_artifact(rt, secs, ps, compile_pdf=(pprov != "source-only"))
+        elif t == "epub3":
+            rmod = load_optional_module("epub_native")
+            if rmod is None:
+                receipts.append({"target": t, "module_id": "epub_native", "status": "DETACHED"})
+                continue
+            receipts.append({"target": t, "module_id": "epub_native", "status": "READY"})
+            art = rmod.render_epub3_artifact(rt, master_text)
+        elif t in ("feishu_tsv", "cf_html", "llms_bundle", "segment_manifest"):
+            rmod = load_optional_module("pro_exports")
+            if rmod is None:
+                receipts.append({"target": t, "module_id": "pro_exports", "status": "DETACHED"})
+                continue
+            receipts.append({"target": t, "module_id": "pro_exports", "status": "READY"})
+            if t == "feishu_tsv":
+                ex = rmod.export_feishu_tsv(master_text)
+                art = DerivedArtifact("feishu_tsv", "export.tsv", "text/tab-separated-values", ex["tsv"], {"row_count": ex["row_count"], "mode": ex["mode"]})
+            elif t == "cf_html":
+                wmod = load_optional_module("wechat_html")
+                html_src = wmod.render_wechat_html(rt, secs, wechat_theme).content if wmod is not None else master_text
+                raw_cf = rmod.build_cf_html_payload(html_src).decode("utf-8")
+                art = DerivedArtifact("cf_html", "wechat_cf_html.txt", "text/plain", raw_cf, {"byte_length": len(raw_cf.encode("utf-8"))})
+            elif t == "llms_bundle":
+                lb = rmod.compile_llms_bundle(master_text, project_name=rt)
+                art = DerivedArtifact("llms_bundle", "llms.txt", "text/markdown", lb["llms_txt"], {"pages_count": lb["pages_count"], "skill_md": lb["skill_md"]})
+            else:
+                import json as _json
+                sm = rmod.build_unified_segment_manifest(master_text)
+                art = DerivedArtifact("segment_manifest", "segments.json", "application/json", _json.dumps(sm, ensure_ascii=False, indent=2), {"segments_count": sm["segments_count"], "total_duration_sec": sm["total_duration_sec"]})
         else:
             rmod = load_optional_module("markdown_views")
             if rmod is None:

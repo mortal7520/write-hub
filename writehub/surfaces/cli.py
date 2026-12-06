@@ -25,6 +25,7 @@ from .auditor import run_unified_audit
 from .batch_runner import run_batch
 from .blueprints import compile_writing_brief, dossier_evidence_text, format_writer_audit, format_writer_study, route_brief, study_for_writer
 from .bootstrap import register_bootstrap_cli
+from ._cli_v5 import register_v5_cli
 from .deriver import derive_multi_views
 from .hooks import run_hook
 from .hud import render_hud
@@ -377,6 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_governance_cli(sub, _emit)
     register_pipeline_cli(sub, _emit)
     register_bootstrap_cli(sub, _emit)
+    register_v5_cli(sub, _emit)
     return p
 
 

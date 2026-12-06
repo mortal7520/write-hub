@@ -32,7 +32,7 @@ class CipherBootstrapHooksPromptsTests(unittest.TestCase):
         self.assertIn("Modular NLI", pget["result"]["messages"][0]["content"]["text"])
 
         tlist = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-        self.assertEqual(len(tlist["result"]["tools"]), 32)
+        self.assertEqual(len(tlist["result"]["tools"]), 37)
 
     def test_bootstrap_evolve_cipher_knn_and_typst_manuscript(self) -> None:
         from writehub.plugins.manuscript_engine import audit_manuscript_project

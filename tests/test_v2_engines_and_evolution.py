@@ -105,12 +105,12 @@ class V2EnginesAndEvolutionTests(U.TestCase):
  def test_11_hooks_hud_mcp_http(self):
   with tf.TemporaryDirectory() as tmp:
    st = WHS(Path(tmp) / "wh_hk.db")
-   h1 = rhk("session-start", {}, store=st); self.T(h1["ok"]); self.IN("[WriteHub v4.0.0 Brief]", h1["message"])
+   h1 = rhk("session-start", {}, store=st); self.T(h1["ok"]); self.IN("[WriteHub v5.0.0 Brief]", h1["message"])
    bf = Path(tmp) / "draft.md"; bf.write_text("测试\u00b7文本\n", "utf-8")
    self.IN("U+00B7", rhk("post-tool-use", {"tool_input": {"file_path": str(bf)}}, store=st)["message"])
    self.T(rhk("stop", {}, store=st)["ok"])
-   hj = json.loads(rhud("json", store=st)); self.E((hj["version"], hj["plugins"], hj["recipes"]), ("4.0.0", 16, 40))
-  self.E((len(lmt("core")), len(lmt("studio")), len(lmt("full"))), (13, 23, 32))
+   hj = json.loads(rhud("json", store=st)); self.E((hj["version"], hj["plugins"], hj["recipes"]), ("5.0.0", 16, 40))
+  self.E((len(lmt("core")), len(lmt("studio")), len(lmt("full"))), (13, 23, 37))
   srv = chs("127.0.0.1", 0, with_store=False); p = srv.server_address[1]; t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
   try:
    self.IN("WriteHub", _get(p, "/llms.txt")); self.E(json.loads(_get(p, "/api/recipes"))["count"], 40)

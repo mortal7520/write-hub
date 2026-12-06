@@ -42,6 +42,11 @@ writehub_arena|Compile 14-module funnel or rank 2-16 variants via Bradley-Terry.
 writehub_deep_research|Multi-hop OpenScholar/RAPID/DataSTORM dossier, contradictions & citations.|topic|topic,domain_id,draft_text,sources:@o,max_hops:i,allow_live_web:b,goal
 writehub_manuscript|Multi-file LaTeX/Markdown linker, symbol consistency, RTM & build check.||project_dir,files:o,domain_id,requirements:@s,glossary:@s
 writehub_modules|Inspect, verify, enable, disable, or swap detachable v4.0 modules & capability slots.||action:[list/status/verify/enable/disable/swap],module_id,slot,provider_id,include_disabled:b
+writehub_playbook|Run master editorial playbook (Amazon PR/FAQ, McKinsey Ghost Deck, PM Scope Lock, Controlled Explosion, Legal Playbook).|text,playbook|text,playbook:[amazon_prfaq/mckinsey_ghost_deck/pm_scope_lock/controlled_explosion/legal_playbook],spec:o
+writehub_despin|Reverse-read incoming pitch/PR/email to expose concrete commitments, unbacked promises, omissions & pushback questions.|text|text
+writehub_redline|Compile native Word Track Changes (.docx) redline with w:ins/w:del and comment margin bubbles.|original_text|original_text,revised_text,edits:@o,comments:@o,author
+writehub_kb|Manage local Obsidian-compatible Markdown knowledge base (ingest, query, lint, expand, bundle, drift).|action|action:[ingest/query/lint/expand/bundle/drift],kb_dir,title,content,text,source_url,tags:@s,query,limit:i,rel_paths:@s
+writehub_resources|Probe local GPU/CPU/CLI capability slots (secret-free).||check_gpu:b
 """.strip().splitlines()
 
 
@@ -114,7 +119,7 @@ def _render_ui(uri: str) -> Optional[str]:
             if (fp := pub / "styles.css").is_file():
                 css = fp.read_text(encoding="utf-8")
                 raw = re.sub(r'<link\s+rel="stylesheet"\s+href="styles\.css"\s*/?>', lambda _: f"<style>\n{css}\n</style>", raw)
-            for script_name in ("canvas.js", "gutter.js", "app.js"):
+            for script_name in ("canvas.js", "gutter.js", "author.js", "v5_workbench.js", "app.js"):
                 if (fp := pub / script_name).is_file():
                     js = fp.read_text(encoding="utf-8")
                     pat = rf'<script\s+src="{re.escape(script_name)}"></script>'

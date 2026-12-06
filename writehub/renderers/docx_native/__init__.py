@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict, Sequence
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Sequence
 
 from ...kernel._cap_handlers import module_manifest
 from ...kernel.contracts import DerivedArtifact
 from ._ooxml import build_docx_bytes
+from ._redline import apply_structured_edits, build_redline_docx_bytes
 
 MODULE_MANIFEST = module_manifest(
     "docx_native", "renderer", fallback="skip_target",
@@ -42,4 +44,28 @@ def render_docx_document(
     )
 
 
-__all__ = ["DOCX_MIME", "MODULE_MANIFEST", "render_docx_document"]
+def render_redline_docx(
+    original_text: str,
+    revised_text: Optional[str] = None,
+    *,
+    edits: Sequence[Mapping[str, Any]] = (),
+    comments: Sequence[Mapping[str, Any]] = (),
+    author: str = "WriteHub Editor",
+    out_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    raw, meta = build_redline_docx_bytes(
+        original_text, revised_text, edits=edits, comments=comments, author=author,
+    )
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(raw)
+    return {
+        "ok": True,
+        "mime_type": DOCX_MIME,
+        "out_path": str(out_path) if out_path else "",
+        "docx_base64": base64.b64encode(raw).decode("ascii"),
+        **meta,
+    }
+
+
+__all__ = ["DOCX_MIME", "MODULE_MANIFEST", "apply_structured_edits", "render_docx_document", "render_redline_docx"]

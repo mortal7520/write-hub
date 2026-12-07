@@ -1,187 +1,292 @@
 {
-  "schema_version": "8.0",
+  "schema_version": "9.0",
+  "generation": 1,
   "project": "write-hub",
-  "version": "8.0.1",
+  "version": "9.0.0",
   "license": "MIT",
-  "spec_vs_status_note": "Declarative spec only. Live probes, binary paths, and timestamps are emitted out-of-tree under WRITEHUB_HOME/data/status/.",
+  "architecture": "5-layer-6-lifecycle-stages-converged",
+  "hard_caps_policy": "All artificial repo/file LOC, AGENTS.md byte, and silent truncation caps are removed. Only correctness, layering, license, and security guards remain.",
+  "spec_vs_status_note": "Declarative spec only. Live probes, observed_generation receipts, and hash-chained changelogs are emitted out-of-tree under WRITEHUB_HOME/data/status/.",
+  "tombstones": [
+    "writehub/plugins.pyz",
+    "writehub/core",
+    "writehub/engines",
+    "writehub/craft",
+    "writehub/app",
+    "fake_bigram_perplexity",
+    "hard_10k_loc_cap",
+    "hard_400_file_loc_cap",
+    "hard_512_agents_cap"
+  ],
   "slots": {
-    "english_grammar": {
-      "default": "harper-cli",
-      "providers": ["harper-cli", "disabled"],
-      "upstream": "Automattic/harper",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_ENGLISH_GRAMMAR"
-    },
-    "english_style": {
-      "default": "vale",
-      "providers": ["vale", "disabled"],
-      "upstream": "errata-ai/vale",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_ENGLISH_STYLE"
-    },
-    "writing_lsp": {
-      "default": "harper-ls",
-      "providers": ["harper-ls", "tinymist", "disabled"],
-      "upstream": "Automattic/harper",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_WRITING_LSP"
-    },
-    "link_checker": {
-      "default": "lychee",
-      "providers": ["lychee", "disabled"],
-      "upstream": "lycheeverse/lychee",
-      "license": "MIT OR Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_LINK_CHECKER"
-    },
-    "cjk_formatter": {
-      "default": "autocorrect",
-      "providers": ["autocorrect", "stdlib-fallback", "disabled"],
-      "upstream": "huacnlee/autocorrect",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_CJK_FORMATTER"
-    },
-    "cjk_converter": {
-      "default": "zhconv",
-      "providers": ["zhconv", "disabled"],
-      "upstream": "Gowee/zhconv-rs",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_CJK_CONVERTER"
-    },
-    "markdown_linter": {
-      "default": "rumdl",
-      "providers": ["rumdl", "disabled"],
-      "upstream": "rvben/rumdl",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_MARKDOWN_LINTER"
-    },
-    "typo_checker": {
-      "default": "typos",
-      "providers": ["typos", "disabled"],
-      "upstream": "crate-ci/typos",
-      "license": "MIT OR Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_TYPO_CHECKER"
-    },
-    "universal_converter": {
-      "default": "weavon",
-      "providers": ["weavon", "disabled"],
-      "upstream": "weavon/weavon",
-      "license": "MIT OR Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_UNIVERSAL_CONVERTER"
-    },
-    "pdf_typesetter": {
-      "default": "typst",
-      "providers": ["typst", "weavon", "source-only"],
-      "upstream": "typst/typst",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_PDF_TYPESETTER"
-    },
-    "typst_lsp": {
-      "default": "tinymist",
-      "providers": ["tinymist", "disabled"],
-      "upstream": "Myriad-Dreamin/tinymist",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_TYPST_LSP"
-    },
-    "typst_markdown": {
-      "default": "typlite",
-      "providers": ["typlite", "disabled"],
-      "upstream": "Myriad-Dreamin/tinymist",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_TYPST_MARKDOWN"
-    },
-    "typst_latex": {
-      "default": "tylax",
-      "providers": ["tylax", "disabled"],
-      "upstream": "scipenai/tylax",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_TYPST_LATEX"
-    },
-    "svg_rasterizer": {
-      "default": "resvg",
-      "providers": ["resvg", "svg-only"],
-      "upstream": "linebender/resvg",
-      "license": "MIT OR Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_SVG_RASTERIZER"
-    },
-    "interactive_narrative": {
-      "default": "inklecate",
-      "providers": ["inklecate", "disabled"],
-      "upstream": "inkle/ink",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_INTERACTIVE_NARRATIVE"
-    },
-    "slide_compiler": {
-      "default": "marp",
-      "providers": ["marp", "disabled"],
-      "upstream": "marp-team/marp-cli",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_SLIDE_COMPILER"
-    },
-    "wechat_renderer": {
-      "default": "wenyan",
-      "providers": ["wenyan", "minimal-html"],
-      "upstream": "caol64/wenyan-cli",
-      "license": "Apache-2.0",
-      "env_override": "WRITEHUB_SLOT_WECHAT_RENDERER"
-    },
-    "screenplay_pdf": {
-      "default": "afterwriting",
-      "providers": ["afterwriting", "fdx-only"],
-      "upstream": "ifrost/afterwriting-labs",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_SCREENPLAY_PDF"
-    },
-    "capture_extractor": {
-      "default": "weavon+markitdown+wsc",
-      "providers": ["weavon+markitdown+wsc", "markitdown+wsc", "stdlib-only"],
-      "upstream": "microsoft/markitdown",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_CAPTURE_EXTRACTOR"
-    },
-    "local_llm_gpu": {
-      "default": "llama-server",
-      "providers": ["llama-server", "llama-perplexity", "disabled"],
-      "upstream": "ggml-org/llama.cpp",
-      "license": "MIT",
-      "env_override": "WRITEHUB_SLOT_LOCAL_LLM_GPU"
-    },
-    "media_muxer": {
-      "default": "ffmpeg",
-      "providers": ["ffmpeg", "plan-only"],
-      "upstream": "FFmpeg/FFmpeg",
-      "license": "external-cli-not-bundled",
-      "env_override": "WRITEHUB_SLOT_MEDIA_MUXER"
-    }
+    "english_grammar": {"default": "harper-cli", "providers": ["harper-cli", "disabled"], "upstream": "Automattic/harper", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_ENGLISH_GRAMMAR"},
+    "english_style": {"default": "vale", "providers": ["vale", "disabled"], "upstream": "errata-ai/vale", "license": "MIT", "env_override": "WRITEHUB_SLOT_ENGLISH_STYLE"},
+    "writing_lsp": {"default": "harper-ls", "providers": ["harper-ls", "tinymist", "unified", "disabled"], "upstream": "Automattic/harper", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_WRITING_LSP"},
+    "link_checker": {"default": "lychee", "providers": ["lychee", "disabled"], "upstream": "lycheeverse/lychee", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_LINK_CHECKER"},
+    "cjk_formatter": {"default": "autocorrect", "providers": ["autocorrect", "stdlib-fallback", "disabled"], "upstream": "huacnlee/autocorrect", "license": "MIT", "env_override": "WRITEHUB_SLOT_CJK_FORMATTER"},
+    "cjk_converter": {"default": "zhconv", "providers": ["zhconv", "disabled"], "upstream": "Gowee/zhconv-rs", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_CJK_CONVERTER"},
+    "markdown_linter": {"default": "rumdl", "providers": ["rumdl", "disabled"], "upstream": "rvben/rumdl", "license": "MIT", "env_override": "WRITEHUB_SLOT_MARKDOWN_LINTER"},
+    "typo_checker": {"default": "typos", "providers": ["typos", "disabled"], "upstream": "crate-ci/typos", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_TYPO_CHECKER"},
+    "universal_converter": {"default": "weavon", "providers": ["weavon", "disabled"], "upstream": "weavon/weavon", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_UNIVERSAL_CONVERTER"},
+    "pdf_typesetter": {"default": "typst", "providers": ["typst", "weavon", "source-only"], "upstream": "typst/typst", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_PDF_TYPESETTER"},
+    "docx_engine": {"default": "stdlib", "providers": ["stdlib", "weavon"], "upstream": "weavon/weavon", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_DOCX_ENGINE"},
+    "epub_engine": {"default": "stdlib", "providers": ["stdlib", "weavon"], "upstream": "weavon/weavon", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_EPUB_ENGINE"},
+    "typst_lsp": {"default": "tinymist", "providers": ["tinymist", "disabled"], "upstream": "Myriad-Dreamin/tinymist", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_TYPST_LSP"},
+    "typst_markdown": {"default": "typlite", "providers": ["typlite", "disabled"], "upstream": "Myriad-Dreamin/tinymist", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_TYPST_MARKDOWN"},
+    "typst_latex": {"default": "tylax", "providers": ["tylax", "disabled"], "upstream": "scipenai/tylax", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_TYPST_LATEX"},
+    "svg_rasterizer": {"default": "resvg", "providers": ["resvg", "svg-only"], "upstream": "linebender/resvg", "license": "MIT OR Apache-2.0", "env_override": "WRITEHUB_SLOT_SVG_RASTERIZER"},
+    "interactive_narrative": {"default": "inklecate", "providers": ["inklecate", "disabled"], "upstream": "inkle/ink", "license": "MIT", "env_override": "WRITEHUB_SLOT_INTERACTIVE_NARRATIVE"},
+    "slide_compiler": {"default": "marp", "providers": ["marp", "disabled"], "upstream": "marp-team/marp-cli", "license": "MIT", "env_override": "WRITEHUB_SLOT_SLIDE_COMPILER"},
+    "wechat_renderer": {"default": "wenyan", "providers": ["wenyan", "minimal-html"], "upstream": "caol64/wenyan-cli", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_WECHAT_RENDERER"},
+    "screenplay_pdf": {"default": "afterwriting", "providers": ["afterwriting", "fdx-only"], "upstream": "ifrost/afterwriting-labs", "license": "MIT", "env_override": "WRITEHUB_SLOT_SCREENPLAY_PDF"},
+    "capture_extractor": {"default": "weavon+markitdown+wsc", "providers": ["weavon+markitdown+wsc", "markitdown+wsc", "stdlib-only"], "upstream": "microsoft/markitdown", "license": "MIT", "env_override": "WRITEHUB_SLOT_CAPTURE_EXTRACTOR"},
+    "kb_search": {"default": "fts5+qmd", "providers": ["fts5+qmd", "fts5-only", "scan-only"], "upstream": "tobi/qmd", "license": "MIT", "env_override": "WRITEHUB_SLOT_KB_SEARCH"},
+    "local_llm_gpu": {"default": "llama-server", "providers": ["llama-server", "llama-perplexity", "disabled"], "upstream": "ggml-org/llama.cpp", "license": "MIT", "env_override": "WRITEHUB_SLOT_LOCAL_LLM_GPU"},
+    "media_muxer": {"default": "ffmpeg", "providers": ["ffmpeg", "plan-only"], "upstream": "FFmpeg/FFmpeg", "license": "external-cli-not-bundled", "env_override": "WRITEHUB_SLOT_MEDIA_MUXER"},
+    "web_search_crawl": {"default": "wsc", "providers": ["wsc", "disabled"], "upstream": "local/web-search-crawl", "license": "MIT", "env_override": "WRITEHUB_SLOT_WEB_SEARCH_CRAWL"},
+    "collab_hub": {"default": "collab-hub", "providers": ["collab-hub", "disabled"], "upstream": "local/collab-hub", "license": "MIT", "env_override": "WRITEHUB_SLOT_COLLAB_HUB"},
+    "anchor_wheel": {"default": "anchor-wheel", "providers": ["anchor-wheel", "disabled"], "upstream": "local/agy-anchor-wheel", "license": "MIT", "env_override": "WRITEHUB_SLOT_ANCHOR_WHEEL"},
+    "ego_lite": {"default": "ego-browser", "providers": ["ego-browser", "disabled"], "upstream": "local/ego-lite", "license": "external-cli-not-bundled", "env_override": "WRITEHUB_SLOT_EGO_LITE"},
+    "cua_driver": {"default": "cua-driver", "providers": ["cua-driver", "disabled"], "upstream": "trycua/cua", "license": "MIT", "env_override": "WRITEHUB_SLOT_CUA_DRIVER"},
+    "gmail_cli": {"default": "gmail", "providers": ["gmail", "disabled"], "upstream": "local/gmail-cli", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_GMAIL_CLI"},
+    "cloudflare_cli": {"default": "cf", "providers": ["cf", "disabled"], "upstream": "cloudflare/cf-cli", "license": "Apache-2.0", "env_override": "WRITEHUB_SLOT_CLOUDFLARE_CLI"},
+    "notebooklm_cli": {"default": "notebooklm", "providers": ["notebooklm", "disabled"], "upstream": "local/notebooklm-cli", "license": "MIT", "env_override": "WRITEHUB_SLOT_NOTEBOOKLM_CLI"}
   },
   "modules": {
-    "core.manifest": {"path": "writehub/core/manifest.py", "kind": "core", "enabled": true, "required": true},
-    "core.doc": {"path": "writehub/core/doc.py", "kind": "core", "enabled": true, "required": true},
-    "core.store": {"path": "writehub/core/store.py", "kind": "core", "enabled": true, "required": false, "fallback": "stateless"},
-    "core.sanitize": {"path": "writehub/core/sanitize.py", "kind": "core", "enabled": true, "required": true},
-    "core.arch_audit": {"path": "writehub/core/arch_audit.py", "kind": "core", "enabled": true, "required": true},
-    "core.profiles": {"path": "writehub/core/profiles.py", "kind": "core", "enabled": true, "required": true},
-    "engines.registry": {"path": "writehub/engines/registry.py", "kind": "engine", "enabled": true, "required": true},
-    "engines.lint_oss": {"path": "writehub/engines/lint_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["english_grammar", "english_style", "writing_lsp", "link_checker", "cjk_formatter", "markdown_linter", "typo_checker"]},
-    "engines.convert_oss": {"path": "writehub/engines/convert_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["universal_converter", "typst_lsp", "typst_markdown", "typst_latex", "cjk_converter", "svg_rasterizer", "interactive_narrative"]},
-    "engines.publish_oss": {"path": "writehub/engines/publish_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "source_only", "slots": ["pdf_typesetter", "slide_compiler", "wechat_renderer", "screenplay_pdf"]},
-    "engines.draftbox": {"path": "writehub/engines/draftbox.py", "kind": "engine", "enabled": true, "required": false, "fallback": "local_bundle", "slots": ["wechat_renderer"]},
-    "engines.capture_oss": {"path": "writehub/engines/capture_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "stdlib_only", "slots": ["capture_extractor", "universal_converter"]},
-    "engines.kb": {"path": "writehub/engines/kb.py", "kind": "engine", "enabled": true, "required": false, "fallback": "empty_kb"},
-    "engines.media_gpu": {"path": "writehub/engines/media_gpu.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["local_llm_gpu", "media_muxer"]},
-    "craft.cn_lint": {"path": "writehub/craft/cn_lint.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_cn_lint"},
-    "craft.cn_polish": {"path": "writehub/craft/cn_polish.py", "kind": "craft", "enabled": true, "required": false, "fallback": "passthrough"},
-    "craft.fact_verify": {"path": "writehub/craft/fact_verify.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_fact_verify"},
-    "craft.cite_check": {"path": "writehub/craft/cite_check.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_cite_check"},
-    "craft.editorial": {"path": "writehub/craft/editorial.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_editorial"},
-    "craft.narrative": {"path": "writehub/craft/narrative.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_narrative"},
-    "craft.redline_docx": {"path": "writehub/craft/redline_docx.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_docx"},
-    "craft.epub3": {"path": "writehub/craft/epub3.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_epub3"},
-    "craft.voice_span": {"path": "writehub/craft/voice_span.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_voice_span"},
-    "craft.derive_views": {"path": "writehub/craft/derive_views.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_derive"},
-    "app.service": {"path": "writehub/app/service.py", "kind": "app", "enabled": true, "required": true},
-    "app.cli": {"path": "writehub/app/cli.py", "kind": "app", "enabled": true, "required": true},
-    "app.http_server": {"path": "writehub/app/http_server.py", "kind": "app", "enabled": true, "required": false, "fallback": "cli_only"},
-    "app.mcp_server": {"path": "writehub/app/mcp_server.py", "kind": "app", "enabled": true, "required": false, "fallback": "cli_only"},
-    "app.hooks": {"path": "writehub/app/hooks.py", "kind": "app", "enabled": true, "required": false, "fallback": "noop_hook"}
+    "kernel": {
+      "layer": "kernel",
+      "path": "writehub/kernel/__init__.py",
+      "required_paths": [
+        "writehub/kernel/contracts.py",
+        "writehub/kernel/manifest.py",
+        "writehub/kernel/doc.py",
+        "writehub/kernel/profiles.py",
+        "writehub/kernel/sanitize.py",
+        "writehub/kernel/arch_audit.py",
+        "modules.json"
+      ],
+      "enabled": true,
+      "required": true,
+      "depends_on_slots": [],
+      "verify_cmd": "python -m writehub.cli arch-audit --strict",
+      "upgrade_policy": "schema-versioned-zero-deps",
+      "rollback_cmd": "git checkout v8.0.1",
+      "kill_switch": "Required microkernel; rollback via git tag v8.0.1."
+    },
+    "kernel.store": {
+      "layer": "kernel",
+      "path": "writehub/kernel/store.py",
+      "required_paths": ["writehub/kernel/store.py"],
+      "enabled": true,
+      "required": false,
+      "fallback": "stateless",
+      "depends_on_slots": [],
+      "verify_cmd": "python -m unittest tests.test_core",
+      "upgrade_policy": "additive-sqlite-incremental-fts5",
+      "rollback_cmd": "python -m writehub.cli module disable kernel.store",
+      "kill_switch": "Detach on SQLite lock/corruption to run stateless."
+    },
+    "connectors.lint_oss": {
+      "layer": "connector",
+      "path": "writehub/connectors/lint_oss.py",
+      "required_paths": ["writehub/connectors/registry.py", "writehub/connectors/lint_oss.py", "docs/provenance.json"],
+      "enabled": true,
+      "required": false,
+      "fallback": "unavailable",
+      "depends_on_slots": ["english_grammar", "english_style", "writing_lsp", "link_checker", "cjk_formatter", "markdown_linter", "typo_checker"],
+      "verify_cmd": "python -m unittest tests.test_engines",
+      "upgrade_policy": "pin-oss-binary-sha256",
+      "rollback_cmd": "python -m writehub.cli module disable connectors.lint_oss",
+      "kill_switch": "Detach or swap individual lint slot to disabled."
+    },
+    "connectors.convert_oss": {
+      "layer": "connector",
+      "path": "writehub/connectors/convert_oss.py",
+      "required_paths": ["writehub/connectors/convert_oss.py"],
+      "enabled": true,
+      "required": false,
+      "fallback": "unavailable",
+      "depends_on_slots": ["universal_converter", "typst_lsp", "typst_markdown", "typst_latex", "cjk_converter", "svg_rasterizer", "interactive_narrative"],
+      "verify_cmd": "python -m unittest tests.test_v8_deep_broad",
+      "upgrade_policy": "pin-oss-binary-sha256",
+      "rollback_cmd": "python -m writehub.cli module disable connectors.convert_oss",
+      "kill_switch": "Detach if converter binaries regress."
+    },
+    "connectors.publish_oss": {
+      "layer": "connector",
+      "path": "writehub/connectors/publish_oss.py",
+      "required_paths": ["writehub/connectors/publish_oss.py"],
+      "enabled": true,
+      "required": false,
+      "fallback": "source_only",
+      "depends_on_slots": ["pdf_typesetter", "slide_compiler", "wechat_renderer", "screenplay_pdf"],
+      "verify_cmd": "python -m unittest tests.test_engines",
+      "upgrade_policy": "pin-oss-binary-sha256",
+      "rollback_cmd": "python -m writehub.cli module disable connectors.publish_oss",
+      "kill_switch": "Detach or swap pdf_typesetter=weavon|source-only."
+    },
+    "connectors.local_gpu": {
+      "layer": "connector",
+      "path": "writehub/connectors/local_gpu.py",
+      "required_paths": ["writehub/connectors/local_gpu.py"],
+      "enabled": true,
+      "required": false,
+      "fallback": "unavailable",
+      "depends_on_slots": ["local_llm_gpu", "media_muxer"],
+      "verify_cmd": "python -m unittest tests.test_engines",
+      "upgrade_policy": "loopback-only-ssrf-guarded",
+      "rollback_cmd": "python -m writehub.cli module disable connectors.local_gpu",
+      "kill_switch": "Detach when local GPU is offline."
+    },
+    "connectors.ecosystem": {
+      "layer": "connector",
+      "path": "writehub/connectors/ecosystem.py",
+      "required_paths": ["writehub/connectors/ecosystem.py"],
+      "enabled": true,
+      "required": false,
+      "fallback": "standalone",
+      "depends_on_slots": ["web_search_crawl", "collab_hub", "anchor_wheel", "ego_lite", "cua_driver", "gmail_cli", "cloudflare_cli", "notebooklm_cli"],
+      "verify_cmd": "python -m unittest tests.test_v9_architecture",
+      "upgrade_policy": "optional-sibling-bridges",
+      "rollback_cmd": "python -m writehub.cli module disable connectors.ecosystem",
+      "kill_switch": "Detach to run WriteHub completely standalone."
+    },
+    "stages.intake": {
+      "layer": "stage",
+      "stage": "intake",
+      "path": "writehub/stages/intake/__init__.py",
+      "required_paths": [
+        "writehub/stages/intake/capture.py",
+        "writehub/stages/intake/recon.py",
+        "writehub/stages/intake/prewrite.py",
+        "writehub/stages/intake/recipes.py"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "skip_intake",
+      "depends_on_slots": ["capture_extractor", "universal_converter", "web_search_crawl"],
+      "verify_cmd": "python -m unittest tests.test_v9_architecture",
+      "upgrade_policy": "evidence-grounded-recon",
+      "rollback_cmd": "python -m writehub.cli module disable stages.intake",
+      "kill_switch": "Detach to skip prewrite recon, capture and recipes."
+    },
+    "stages.knowledge": {
+      "layer": "stage",
+      "stage": "knowledge",
+      "path": "writehub/stages/knowledge/__init__.py",
+      "required_paths": [
+        "writehub/stages/knowledge/kb.py",
+        "writehub/stages/knowledge/evolution.py"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "empty_kb",
+      "depends_on_slots": ["kb_search", "anchor_wheel"],
+      "verify_cmd": "python -m unittest tests.test_engines",
+      "upgrade_policy": "obsidian-markdown-portable",
+      "rollback_cmd": "python -m writehub.cli module disable stages.knowledge",
+      "kill_switch": "Detach to run stateless without local KB or AnchorWheel evolution."
+    },
+    "stages.truth": {
+      "layer": "stage",
+      "stage": "truth",
+      "path": "writehub/stages/truth/__init__.py",
+      "required_paths": [
+        "writehub/stages/truth/fact_verify.py",
+        "writehub/stages/truth/provenance.py",
+        "writehub/stages/truth/cite_check.py"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "skip_truth",
+      "depends_on_slots": ["local_llm_gpu"],
+      "verify_cmd": "python -m unittest tests.test_craft_cn_fact",
+      "upgrade_policy": "gold-eval-f1-1.0",
+      "rollback_cmd": "python -m writehub.cli module disable stages.truth",
+      "kill_switch": "Detach for pure creative drafts with no external evidence."
+    },
+    "stages.craft": {
+      "layer": "stage",
+      "stage": "craft",
+      "path": "writehub/stages/craft/__init__.py",
+      "required_paths": [
+        "writehub/stages/craft/cn_lint.py",
+        "writehub/stages/craft/cn_polish.py",
+        "writehub/stages/craft/voice_span.py",
+        "writehub/stages/craft/editorial.py",
+        "writehub/stages/craft/dynamic_rubric.py",
+        "writehub/stages/craft/evolve_rewrite.py",
+        "packs/cn_rules.json"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "passthrough",
+      "depends_on_slots": ["english_grammar", "cjk_formatter", "markdown_linter", "typo_checker", "local_llm_gpu", "collab_hub"],
+      "verify_cmd": "python -m unittest tests.test_craft_editorial_narrative_formats",
+      "upgrade_policy": "soft-hard-split-zero-formal-fpr",
+      "rollback_cmd": "python -m writehub.cli module disable stages.craft",
+      "kill_switch": "Detach to disable all craft linting/polishing/editorial passes."
+    },
+    "stages.longform": {
+      "layer": "stage",
+      "stage": "longform",
+      "path": "writehub/stages/longform/__init__.py",
+      "required_paths": [
+        "writehub/stages/longform/narrative.py",
+        "writehub/stages/longform/manuscript.py"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "skip_longform",
+      "depends_on_slots": ["interactive_narrative"],
+      "verify_cmd": "python -m writehub.cli manuscript .",
+      "upgrade_policy": "facts-only-unbounded-manuscript",
+      "rollback_cmd": "python -m writehub.cli module disable stages.longform",
+      "kill_switch": "Detach for short single-file workflows."
+    },
+    "stages.publish": {
+      "layer": "stage",
+      "stage": "publish",
+      "path": "writehub/stages/publish/__init__.py",
+      "required_paths": [
+        "writehub/stages/publish/pipeline.py",
+        "writehub/stages/publish/redline_docx.py",
+        "writehub/stages/publish/epub3.py",
+        "writehub/stages/publish/derive_views.py",
+        "writehub/stages/publish/draftbox.py",
+        "writehub/stages/publish/telemetry.py"
+      ],
+      "enabled": true,
+      "required": false,
+      "fallback": "source_only",
+      "depends_on_slots": ["pdf_typesetter", "docx_engine", "epub_engine", "universal_converter", "typst_markdown", "typst_latex", "cjk_converter", "slide_compiler", "wechat_renderer", "screenplay_pdf", "svg_rasterizer", "gmail_cli", "cloudflare_cli", "notebooklm_cli"],
+      "verify_cmd": "python -m unittest tests.test_v8_deep_broad",
+      "upgrade_policy": "semantic-format-slot-routed",
+      "rollback_cmd": "python -m writehub.cli module disable stages.publish",
+      "kill_switch": "Detach to keep plain Markdown only."
+    },
+    "surfaces": {
+      "layer": "surface",
+      "path": "writehub/surfaces/__init__.py",
+      "required_paths": [
+        "writehub/surfaces/facade.py",
+        "writehub/surfaces/cli.py",
+        "writehub/surfaces/http_server.py",
+        "writehub/surfaces/mcp_server.py",
+        "writehub/surfaces/lsp_server.py",
+        "writehub/surfaces/hooks.py",
+        "writehub/surfaces/tui.py",
+        "public/index.html",
+        "public/app.js",
+        "public/styles.css"
+      ],
+      "enabled": true,
+      "required": true,
+      "depends_on_slots": ["writing_lsp", "typst_lsp"],
+      "verify_cmd": "python -m unittest tests.test_surfaces_and_evals",
+      "upgrade_policy": "backward-compatible-external-contracts",
+      "rollback_cmd": "git checkout v8.0.1",
+      "kill_switch": "Required surface shell."
+    }
   }
 }

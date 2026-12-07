@@ -1,15 +1,17 @@
-# WriteHub v8.0.0
+# WriteHub v9.0.0
 
-> Thin, zero-dependency Python writing orchestrator (<10,000 LOC) connecting 25 real MIT/Apache-2.0 OSS engines (Weavon, Harper, Vale 8-pack, Lychee, Typst, Tinymist, Typlite, Tylax, AutoCorrect, zhconv-rs, rumdl, typos, resvg, Ink, Marp, Wenyan, Afterwriting, MarkItDown, Defuddle, llama.cpp) with live scholarly retraction checks, stylometric drift detection, SARIF/CriticMarkup & a live-preview local Studio (:5292).
+> Zero-dependency Python writing orchestrator with a strict 5-layer / 6-stage architecture connecting 25 real MIT/Apache-2.0 OSS engines and 8 optional local sibling bridges (WebSearchCrawl, CollabHub, AnchorWheel, Ego-Lite, CuaDriver, Gmail, cf, NotebookLM), plus provenance boundary auditing, clause-aware fact verification, live citation/retraction checks, dialogue-aware Chinese lint & GEPA polishing, unbounded manuscript RTM, unified LSP, A2A Agent Card, and a 4-stage local Studio (:5292).
 
 ## Quickstart
 - Install: `pip install -e .`
-- Serve local Studio + MCP: `wh serve --port 5292`
+- Serve local Studio + MCP + A2A Agent Card: `wh serve --port 5292`
 - Lint + Links + SARIF: `wh lint --file draft.md --links --sarif`
-- Live Citation/Retraction Check: `wh fact cite --file refs.bib --live-cite`
-- Universal Convert (Weavon): `wh publish weavon_docx --file draft.md --out out.docx`
-- Verify architecture & modules: `wh arch-audit --strict` and `wh module doctor`
+- Provenance + Fact + Live Citation/Retraction Check: `wh fact verify --file draft.md --evidence notes.md` and `wh fact cite --file refs.bib --live-cite`
+- Manuscript Cross-File RTM Audit: `wh manuscript .`
+- Semantic Publish: `wh publish docx --file draft.md --out out.docx` / `wh publish pdf --file draft.md --out out.pdf`
+- Unified LSP (WriteHub + Harper + Vale): `wh lsp --engine writehub`
+- Verify architecture, modules & ecosystem: `wh arch-audit --strict` and `wh module doctor`
 
 ## Key Endpoints (http://127.0.0.1:5292)
-- `GET /health`, `GET /api/doctor`, `GET /api/profiles`
+- `GET /health`, `GET /.well-known/agent-card.json`, `GET /api/doctor`, `GET /api/profiles`
 - `POST /api/lint`, `POST /api/polish`, `POST /api/audit`, `POST /api/fact`, `POST /api/editorial`, `POST /api/narrative`, `POST /api/kb`, `POST /api/publish`, `POST /api/gpu`, `POST /mcp`

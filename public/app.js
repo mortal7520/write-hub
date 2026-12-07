@@ -1,8 +1,9 @@
-/* WriteHub v8.0 Studio: Silence Knob, clickable jump-to-line, sandboxed live preview, stylometric drift & static-mode guard. */
+/* WriteHub v9.0 Studio: 4-Stage Workflow, Offline Mode, Per-Scene Snapshots, Provenance Brief & Live Sandboxed Preview. */
 (function () {
   "use strict";
-  var STORAGE_KEY = "writehub_v8_scenes";
-  var state = { live: false, scenes: [], activeId: "", humanChars: 0, pastedChars: 0, pendingDiff: null };
+  var STORAGE_KEY = "writehub_v9_scenes";
+  var SNAP_KEY = "writehub_v9_snapshots";
+  var state = { live: false, scenes: [], snapshots: {}, activeId: "", humanChars: 0, pastedChars: 0, pendingDiff: null };
 
   var $ = function (id) { return document.getElementById(id); };
   var editor = $("editor");
@@ -14,21 +15,27 @@
 
   function loadScenes() {
     try {
-      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem("writehub_v7_scenes") || "[]");
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem("writehub_v8_scenes") || "[]");
       if (Array.isArray(saved) && saved.length) {
         state.scenes = saved;
         state.activeId = saved[0].id;
-        return;
       }
+      var snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || "{}");
+      if (snaps && typeof snaps === "object") state.snapshots = snaps;
     } catch (_e) { /* ignore storage errors */ }
-    state.scenes = [{ id: "sc-1", title: "Chapter 1 / Draft", text: "" }];
-    state.activeId = "sc-1";
+    if (!state.scenes.length) {
+      state.scenes = [{ id: "sc-1", title: "Chapter 1 / Draft", text: "" }];
+      state.activeId = "sc-1";
+    }
   }
 
   function saveScenes() {
     var cur = state.scenes.find(function (s) { return s.id === state.activeId; });
     if (cur) { cur.title = titleInput.value; cur.text = editor.value; }
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scenes)); } catch (_e) { /* noop */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scenes));
+      localStorage.setItem(SNAP_KEY, JSON.stringify(state.snapshots));
+    } catch (_e) { /* noop */ }
   }
 
   function jumpToLine(lineNum) {
@@ -60,6 +67,23 @@
     });
   }
 
+  function renderSnapshots() {
+    var host = $("snapList");
+    if (!host) return;
+    window.WHPanels.clear(host);
+    var list = state.snapshots[state.activeId] || [];
+    if (!list.length) {
+      host.appendChild(window.WHPanels.makeCard("", "No snapshots yet", "Click Save to capture a local rollback point."));
+      return;
+    }
+    list.slice(0, 8).forEach(function (sn, idx) {
+      host.appendChild(window.WHPanels.makeCard("ok", sn.label, sn.chars + " chars", [
+        { label: "Diff / Restore", onClick: function () { showDiff(0, editor.value.length, editor.value, sn.text, null, false, editor.value); } },
+        { label: "Delete", onClick: function () { list.splice(idx, 1); saveScenes(); renderSnapshots(); } }
+      ]));
+    });
+  }
+
   function syncEditor() {
     var cur = state.scenes.find(function (s) { return s.id === state.activeId; }) || state.scenes[0];
     if (!cur) return;
@@ -67,6 +91,7 @@
     editor.value = cur.text;
     $("wordStats").textContent = cur.text.length + " chars";
     renderScenes();
+    renderSnapshots();
   }
 
   function updateAuthorship() {
@@ -75,17 +100,27 @@
     $("authorshipMeter").textContent = "Human " + (state.humanChars + state.pastedChars === 0 ? 100 : pct) + "%";
   }
 
-  async function api(path, payload) {
+  function offlineFallbackCard(act) {
+    window.WHPanels.clear(resultsHost);
+    var txt = editor.value || "";
+    var lines = txt ? txt.split("\n").length : 0;
+    var msg = "Offline mode active (local :5292 not running).\n" +
+      "Document stats: " + txt.length + " chars, " + lines + " lines.\n" +
+      "Available offline: Scenes, Snapshots, Export .md, Selection Diff.\n" +
+      "Run `wh serve` locally for 25 OSS engines + live audit (" + act + ").";
+    resultsHost.appendChild(window.WHPanels.makeCard("warn", "Offline Local Mode", msg));
+  }
+
+  async function api(path, payload, actLabel) {
     if (!state.live) {
-      window.WHPanels.clear(resultsHost);
-      resultsHost.appendChild(window.WHPanels.makeCard("warn", "Static Demo Mode (GitHub Pages)", "25 local OSS engines (Weavon, Harper, Vale, Lychee, Typst, Marp, Wenyan, resvg, zhconv) require running `wh serve` on http://127.0.0.1:5292."));
+      offlineFallbackCard(actLabel || path);
       return null;
     }
     try {
       var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
       var resp = await fetch(path, opts);
       var data = await resp.json();
-      if (!resp.ok || (data && (data.ok === false || data.error))) {
+      if (!resp.ok || (data && (data.error || (data.ok === false && path !== "/api/doctor")))) {
         window.WHPanels.clear(resultsHost);
         var hdr = "Error" + (resp.ok ? "" : " (" + resp.status + ")");
         resultsHost.appendChild(window.WHPanels.makeCard("err", hdr, (data && (data.error || data.status)) || resp.statusText));
@@ -107,7 +142,7 @@
         var j = await r.json();
         if (j && j.ok && j.service === "writehub") {
           state.live = true;
-          badge.textContent = "Local :5292 Live (v" + (j.version || "8.0.0") + ")";
+          badge.textContent = "Local :5292 Live (v" + (j.version || "9.0.0") + ")";
           badge.className = "badge live";
           var pr = await fetch("/api/profiles", { cache: "no-store" });
           if (pr.ok) {
@@ -128,9 +163,9 @@
           return;
         }
       }
-    } catch (_e) { /* static Pages mode */ }
+    } catch (_e) { /* offline mode */ }
     state.live = false;
-    badge.textContent = "Static Demo Mode";
+    badge.textContent = "Offline Local Mode";
     badge.className = "badge static";
   }
 
@@ -181,7 +216,7 @@
   }
 
   async function refreshCipherRules() {
-    var d = await api("/api/diff-rules");
+    var d = await api("/api/diff-rules", null, "cipher");
     if (!d) return;
     window.WHPanels.renderCipherRules(
       cipherDrawer,
@@ -194,125 +229,182 @@
   async function handleAction(act) {
     var dom = $("profileSelect").value;
     var text = editor.value;
-    if (act === "lint") {
-      var lr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true });
+    var promptTxt = ($("promptInput") && $("promptInput").value) || "";
+    var evTxt = ($("evidenceInput") && $("evidenceInput").value) || "";
+
+    if (act === "audit") {
+      var ar = await api("/api/audit", { text: text, domain_id: dom, evidence_text: evTxt, assignment_prompt: promptTxt, use_oss: true }, act);
+      if (ar) {
+        window.WHPanels.renderLint(resultsHost, ar.lint || {}, jumpToLine);
+        if (ar.passed === false) {
+          resultsHost.insertBefore(
+            window.WHPanels.makeCard("err", "Full Audit Blocked", "One or more truth, citation, provenance, or blocking lint gates failed."),
+            resultsHost.firstChild
+          );
+        }
+        if (ar.fact_verify && ar.fact_verify.claims && ar.fact_verify.claims.length) {
+          var fc = ar.fact_verify.counts || {};
+          resultsHost.appendChild(window.WHPanels.makeCard(ar.fact_verify.passed ? "ok" : "err", "Fact Audit", "SUPPORTED: " + (fc.SUPPORTED || 0) + " | CONTRADICTED: " + (fc.CONTRADICTED || 0) + " | UNVERIFIED: " + (fc.UNVERIFIED || 0)));
+        }
+        if (ar.cite_check && ar.cite_check.entries_count) {
+          resultsHost.appendChild(window.WHPanels.makeCard(ar.cite_check.passed ? "ok" : "err", "Citation Audit", "Verified " + (ar.cite_check.verified_count || 0) + "/" + ar.cite_check.entries_count));
+        }
+        if (ar.provenance_boundary && ar.provenance_boundary.findings && ar.provenance_boundary.findings.length) {
+          ar.provenance_boundary.findings.forEach(function (f) {
+            resultsHost.appendChild(window.WHPanels.makeCard("err", "PROVENANCE (L" + f.line + ")", f.message, null, function () { jumpToLine(f.line); }));
+          });
+        }
+        if (ar.reader_check) {
+          resultsHost.appendChild(window.WHPanels.makeCard("ok", "Reader Check (" + ar.reader_check.profile_id + ")", (ar.reader_check.questions_for_author || []).join("\n") + "\n\n" + (ar.reader_check.boundary_note || "")));
+        }
+      }
+    } else if (act === "prewrite") {
+      var pr = await api("/api/intake", { action: "prewrite", topic: titleInput.value || "Draft", domain_id: dom, assignment_prompt: promptTxt, evidence_snippets: evTxt ? [evTxt] : [] }, act);
+      if (pr) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "Grounded Prewrite Outline", pr.outline_markdown || "", [
+          { label: "Insert into Editor", onClick: function () { editor.value = (pr.outline_markdown || "") + "\n" + editor.value; saveScenes(); } }
+        ]));
+      }
+    } else if (act === "recipes") {
+      var rc = await api("/api/recipes", null, act);
+      if (rc) {
+        window.WHPanels.clear(resultsHost);
+        (rc.recipes || []).forEach(function (r) {
+          resultsHost.appendChild(window.WHPanels.makeCard("ok", r.id + " (" + r.domain + ")", r.summary));
+        });
+      }
+    } else if (act === "sync_aw") {
+      var aw = await api("/api/kb", { action: "sync_anchor_wheel", domain_id: dom }, act);
+      if (aw) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "AnchorWheel Sync", "Files: " + (aw.files_scanned || 0) + " | Rules synced: " + (aw.rules_synced || 0)));
+      }
+    } else if (act === "lint") {
+      var lr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true }, act);
       if (lr) window.WHPanels.renderLint(resultsHost, lr, jumpToLine);
     } else if (act === "links") {
-      var lkr = await api("/api/lint", { text: text, domain_id: dom, use_oss: false, check_links: true });
-      if (lkr) window.WHPanels.renderLint(resultsHost, lkr, jumpToLine);
+      var lk = await api("/api/lint", { text: text, domain_id: dom, use_oss: false, check_links: true }, act);
+      if (lk) window.WHPanels.renderLint(resultsHost, lk, jumpToLine);
     } else if (act === "sarif") {
-      var sr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true, check_links: true, sarif: true });
+      var sr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true, sarif: true }, act);
       if (sr && sr.sarif) {
         downloadText(JSON.stringify(sr.sarif, null, 2), (titleInput.value || "draft") + ".sarif.json", "application/json");
-        window.WHPanels.renderLint(resultsHost, sr, jumpToLine);
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "SARIF 2.1.0 Exported", "Rules: " + sr.sarif.runs[0].tool.driver.rules.length + " | Results: " + sr.sarif.runs[0].results.length));
       }
     } else if (act === "polish") {
       var s = editor.selectionStart, e = editor.selectionEnd;
-      var snap = text;
-      var target = e > s ? text.slice(s, e) : text;
-      var pr = await api("/api/polish", { text: target, domain_id: dom, mode: activePolishMode() });
-      if (pr && pr.ok) {
-        if (editor.value !== snap) {
+      var hasSel = e > s;
+      var slice = hasSel ? text.slice(s, e) : text;
+      var pl = await api("/api/polish", { text: slice, domain_id: dom, mode: activePolishMode(), use_oss: true }, act);
+      if (pl) {
+        if (pl.changed) showDiff(hasSel ? s : 0, hasSel ? e : text.length, slice, pl.polished_text, pl.stylometric_drift, true, text);
+        else {
           window.WHPanels.clear(resultsHost);
-          resultsHost.appendChild(window.WHPanels.makeCard("warn", "Editor Changed", "Draft changed during polish; run Polish again."));
-        } else if (pr.changed) showDiff(e > s ? s : 0, e > s ? e : text.length, target, pr.polished_text, pr.stylometric_drift, true, snap);
-        else { window.WHPanels.clear(resultsHost); resultsHost.appendChild(window.WHPanels.makeCard("ok", "Already Clean", "No polish edits needed (idempotent).")); }
+          resultsHost.appendChild(window.WHPanels.makeCard("ok", "Already Clean", "No changes needed in " + pl.mode + " mode."));
+        }
       }
     } else if (act === "fact") {
-      var fr = await api("/api/fact", { action: "verify", text: text, evidence_text: $("evidenceInput").value });
-      if (fr && fr.status === "module_detached") {
-        window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.fact_verify is currently disabled."));
-      } else if (fr) window.WHPanels.renderFact(resultsHost, fr, jumpToLine);
+      var fr = await api("/api/fact", { action: "verify", text: text, evidence_text: evTxt }, act);
+      if (fr) window.WHPanels.renderFact(resultsHost, fr, jumpToLine);
     } else if (act === "cite") {
-      var srcBib = $("evidenceInput").value.trim() || text;
-      var cr = await api("/api/fact", { action: "cite", bib_text: srcBib, verify_live: true });
+      var bib = evTxt.trim() || text;
+      var cr = await api("/api/fact", { action: "cite", bib_text: bib, verify_live: true }, act);
       if (cr) window.WHPanels.renderCite(resultsHost, cr);
     } else if (act === "eq_slop") {
-      var eq = await api("/api/editorial", { action: "eq_slop", text: text });
-      if (eq && eq.status === "module_detached") {
+      var eq = await api("/api/editorial", { action: "eq_slop", text: text }, act);
+      if (eq) {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.editorial is currently disabled."));
-      } else if (eq) {
-        window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard(eq.passed ? "ok" : "warn", "EQ-Bench v3 Anti-Slop", eq.passed ? "No AI-slop closer/purple-prose tells found." : (eq.findings || []).map(function (f) { return "- [" + f.code + "] " + f.message; }).join("\n")));
-      }
-    } else if (act === "read_aloud") {
-      var ra = await api("/api/gpu", { action: "read_aloud", text: text });
-      if (ra && ra.status === "module_detached") {
-        window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "engines.media_gpu is currently disabled."));
-      } else if (ra) {
-        window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard(ra.passed ? "ok" : "warn", "Read-Aloud Cadence Proof", ra.passed ? "Breath cadence is crisp across all sentences." : ((ra.breath_flags_count || 0) + " run-on sentence(s) detected (click to jump).")));
-        (ra.breath_flags || []).forEach(function (bf) {
-          resultsHost.appendChild(window.WHPanels.makeCard("warn", "Line " + bf.line, bf.message + "\n" + bf.excerpt, null, function () { jumpToLine(bf.line); }));
+        resultsHost.appendChild(window.WHPanels.makeCard(eq.passed ? "ok" : "warn", eq.passed ? "Zero EQ-Bench Slop" : "EQ-Bench Anti-Slop Alerts", "Findings: " + (eq.findings_count || 0)));
+        (eq.findings || []).forEach(function (f) {
+          resultsHost.appendChild(window.WHPanels.makeCard(f.severity === "review_required" ? "warn" : "", f.code, f.message));
         });
       }
     } else if (act === "playbook") {
-      var pbMap = { legal_patent: "legal_playbook", business_memo: "amazon_prfaq", technical_doc: "pm_scope_lock", launch_marketing: "mckinsey_ghost_deck" };
-      var pb = pbMap[dom] || "controlled_explosion";
-      var er = await api("/api/editorial", { action: "playbook", playbook: pb, text: text });
-      if (er && er.status === "module_detached") {
+      var pb = dom === "legal_patent" ? "legal_playbook" : (dom === "business_memo" ? "amazon_prfaq" : "pm_scope_lock");
+      var pbr = await api("/api/editorial", { action: "playbook", playbook: pb, text: text }, act);
+      if (pbr) {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.editorial is currently disabled."));
-      } else if (er) {
+        resultsHost.appendChild(window.WHPanels.makeCard(pbr.passed ? "ok" : "warn", "Playbook: " + pb, pbr.passed ? "Passed all checks." : (pbr.findings || []).map(function (x) { return x.message; }).join("\n")));
+      }
+    } else if (act === "read_aloud") {
+      var ra = await api("/api/gpu", { action: "read_aloud", text: text }, act);
+      if (ra) {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard(er.passed ? "ok" : "warn", "Playbook: " + pb, er.passed ? "Passed all checks." : (er.findings || []).map(function (f) { return "- " + f.message; }).join("\n")));
+        resultsHost.appendChild(window.WHPanels.makeCard(ra.passed ? "ok" : "warn", "Read-Aloud Cadence", ra.passed ? "All sentences pass breath pacing." : "Long breathless sentences: " + ra.breath_flags_count));
+        (ra.breath_flags || []).forEach(function (bf) {
+          resultsHost.appendChild(window.WHPanels.makeCard("warn", "Line " + bf.line + " (" + bf.hanzi + "zh/" + bf.words + "en)", bf.message + "\n" + bf.excerpt, null, function () { jumpToLine(bf.line); }));
+        });
       }
     } else if (act === "despin") {
-      var dr = await api("/api/editorial", { action: "de_spin", text: text });
-      if (dr) {
+      var ds = await api("/api/editorial", { action: "de_spin", text: text }, act);
+      if (ds) {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Reverse De-Spin Pushback", (dr.pushback_questions || []).join("\n") || "Concrete commitments found."));
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "Reverse De-Spin", "Commitments: " + (ds.commitments || []).length + "\nUnbacked Hype: " + (ds.unbacked_promises || []).length + "\nOmissions: " + (ds.omissions || []).length));
+        (ds.pushback_questions || []).forEach(function (q) { resultsHost.appendChild(window.WHPanels.makeCard("warn", "Pushback Question", q)); });
       }
     } else if (act === "doctor") {
-      var doc = await api("/api/doctor");
+      var doc = await api("/api/doctor", null, act);
       if (doc) window.WHPanels.renderDoctor(resultsHost, doc);
     }
   }
 
   async function handlePublish(fmt) {
-    var payload = { format: fmt, text: editor.value, title: titleInput.value || "Document" };
-    if (fmt === "redline_docx") {
-      var pol = await api("/api/polish", { text: editor.value, domain_id: $("profileSelect").value, mode: activePolishMode() });
-      if (pol && pol.ok) payload.revised_text = pol.polished_text;
-    }
-    var res = await api("/api/publish", payload);
+    var title = titleInput.value || "Document";
+    var text = editor.value;
+    var payload = { format: fmt, title: title, text: text };
+    if (fmt === "redline") payload.revised_text = text + "\n\nReviewed.";
+    var res = await api("/api/publish", payload, fmt);
     if (!res) return;
     window.WHPanels.clear(resultsHost);
-    if (fmt === "zhconv") {
-      if (res.changed && res.text) showDiff(0, editor.value.length, editor.value, res.text, null, false, editor.value);
-      else resultsHost.appendChild(window.WHPanels.makeCard("ok", "zhconv", "No Simplified/Traditional conversion changes needed."));
-      return;
-    }
-    if ((fmt === "wenyan" || fmt === "marp_html") && res.html) {
-      window.WHPanels.renderPreview(previewHost, "Live Preview: " + fmt, "html", res.html);
-    } else if (fmt === "typst_svg" && res.pages_base64 && res.pages_base64.length) {
-      window.WHPanels.renderPreview(previewHost, "Typst Live SVG (" + res.pages_count + "p)", "img_list", res.pages_base64.map(function (p) { return "data:image/svg+xml;base64," + p; }));
+    if fmt === "svg" && (res.pages_base64 || res.svg_pages) && (res.pages_base64 || res.svg_pages).length) {
+      var urls = res.pages_base64
+        ? res.pages_base64.map(function (b) { return "data:image/svg+xml;base64," + b; })
+        : res.svg_pages.map(function (s) { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s); });
+      window.WHPanels.renderPreview(previewHost, "Typst Live SVG Preview (" + urls.length + "p)", "img_list", urls);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Typst SVG Preview", "Rendered " + urls.length + " page(s) in " + (res.engine || "typst")));
+    } else if (fmt === "wechat" && res.html) {
+      window.WHPanels.renderPreview(previewHost, "WeChat Live Preview (" + (res.engine || "wenyan") + ")", "html", res.html);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "WeChat Preview Ready", "Rendered via " + (res.engine || "wenyan")));
+    } else if (fmt === "slides" && res.html) {
+      window.WHPanels.renderPreview(previewHost, "Slides Preview (Marp)", "html", res.html);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Slides HTML Ready", "Compiled via Marp CLI"));
     } else if (fmt === "svg_png" && res.png_base64) {
-      window.WHPanels.renderPreview(previewHost, "resvg PNG Social Card", "img_list", ["data:image/png;base64," + res.png_base64]);
+      window.WHPanels.renderPreview(previewHost, "Social Card PNG (resvg)", "img_list", ["data:image/png;base64," + res.png_base64]);
+      downloadBase64(res.png_base64, title + ".png", "image/png");
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "PNG Card Rendered", "Rasterized via resvg (" + (res.byte_length || res.png_bytes || 0) + " bytes)"));
+    } else if (fmt === "zhconv" && res.text !== undefined) {
+      showDiff(0, text.length, text, res.text, null, false, text);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Simplified <-> Traditional (zhconv)", "Variant: " + (res.variant || "zh-TW")));
+    } else if (res.pdf_base64 || (fmt === "pdf" && res.content_base64)) {
+      downloadBase64(res.pdf_base64 || res.content_base64, title + ".pdf", "application/pdf");
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "PDF Exported", "Compiled via " + (res.engine || fmt)));
+    } else if (res.docx_base64) {
+      downloadBase64(res.docx_base64, title + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "DOCX Exported", "Engine: " + (res.engine || fmt)));
+    } else if (res.epub_base64) {
+      downloadBase64(res.epub_base64, title + ".epub", "application/epub+zip");
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "EPUB 3 Exported", "Engine: " + (res.engine || fmt)));
+    } else if (res.content_base64 || res.output_base64) {
+      downloadBase64(res.content_base64 || res.output_base64, title + "." + fmt, "application/octet-stream");
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Converted (" + fmt + ")", "Bytes: " + (res.byte_length || res.bytes || 0)));
+    } else {
+      resultsHost.appendChild(window.WHPanels.makeCard(res.ok ? "ok" : "warn", "Publish: " + fmt, res.error || res.status || "Completed."));
     }
-    var b64 = res.content_base64 || res.docx_base64 || res.epub_base64 || res.pdf_base64 || res.png_base64 || "";
-    var extMap = {
-      typst_pdf: [".pdf", "application/pdf"], typst_svg: [".svg", "image/svg+xml"], weavon_pdf: [".pdf", "application/pdf"],
-      weavon_docx: [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-      marp_pptx: [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
-      redline_docx: ["-redline.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-      epub3: [".epub", "application/epub+zip"], svg_png: ["-card.png", "image/png"]
-    };
-    var actions = [];
-    if (b64 && extMap[fmt]) actions.push({ label: "Download File", onClick: function () { downloadBase64(b64, (titleInput.value || "draft") + extMap[fmt][0], extMap[fmt][1]); } });
-    if (res.html) actions.push({ label: "Copy HTML", onClick: function () { if (navigator.clipboard) navigator.clipboard.writeText(res.html); } });
-    var tone = (res.status === "source_only" || res.compiled === false) ? "warn" : "ok";
-    var detail = "Engine: " + (res.engine || fmt) + " | Status: " + (res.status || "ok") + " | Bytes: " + (res.byte_length || 0);
-    resultsHost.appendChild(window.WHPanels.makeCard(tone, (tone === "ok" ? "Publish Ready: " : "Source Only: ") + fmt, detail, actions));
   }
 
-  document.querySelectorAll("[data-set-mode]").forEach(function (btn) {
+  document.querySelectorAll(".mode-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       document.body.setAttribute("data-mode", btn.getAttribute("data-set-mode"));
-      document.querySelectorAll("[data-set-mode]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+      document.querySelectorAll(".mode-btn").forEach(function (b) { b.classList.toggle("active", b === btn); });
+    });
+  });
+  document.querySelectorAll(".stage-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var st = tab.getAttribute("data-stage");
+      document.querySelectorAll(".stage-tab").forEach(function (t) { t.classList.toggle("active", t === tab); });
+      document.querySelectorAll(".stage-pane").forEach(function (p) { p.classList.toggle("hidden", p.getAttribute("data-stage-pane") !== st); });
     });
   });
   document.querySelectorAll("[data-action]").forEach(function (btn) {
@@ -321,30 +413,41 @@
   document.querySelectorAll("[data-pub]").forEach(function (btn) {
     btn.addEventListener("click", function () { handlePublish(btn.getAttribute("data-pub")); });
   });
-
   $("addSceneBtn").addEventListener("click", function () {
     saveScenes();
     var id = "sc-" + Date.now();
     state.scenes.push({ id: id, title: "Scene " + (state.scenes.length + 1), text: "" });
     state.activeId = id;
     syncEditor();
+    saveScenes();
+  });
+  $("saveSnapBtn").addEventListener("click", function () {
+    saveScenes();
+    var list = state.snapshots[state.activeId] || [];
+    var now = new Date();
+    var lbl = now.toTimeString().slice(0, 8);
+    list.unshift({ label: lbl, chars: editor.value.length, text: editor.value });
+    state.snapshots[state.activeId] = list.slice(0, 20);
+    saveScenes();
+    renderSnapshots();
+  });
+  $("exportMdBtn").addEventListener("click", function () {
+    downloadText("# " + (titleInput.value || "Draft") + "\n\n" + (editor.value || ""), (titleInput.value || "draft") + ".md", "text/markdown;charset=utf-8");
   });
   $("kbSearchBtn").addEventListener("click", async function () {
     var q = $("kbQueryInput").value.trim();
-    var res = await api("/api/kb", { action: "query", query: q, limit: 5 });
-    if (res) {
-      window.WHPanels.renderKB($("kbResults"), res.hits || [], function (h) {
-        editor.value += "\n> " + (h.excerpt || "") + " (" + h.rel_path + ")\n";
-        saveScenes();
-      });
-    }
+    var r = await api("/api/kb", { action: "query", query: q }, "kb_query");
+    if (r) window.WHPanels.renderKB($("kbResults"), r.hits || [], function (h) {
+      editor.value += "\n\n> [" + (h.rel_path || h.slug) + "] " + (h.excerpt || "").slice(0, 200) + "\n";
+      saveScenes();
+    });
   });
   $("kbGraphBtn").addEventListener("click", async function () {
-    var g = await api("/api/kb", { action: "graph" });
+    var g = await api("/api/kb", { action: "graph" }, "kb_graph");
     if (g) {
       window.WHPanels.clear(resultsHost);
-      var msg = "Notes: " + g.notes_count + " | Hubs: " + (g.hubs || []).length + " | Orphans: " + (g.orphans || []).length + " | Stale: " + (g.stale_notes || []).length;
-      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Karpathy LLM-Wiki Graph", msg));
+      var edgeCnt = g.edges_count !== undefined ? g.edges_count : Object.values(g.backlinks || {}).reduce(function (acc, a) { return acc + (a ? a.length : 0); }, 0);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "KB Backlink Graph", "Notes: " + g.notes_count + " | Edges: " + edgeCnt + " | Orphans: " + (g.orphans || []).length + " | Stale: " + (g.stale_notes || []).length));
     }
   });
   $("toggleRulesBtn").addEventListener("click", function () {
@@ -353,38 +456,41 @@
   });
   $("acceptDiffBtn").addEventListener("click", function () {
     if (!state.pendingDiff) return;
-    var d = state.pendingDiff;
-    if (editor.value !== d.snapshot) { closeDiff(); return; }
-    editor.value = editor.value.slice(0, d.start) + d.after + editor.value.slice(d.end);
+    if (editor.value !== state.pendingDiff.snapshot) {
+      window.WHPanels.clear(resultsHost);
+      resultsHost.appendChild(window.WHPanels.makeCard("warn", "Diff Expired", "Editor text changed since diff was computed. Re-run action."));
+      closeDiff();
+      return;
+    }
+    editor.value = editor.value.slice(0, state.pendingDiff.start) + state.pendingDiff.after + editor.value.slice(state.pendingDiff.end);
     saveScenes();
     closeDiff();
   });
   $("learnDiffBtn").addEventListener("click", async function () {
     if (!state.pendingDiff) return;
+    if (editor.value !== state.pendingDiff.snapshot) { closeDiff(); return; }
     var d = state.pendingDiff;
-    if (editor.value !== d.snapshot) { closeDiff(); return; }
-    var lr = await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value });
-    if (!lr) return;
-    if (editor.value !== d.snapshot) { closeDiff(); return; }
     editor.value = editor.value.slice(0, d.start) + d.after + editor.value.slice(d.end);
     saveScenes();
+    await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value, rationale: "studio-accept" });
     closeDiff();
     if (!cipherDrawer.classList.contains("hidden")) refreshCipherRules();
   });
   $("criticDiffBtn").addEventListener("click", async function () {
     if (!state.pendingDiff) return;
-    var d = state.pendingDiff;
-    var r = await api("/api/publish", { format: "critic_diff", text: d.before, revised_text: d.after });
-    if (r && r.criticmarkup) downloadText(r.criticmarkup, (titleInput.value || "draft") + ".critic.md", "text/markdown");
+    var cm = await api("/api/publish", { format: "critic_diff", text: state.pendingDiff.before, revised_text: state.pendingDiff.after }, "critic_diff");
+    if (cm && cm.criticmarkup) {
+      window.WHPanels.clear(resultsHost);
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "CriticMarkup Diff (" + cm.changes_count + " changes)", cm.criticmarkup));
+    }
   });
   $("rejectDiffBtn").addEventListener("click", closeDiff);
 
   editor.addEventListener("input", function (ev) {
-    if (state.pendingDiff) closeDiff();
     if (ev.inputType === "insertFromPaste") state.pastedChars += (ev.data || "").length || 20;
-    else state.humanChars += 1;
-    updateAuthorship();
+    else state.humanChars += Math.max(1, (ev.data || "").length);
     $("wordStats").textContent = editor.value.length + " chars";
+    updateAuthorship();
     saveScenes();
   });
   titleInput.addEventListener("input", saveScenes);

@@ -41,7 +41,7 @@
     var summary = "Blocking: " + (data.blocking_count || 0) + " | Review: " + (data.review_count || 0) + " | OSS: " + (oss.status || "skipped") + lk;
     var title = !data.passed ? "Lint Findings (click to jump)" : (ossDegraded || lkDegraded ? "Lint Passed (Degraded OSS)" : "Lint Passed");
     host.appendChild(makeCard(tone, title, summary));
-    (data.findings || []).slice(0, 40).forEach(function (f) {
+    (data.findings || []).forEach(function (f) {
       var sev = f.severity === "blocking" ? "err" : (f.severity === "review_required" ? "warn" : "");
       var head = "[" + (f.engine || "rule") + "] " + (f.rule || "") + (f.line ? " (L" + f.line + ")" : "");
       var msg = (f.message || "") + (f.match ? "\nMatch: " + f.match : "");
@@ -54,7 +54,7 @@
     var c = data.counts || {};
     var sum = "SUPPORTED: " + (c.SUPPORTED || 0) + " | PARTIAL: " + (c.PARTIALLY_SUPPORTED || 0) + " | CONTRADICTED: " + (c.CONTRADICTED || 0) + " | UNVERIFIED: " + (c.UNVERIFIED || 0) + " | ABSTAINED: " + (c.ABSTAINED || 0);
     host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Claims Verified" : "Fact Conflicts Found", sum));
-    (data.claims || []).slice(0, 25).forEach(function (cl) {
+    (data.claims || []).forEach(function (cl) {
       var tone = cl.verdict === "SUPPORTED" ? "ok" : (cl.verdict === "CONTRADICTED" ? "err" : "warn");
       var ev = cl.evidence_quote ? ("\nEvidence (L" + (cl.evidence_line || 0) + "): " + cl.evidence_quote) : "";
       host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason + ev, null, (cl.line && onJumpLine) ? function () { onJumpLine(cl.line); } : null));
@@ -64,7 +64,7 @@
   function renderCite(host, data) {
     clear(host);
     host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Citations Verified" : "Citation / Retraction Alerts", "Checked: " + (data.entries_count || 0) + " | Verified: " + (data.verified_count || 0) + " | Live: " + (data.verify_live ? "OpenAlex+Crossref" : "offline")));
-    (data.entries || []).slice(0, 25).forEach(function (ent) {
+    (data.entries || []).forEach(function (ent) {
       var tone = ent.verdict === "verified" ? "ok" : (ent.verdict === "retracted" || ent.verdict === "pulled" || ent.verdict === "hijacked_doi" ? "err" : "warn");
       host.appendChild(makeCard(tone, ent.verdict.toUpperCase() + " [" + (ent.source || "index") + "] " + (ent.doi || ent.cite_key), (ent.title ? ent.title + "\n" : "") + ent.reason));
     });
@@ -73,7 +73,9 @@
   function renderDoctor(host, data) {
     clear(host);
     var oss = data.oss_engines || {};
-    host.appendChild(makeCard(data.ok ? "ok" : "warn", "WriteHub v" + (data.version || "8.0.0"), "OSS Ready: " + (oss.ready_count || 0) + "/" + (oss.total || 0)));
+    var eco = data.ecosystem || {};
+    var ecoTxt = eco.total ? (" | Ecosystem: " + (eco.ready_count || 0) + "/" + eco.total) : "";
+    host.appendChild(makeCard(data.ok ? "ok" : "warn", "WriteHub v" + (data.version || "9.0.0"), "OSS Ready: " + (oss.ready_count || 0) + "/" + (oss.total || 0) + ecoTxt));
     var engines = oss.engines || {};
     Object.keys(engines).forEach(function (k) {
       var e = engines[k];

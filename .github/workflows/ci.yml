@@ -39,4 +39,4 @@ jobs:
       - name: Verify isolated wheel packaging and bundled assets
         run: |
           python setup.py build_py --build-lib build_wheel_check
-          python -c "import sys; sys.path.insert(0, 'build_wheel_check'); from writehub.core.manifest import verify_modules; assert verify_modules()['passed']"
+          python -c "import sys; sys.path.insert(0, 'build_wheel_check'); from writehub.kernel.manifest import verify_modules; assert verify_modules()['passed']"

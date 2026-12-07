@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "write-hub"
-version = "8.0.1"
-description = "Thin, zero-dependency Python writing orchestrator (<10k LOC) connecting 25 local OSS engines (Weavon, Harper, Vale, Lychee, Typst, Tinymist, Tylax, AutoCorrect, rumdl, typos, zhconv, resvg, Ink, Marp, Wenyan, Afterwriting, MarkItDown, llama.cpp) with live citation/retraction, stylometric anti-slop, SARIF, CriticMarkup & local Studio UX."
+version = "9.0.0"
+description = "Zero-dependency Python writing orchestrator with strict 5-layer / 6-stage architecture connecting 25 local OSS engines and local sibling bridges (WebSearchCrawl, CollabHub, AnchorWheel, Ego-Lite, CuaDriver), live citation/retraction checks, provenance & fact verification, anti-slop craft, manuscript RTM, SARIF/LSP, and 4-stage local Studio."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

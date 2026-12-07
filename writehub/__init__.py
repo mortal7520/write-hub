@@ -1,4 +1,4 @@
-"""WriteHub v8.0.1: Thin, zero-dependency Python writing orchestrator connecting 25 local OSS engines."""
+"""WriteHub v9.0.0: 5-layer, 6-lifecycle-stage zero-dependency writing orchestrator."""
 
-__version__ = "8.0.1"
+__version__ = "9.0.0"
 __all__ = ["__version__"]

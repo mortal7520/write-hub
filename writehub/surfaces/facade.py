@@ -1,0 +1,510 @@
+"""Thin stage aggregator (WriteHubService) coordinating L1 kernel, L2 connectors & L3 6 lifecycle stages via DI."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+from .. import __version__
+from ..connectors.convert_oss import compile_ink
+from ..connectors.ecosystem import probe_ecosystem, request_collab_status
+from ..connectors.lint_oss import run_english_oss_lint, run_lychee_check
+from ..connectors.local_gpu import build_av_timeline, call_local_llm, read_aloud_proof, score_gpu_perplexity
+from ..connectors.registry import probe_engines
+from ..kernel.contracts import normalize_diagnostic
+from ..kernel.doc import format_diagnostics_rdjsonl, format_diagnostics_sarif, parse_document
+from ..kernel.manifest import is_module_enabled, verify_modules
+from ..kernel.profiles import list_profiles, resolve_profile
+from ..kernel.store import WriteHubStore
+from ..stages.craft.cn_lint import audit_aigc_fp_risk, build_origin_proof_bundle, lint_cn_and_vertical
+from ..stages.craft.cn_polish import learn_from_diff, polish_text
+from ..stages.craft.dynamic_rubric import calibrate_dynamic_rubric
+from ..stages.craft.editorial import (
+    analyze_de_spin,
+    audit_eq_slop,
+    build_reader_check,
+    compare_drafts_style_controlled,
+    evaluate_dfquad,
+    run_editorial_playbook,
+    run_hostile_review,
+)
+from ..stages.craft.evolve_rewrite import pareto_rank_candidates, run_gepa_evolution
+from ..stages.craft.voice_span import (
+    apply_criticmarkup,
+    audit_revision_integrity,
+    audit_voice_drift,
+    build_criticmarkup_diff,
+    detect_ai_edit_drift,
+    extract_voice_dna,
+    reconcile_span_edits,
+)
+from ..stages.intake.capture import capture_to_kb, clean_voice_dictation, parse_highlights
+from ..stages.intake.prewrite import build_prewrite_plan
+from ..stages.intake.recipes import compose_everyday_blueprint, get_recipe, list_recipes
+from ..stages.intake.recon import extract_work_study_craft, run_task_recon
+from ..stages.knowledge.evolution import sync_anchor_wheel_to_cipher
+from ..stages.knowledge.kb import (
+    build_closed_bundle,
+    build_kb_graph,
+    check_docs_drift,
+    default_kb_dir,
+    expand_human_anchors,
+    expand_partials,
+    ingest_note,
+    lint_kb,
+    query_kb,
+    reindex_kb,
+)
+from ..stages.longform.manuscript import audit_manuscript
+from ..stages.longform.narrative import (
+    audit_golden_three,
+    audit_narrative_craft_facts,
+    build_revision_pages,
+    build_rolling_arc_plan,
+    check_pov_firewall,
+    collect_propagation_debts,
+    export_character_card_v3,
+    extract_lorebook,
+    fdx_to_fountain,
+    fountain_to_fdx,
+    verify_world_state,
+)
+from ..stages.publish.draftbox import prepare_draftbox
+from ..stages.publish.pipeline import PUBLISH_FORMATS, SEMANTIC_FORMATS, publish_document
+from ..stages.publish.telemetry import analyze_publish_telemetry, record_publish_telemetry
+from ..stages.truth.cite_check import load_retraction_watch_csv, verify_bibliography
+from ..stages.truth.fact_verify import audit_summary_disagreement, check_bound_prose_drift, compile_data_bound_prose, verify_claims
+from ..stages.truth.provenance import audit_provenance_boundary, filter_evidence_only
+
+INTAKE_ACTIONS = ("capture", "recon", "work_study", "prewrite", "everyday", "recipes")
+FACT_ACTIONS = ("verify", "provenance", "cite", "load_retractions", "bind", "drift", "disagreement")
+EDITORIAL_ACTIONS = ("playbook", "de_spin", "dfquad", "hostile", "eq_slop", "prewrite", "compare", "dynamic_rubric", "reader_check")
+NARRATIVE_ACTIONS = ("golden3", "lorebook", "world_state", "craft_facts", "propagation_debts", "char_card", "ink", "pov_firewall", "arc_plan", "fountain_to_fdx", "fdx_to_fountain", "revision_pages")
+KB_ACTIONS = ("query", "ingest", "reindex", "lint", "graph", "expand", "anchors", "bundle", "drift", "sync_anchor_wheel")
+GPU_ACTIONS = ("perplexity", "local_llm", "read_aloud", "pareto", "gepa", "av_timeline")
+TELEMETRY_ACTIONS = ("record", "analyze")
+
+_V2_BASELINE_MS = 134.0  # Historical v2 single-doc audit baseline for honest speedup ratio reporting.
+
+
+class WriteHubService:
+    """Thin stage aggregator shared by CLI, HTTP (:5292), MCP, unified LSP & TUI."""
+
+    def __init__(self, *, store: Optional[WriteHubStore] = None, with_store: bool = True) -> None:
+        if store is not None:
+            self.store: Optional[WriteHubStore] = store
+        elif with_store and is_module_enabled("kernel.store"):
+            self.store = WriteHubStore()
+        else:
+            self.store = None
+
+    def lint(
+        self,
+        text: str,
+        domain_id: str = "everyday_bilingual",
+        *,
+        use_oss: bool = True,
+        check_links: bool = False,
+        online_links: bool = False,
+        sarif: bool = False,
+        rdjsonl: bool = False,
+        strict_review: bool = False,
+        project_dir: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        ir = parse_document(text or "")
+        prof = resolve_profile(domain_id)
+        cn = lint_cn_and_vertical(text, domain_id, doc_ir=ir, project_dir=project_dir, strict_review=strict_review)
+        findings = list(cn.get("findings") or ())
+        oss_info: Dict[str, Any] = {"skipped": True}
+        has_latin = int(ir.metrics.get("word_count") or 0) >= 3
+        if use_oss:
+            oss = run_english_oss_lint(
+                text,
+                use_harper=bool(has_latin and prof.get("use_harper")),
+                use_vale=bool(has_latin and prof.get("use_vale")),
+                use_autocorrect=True,
+                use_rumdl=True,
+                use_typos=has_latin,
+                profile_id=prof["id"],
+                project_dir=project_dir,
+            )
+            oss_info = {"status": oss["status"], "available": oss["available"], "cached": oss.get("cached", False), "engines": oss["engines"], "findings_count": oss["findings_count"]}
+            findings.extend(oss.get("findings") or ())
+        link_rep: Optional[Dict[str, Any]] = None
+        if check_links:
+            link_rep = run_lychee_check(text, offline=not online_links, base_dir=project_dir)
+            findings.extend(link_rep.get("findings") or ())
+        diagnostics = [normalize_diagnostic(f, default_stage="craft").to_dict() for f in findings]
+        blocking = sum(1 for f in findings if f.get("severity") == "blocking")
+        review = sum(1 for f in findings if f.get("severity") == "review_required")
+        advisory = sum(1 for f in findings if f.get("severity") == "advisory")
+        passed = (blocking == 0 and review == 0) if strict_review else (blocking == 0)
+        out: Dict[str, Any] = {
+            "ok": True,
+            "profile_id": prof["id"],
+            "domain_id": domain_id,
+            "passed": passed,
+            "strict_review": strict_review,
+            "blocking_count": blocking,
+            "review_count": review,
+            "advisory_count": advisory,
+            "metrics": dict(ir.metrics),
+            "oss_english": oss_info,
+            "findings": findings,
+            "diagnostics": diagnostics,
+        }
+        if link_rep is not None:
+            out["link_check"] = {k: v for k, v in link_rep.items() if k != "findings"}
+        if sarif:
+            out["sarif"] = format_diagnostics_sarif(findings, tool_version=__version__)
+        if rdjsonl:
+            out["rdjsonl"] = format_diagnostics_rdjsonl(findings)
+        return out
+
+    def polish(self, text: str, domain_id: str = "everyday_bilingual", *, mode: str = "balanced", use_oss: bool = True, project_dir: Optional[Path] = None) -> Dict[str, Any]:
+        return polish_text(text, domain_id=domain_id, mode=mode, use_oss=use_oss, project_dir=project_dir, store=self.store)
+
+    def audit(
+        self,
+        text: str,
+        domain_id: str = "everyday_bilingual",
+        *,
+        evidence_text: str = "",
+        assignment_prompt: str = "",
+        exemplars: Sequence[str] = (),
+        model_family: str = "",
+        bib_text: str = "",
+        custom_bib_index: Optional[Sequence[Mapping[str, Any]]] = None,
+        verify_live_cite: bool = False,
+        check_links: bool = False,
+        sarif: bool = False,
+        rdjsonl: bool = False,
+        use_oss: bool = False,
+        strict_review: bool = False,
+        project_dir: Optional[Path] = None,
+    ) -> Dict[str, Any]:
+        ir = parse_document(text or "")
+        lint_rep = self.lint(text, domain_id, use_oss=use_oss, check_links=check_links, sarif=sarif, rdjsonl=rdjsonl, strict_review=strict_review, project_dir=project_dir)
+        prov_rep = (
+            audit_provenance_boundary(text, assignment_prompt=assignment_prompt, evidence_text=evidence_text, domain_id=domain_id, doc_ir=ir)
+            if (assignment_prompt or "").strip()
+            else None
+        )
+        # Exemplars are strictly isolated and NEVER feed into evidence_text.
+        grounded_ev = filter_evidence_only([evidence_text]) if (evidence_text or "").strip() else ""
+        fact_rep = verify_claims(text, grounded_ev, store=self.store) if grounded_ev else None
+        cite_rep = verify_bibliography(bib_text, custom_index=custom_bib_index, verify_live=verify_live_cite, store=self.store) if (bib_text or "").strip() else None
+        prof = resolve_profile(domain_id)
+        aigc_rep = audit_aigc_fp_risk(text, doc_ir=ir) if "aigc_fp" in (prof.get("cn_gates") or ()) else None
+        dyn_rep = calibrate_dynamic_rubric(text, exemplars=exemplars, domain_id=domain_id, model_family=model_family) if (exemplars or model_family) else None
+        reader_check = build_reader_check(domain_id, has_evidence=bool(grounded_ev), has_assignment_prompt=bool((assignment_prompt or "").strip()), has_exemplars=bool(exemplars))
+
+        passed = (
+            bool(lint_rep["passed"])
+            and (prov_rep is None or bool(prov_rep["passed"]))
+            and (fact_rep is None or bool(fact_rep["passed"]))
+            and (cite_rep is None or bool(cite_rep["passed"]))
+        )
+        if self.store is not None:
+            self.store.record_audit_run(domain_id, passed, lint_rep["blocking_count"], {"findings": len(lint_rep["findings"])})
+        out: Dict[str, Any] = {
+            "ok": True,
+            "passed": passed,
+            "domain_id": domain_id,
+            "profile_id": prof["id"],
+            "lint": lint_rep,
+            "provenance_boundary": prov_rep,
+            "fact_verify": fact_rep,
+            "cite_check": cite_rep,
+            "dynamic_rubric": dyn_rep,
+            "aigc_fp_risk": aigc_rep,
+            "reader_check": reader_check,
+        }
+        if sarif and "sarif" in lint_rep:
+            out["sarif"] = lint_rep["sarif"]
+        if rdjsonl and "rdjsonl" in lint_rep:
+            out["rdjsonl"] = lint_rep["rdjsonl"]
+        return out
+
+    def intake(self, action: str, **kw: Any) -> Dict[str, Any]:
+        act = (action or "prewrite").strip().lower()
+        if act == "capture":
+            return self.capture(
+                kw.get("source") or kw.get("text", ""),
+                kb_dir=Path(kw["kb_dir"]) if kw.get("kb_dir") else None,
+                kind=kw.get("kind", "auto"),
+                title=kw.get("title", ""),
+                tags=kw.get("tags") or (),
+                source_url=kw.get("source_url", ""),
+                allow_live_tools=bool(kw.get("allow_live_tools", False)),
+            )
+        if act == "recon":
+            return run_task_recon(
+                kw.get("topic") or kw.get("text", ""),
+                domain_id=kw.get("domain_id", "everyday_bilingual"),
+                exemplars=kw.get("exemplars") or (),
+                allow_live=bool(kw.get("allow_live", False)),
+                limit=int(kw.get("limit", 5)),
+            )
+        if act == "work_study":
+            return extract_work_study_craft(kw.get("exemplars") or (), domain_id=kw.get("domain_id", "everyday_bilingual"))
+        if act == "prewrite":
+            return build_prewrite_plan(
+                kw.get("topic") or kw.get("text", ""),
+                domain_id=kw.get("domain_id", "everyday_bilingual"),
+                assignment_prompt=kw.get("assignment_prompt", ""),
+                evidence_snippets=kw.get("evidence_snippets") or (),
+                recon_summary=kw.get("recon_summary"),
+                target_words=kw.get("target_words"),
+                perspectives=int(kw.get("perspectives", 3)),
+            )
+        if act == "everyday":
+            return compose_everyday_blueprint(
+                kw.get("intent", "reply"),
+                audience=kw.get("audience", ""),
+                tone=kw.get("tone", "direct"),
+                facts=kw.get("facts") or (),
+            )
+        if act == "recipes":
+            rid = str(kw.get("recipe_id") or "").strip()
+            return {"ok": True, "recipe": get_recipe(rid)} if rid else {"ok": True, "recipes": list_recipes(kw.get("domain_id", ""))}
+        raise ValueError(f"Unknown intake action: {action}")
+
+    def fact(self, action: str, **kw: Any) -> Dict[str, Any]:
+        act = (action or "verify").strip().lower()
+        if not is_module_enabled("stages.truth"):
+            return {"ok": True, "status": "module_detached", "module": "stages.truth"}
+        if act == "verify":
+            ev_txt = kw.get("evidence_text", "")
+            kb = Path(kw["kb_dir"]) if kw.get("kb_dir") else (default_kb_dir() if not str(ev_txt).strip() else None)
+            kb_fn = query_kb if is_module_enabled("stages.knowledge") else None
+            return verify_claims(kw.get("text", ""), ev_txt, kb_dir=kb, store=self.store, kb_query_fn=kb_fn, scope_keywords=kw.get("scope_keywords") or (), use_local_llm=bool(kw.get("use_local_llm", False)))
+        if act == "provenance":
+            return audit_provenance_boundary(kw.get("text", ""), assignment_prompt=kw.get("assignment_prompt", ""), evidence_text=kw.get("evidence_text", ""), domain_id=kw.get("domain_id", "everyday_bilingual"))
+        if act == "cite":
+            return verify_bibliography(kw.get("bib_text") or kw.get("text", ""), custom_index=kw.get("custom_index"), verify_live=bool(kw.get("verify_live", False)), store=self.store)
+        if act == "load_retractions":
+            if self.store is None:
+                return {"ok": False, "error": "Store disabled"}
+            return load_retraction_watch_csv(Path(kw["csv_path"]), self.store)
+        if act == "bind":
+            return compile_data_bound_prose(kw.get("text", ""), base_dir=Path(kw["base_dir"]), strict=bool(kw.get("strict", True)))
+        if act == "drift":
+            return check_bound_prose_drift(kw.get("rendered_text", ""), kw.get("bindings") or (), base_dir=Path(kw["base_dir"]))
+        if act == "disagreement":
+            return audit_summary_disagreement(kw.get("source_text", ""), kw.get("summaries") or ())
+        raise ValueError(f"Unknown fact action: {action}")
+
+    def editorial(self, action: str, **kw: Any) -> Dict[str, Any]:
+        if not is_module_enabled("stages.craft"):
+            return {"ok": True, "status": "module_detached", "module": "stages.craft"}
+        act = (action or "playbook").strip().lower()
+        if act == "playbook":
+            return run_editorial_playbook(kw.get("text", ""), kw.get("playbook", "amazon_prfaq"), spec=kw.get("spec"))
+        if act == "de_spin":
+            return analyze_de_spin(kw.get("text", ""))
+        if act == "dfquad":
+            return evaluate_dfquad(kw.get("nodes") or (), kw.get("edges") or (), iterations=int(kw.get("iterations", 8)))
+        if act == "hostile":
+            return run_hostile_review(kw.get("text", ""), persona=kw.get("persona", "reviewer2"), use_local_llm=bool(kw.get("use_local_llm", False)))
+        if act == "eq_slop":
+            return audit_eq_slop(kw.get("text", ""))
+        if act == "prewrite":
+            return self.intake("prewrite", **kw)
+        if act == "compare":
+            return compare_drafts_style_controlled(kw.get("draft_a") or kw.get("text", ""), kw.get("draft_b", ""), evidence_text=kw.get("evidence_text", ""))
+        if act == "dynamic_rubric":
+            return calibrate_dynamic_rubric(kw.get("text", ""), exemplars=kw.get("exemplars") or (), domain_id=kw.get("domain_id", "everyday_bilingual"), model_family=kw.get("model_family", ""))
+        if act == "reader_check":
+            return build_reader_check(kw.get("domain_id", "everyday_bilingual"), has_evidence=bool(kw.get("evidence_text")), has_assignment_prompt=bool(kw.get("assignment_prompt")), has_exemplars=bool(kw.get("exemplars")))
+        raise ValueError(f"Unknown editorial action: {action}")
+
+    def narrative(self, action: str, **kw: Any) -> Dict[str, Any]:
+        if not is_module_enabled("stages.longform"):
+            return {"ok": True, "status": "module_detached", "module": "stages.longform"}
+        act = (action or "golden3").strip().lower()
+        if act == "golden3":
+            return audit_golden_three(kw.get("chapters") or (), platform=kw.get("platform", "qidian"))
+        if act == "lorebook":
+            return extract_lorebook(kw.get("chapters") or ())
+        if act == "world_state":
+            return verify_world_state(kw.get("chapters") or ())
+        if act == "craft_facts":
+            return audit_narrative_craft_facts(kw.get("chapters") or ())
+        if act == "propagation_debts":
+            return collect_propagation_debts(kw.get("chapters") or (), kw.get("rule_changes") or ())
+        if act == "char_card":
+            return export_character_card_v3(kw.get("name", "Character"), description=kw.get("description", ""), personality=kw.get("personality", ""), scenario=kw.get("scenario", ""), lorebook_entries=kw.get("lorebook_entries") or (), tags=kw.get("tags") or ())
+        if act == "ink":
+            return compile_ink(kw.get("text", ""), out_json=Path(kw["out_json"]) if kw.get("out_json") else None)
+        if act == "pov_firewall":
+            return check_pov_firewall(kw.get("text", ""), pov_character=kw.get("pov_character", ""), chapter_num=int(kw.get("chapter_num", 1)), secrets=kw.get("secrets") or ())
+        if act == "arc_plan":
+            ch = kw.get("current_chapter") if kw.get("current_chapter") is not None else kw.get("chapter_num", 1)
+            return build_rolling_arc_plan(int(ch), arc_length=int(kw.get("arc_length", 12)), active_threads=kw.get("active_threads") or ())
+        if act == "fountain_to_fdx":
+            return fountain_to_fdx(kw.get("text", ""), title=kw.get("title", "Untitled Script"), out_path=Path(kw["out_path"]) if kw.get("out_path") else None)
+        if act == "fdx_to_fountain":
+            return fdx_to_fountain(str(kw.get("fdx_xml") or kw.get("text") or ""))
+        if act == "revision_pages":
+            return build_revision_pages(kw.get("before", ""), kw.get("after", ""), color=kw.get("color", "Blue"))
+        raise ValueError(f"Unknown narrative action: {action}")
+
+    def publish(self, fmt: str, text: str, **kw: Any) -> Dict[str, Any]:
+        def _origin(txt: str, **okw: Any) -> Dict[str, Any]:
+            trail = self.store.get_trail(okw.get("doc_id", "doc")) if self.store else ()
+            out_p = Path(okw["out_path"]) if okw.get("out_path") else None
+            return build_origin_proof_bundle(okw.get("doc_id", "doc"), txt, trail_events=okw.get("trail_events") or trail, snapshots=okw.get("snapshots") or (), source_notes=okw.get("source_notes") or (), out_zip=out_p)
+
+        return publish_document(fmt, text, origin_proof_fn=_origin, critic_diff_fn=build_criticmarkup_diff, critic_apply_fn=apply_criticmarkup, **kw)
+
+    def voice_dna(self, samples: Sequence[str] | str, *, profile_name: str = "custom", draft_text: str = "") -> Dict[str, Any]:
+        dna = extract_voice_dna(samples, profile_name=profile_name)
+        return {"ok": True, "reference": dna, "audit": audit_voice_drift(draft_text, dna)} if draft_text.strip() else dna
+
+    def span_edits(self, source_text: str, edits: Sequence[Mapping[str, Any]], *, raise_on_conflict: bool = True) -> Dict[str, Any]:
+        return reconcile_span_edits(source_text, edits, raise_on_conflict=raise_on_conflict)
+
+    def revision_guard(self, before_text: str, after_text: str, *, max_bloat_ratio: float = 1.35) -> Dict[str, Any]:
+        rep = audit_revision_integrity(before_text, after_text, max_bloat_ratio=max_bloat_ratio)
+        rep["stylometric_drift"] = detect_ai_edit_drift(before_text, after_text)
+        return rep
+
+    def capture(self, source: str, *, kb_dir: Optional[Path] = None, kind: str = "auto", title: str = "", tags: Sequence[str] = (), source_url: str = "", allow_live_tools: bool = False) -> Dict[str, Any]:
+        ing_fn = ingest_note if is_module_enabled("stages.knowledge") else None
+        return capture_to_kb(source, kb_dir or default_kb_dir(), kind=kind, title=title, tags=tags, source_url=source_url, allow_live_tools=allow_live_tools, store=self.store, ingest_fn=ing_fn)
+
+    def kb(self, action: str, **kw: Any) -> Dict[str, Any]:
+        kb_d = Path(kw["kb_dir"]) if kw.get("kb_dir") else default_kb_dir()
+        act = (action or "query").strip().lower()
+        if act == "query":
+            return query_kb(kb_d, kw.get("query", ""), limit=int(kw.get("limit", 6)), store=self.store, use_qmd=bool(kw.get("use_qmd", False)))
+        if act == "ingest":
+            return ingest_note(kb_d, title=kw.get("title", "Note"), content=kw.get("content", ""), source_url=kw.get("source_url", ""), tags=kw.get("tags") or (), store=self.store)
+        if act == "reindex":
+            return reindex_kb(kb_d, self.store) if self.store is not None else {"ok": False, "error": "Store disabled"}
+        if act == "lint":
+            return lint_kb(kb_d)
+        if act == "graph":
+            return build_kb_graph(kb_d, stale_days=int(kw.get("stale_days", 90)))
+        if act == "expand":
+            return expand_partials(kw.get("text", ""), kb_d)
+        if act == "anchors":
+            return expand_human_anchors(kw.get("anchors_markdown", ""), kb_d, store=self.store)
+        if act == "bundle":
+            return build_closed_bundle(kb_d, kw.get("rel_paths") or ())
+        if act == "drift":
+            return check_docs_drift(Path(kw.get("repo_dir") or kb_d), glossary_pairs=kw.get("glossary_pairs") or ())
+        if act == "sync_anchor_wheel":
+            paths = [Path(p) for p in (kw.get("extra_paths") or ()) if p]
+            return sync_anchor_wheel_to_cipher(self.store, extra_paths=paths, domain_id=kw.get("domain_id", "general"))
+        raise ValueError(f"Unknown kb action: {action}")
+
+    def draftbox(self, title: str, text: str, **kw: Any) -> Dict[str, Any]:
+        return prepare_draftbox(title, text, target=kw.get("target", "wechat_clipboard"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, recipient=kw.get("recipient", ""), subject=kw.get("subject", ""), wechat_theme=kw.get("wechat_theme", "default"), tags=kw.get("tags") or (), execute_local=bool(kw.get("execute_local", False)))
+
+    def telemetry(self, action: str, **kw: Any) -> Dict[str, Any]:
+        act = (action or "analyze").strip().lower()
+        if act == "record":
+            return record_publish_telemetry(self.store, str(kw.get("doc_id") or "doc"), str(kw.get("platform") or "web"), kw.get("metrics") or {}, comments=kw.get("comments") or ())
+        if act == "analyze":
+            return analyze_publish_telemetry(self.store, doc_id=str(kw.get("doc_id") or ""), platform=str(kw.get("platform") or ""), limit=int(kw.get("limit", 50)))
+        raise ValueError(f"Unknown telemetry action: {action}")
+
+    def gpu(self, action: str, **kw: Any) -> Dict[str, Any]:
+        act = (action or "perplexity").strip().lower()
+        if not is_module_enabled("connectors.local_gpu") and act not in ("pareto", "gepa"):
+            return {"ok": True, "status": "module_detached", "module": "connectors.local_gpu"}
+        if act == "perplexity":
+            return score_gpu_perplexity(kw.get("text", ""), server_url=kw.get("server_url", ""), model_path=kw.get("model_path", ""))
+        if act == "local_llm":
+            return call_local_llm(kw.get("text", ""), system=kw.get("system", "You are a precise technical editor."), server_url=kw.get("server_url", ""), model=kw.get("model", "local"))
+        if act == "read_aloud":
+            return read_aloud_proof(kw.get("text", ""), out_wav=Path(kw["out_wav"]) if kw.get("out_wav") else None, execute_tts=bool(kw.get("execute_tts", False)))
+        if act == "pareto":
+            dom = kw.get("domain_id", "everyday_bilingual")
+            return pareto_rank_candidates(kw.get("candidates") or (), evidence_text=kw.get("evidence_text", ""), reference_voice=kw.get("reference_voice", ""), lint_fn=lambda t: self.lint(t, dom, use_oss=False))
+        if act == "gepa":
+            dom = kw.get("domain_id", "everyday_bilingual")
+            return run_gepa_evolution(kw.get("text", ""), evidence_text=kw.get("evidence_text", ""), reference_voice=kw.get("reference_voice", ""), lint_fn=lambda t: self.lint(t, dom, use_oss=False), rounds=int(kw.get("rounds", 2)), use_local_llm=bool(kw.get("use_local_llm", False)))
+        if act == "av_timeline":
+            return build_av_timeline(kw.get("text", ""), title=kw.get("title", "Segment"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, execute_ffmpeg=bool(kw.get("execute_ffmpeg", False)))
+        raise ValueError(f"Unknown gpu action: {action}")
+
+    def manuscript_audit(self, root_dir: Path, domain_id: str = "technical_doc", *, max_files: Optional[int] = None) -> Dict[str, Any]:
+        return audit_manuscript(root_dir, domain_id=domain_id, lint_fn=lambda txt, dom: self.lint(txt, dom, use_oss=False), max_files=max_files)
+
+    def bench(self, iterations: int = 60, *, include_oss: bool = False) -> Dict[str, Any]:
+        """Honest benchmark reporting kernel cold/warm/batch latency vs v2 baseline (134ms) + optional real OSS timing."""
+        sample = "# Latency Report\n\nRoot cause was bucket contention at 12,000 QPS. Moving hot keys cut P99 from 48ms to 2.4ms.\n"
+        n = max(1, int(iterations))
+        # Cold uncached pass (unique text)
+        t_cold0 = time.perf_counter()
+        self.lint(f"{sample}\nRun {t_cold0}.", "tech_security_report", use_oss=False)
+        cold_ms = (time.perf_counter() - t_cold0) * 1000.0
+        # Warm cached iterations
+        t0 = time.perf_counter()
+        for _ in range(n):
+            self.lint(sample, "tech_security_report", use_oss=False)
+        warm_total = (time.perf_counter() - t0) * 1000.0
+        warm_ms = warm_total / n
+        # Unseen batch iterations
+        t_b0 = time.perf_counter()
+        bn = min(n, 25)
+        for i in range(bn):
+            self.lint(f"{sample}\nBatch item {i} measured {10 + i}ms.", "tech_security_report", use_oss=False)
+        batch_ms = ((time.perf_counter() - t_b0) * 1000.0) / bn
+        warm_speedup = round(_V2_BASELINE_MS / max(0.001, warm_ms), 1)
+        batch_speedup = round(_V2_BASELINE_MS / max(0.001, batch_ms), 1)
+
+        out: Dict[str, Any] = {
+            "ok": True,
+            "passed": warm_ms < 10.0 and warm_speedup >= 100.0,
+            "iterations": n,
+            "v2_baseline_ms": _V2_BASELINE_MS,
+            "cold_ms": round(cold_ms, 4),
+            "ms_per_doc": round(warm_ms, 4),
+            "batch_unseen_ms_per_doc": round(batch_ms, 4),
+            "warm_speedup_vs_v2": warm_speedup,
+            "batch_speedup_vs_v2": batch_speedup,
+            "speed_100x_passed": warm_speedup >= 100.0,
+            "total_ms": round(warm_total, 2),
+        }
+        if include_oss:
+            t_o0 = time.perf_counter()
+            self.lint(sample, "tech_security_report", use_oss=True)
+            t_o1 = time.perf_counter()
+            self.lint(sample, "tech_security_report", use_oss=True)
+            t_o2 = time.perf_counter()
+            out["oss_parallel_cold_ms"] = round((t_o1 - t_o0) * 1000.0, 2)
+            out["oss_cached_warm_ms"] = round((t_o2 - t_o1) * 1000.0, 3)
+        return out
+
+    def doctor(self, *, check_live_http: bool = False, emit_receipt: bool = True) -> Dict[str, Any]:
+        mods = verify_modules(emit_receipt=emit_receipt)
+        oss = probe_engines()
+        eco = probe_ecosystem(check_live_http=check_live_http)
+        return {"ok": mods["passed"], "version": __version__, "modules": mods, "oss_engines": oss, "ecosystem": eco, "profiles_count": len(list_profiles())}
+
+    def collab_status(self) -> Dict[str, Any]:
+        return request_collab_status()
+
+    def learn_diff(self, before: str, after: str, *, domain_id: str = "general", rationale: str = "") -> Dict[str, Any]:
+        return learn_from_diff(before, after, domain_id=domain_id, rationale=rationale, store=self.store)
+
+
+__all__ = [
+    "EDITORIAL_ACTIONS",
+    "FACT_ACTIONS",
+    "GPU_ACTIONS",
+    "INTAKE_ACTIONS",
+    "KB_ACTIONS",
+    "NARRATIVE_ACTIONS",
+    "PUBLISH_FORMATS",
+    "SEMANTIC_FORMATS",
+    "TELEMETRY_ACTIONS",
+    "WriteHubService",
+    "clean_voice_dictation",
+    "parse_highlights",
+]

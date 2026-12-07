@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from writehub.core.arch_audit import run_arch_audit
-from writehub.core.doc import is_pure_english_paragraph, load_user_dictionary, parse_document
-from writehub.core.manifest import (
+from writehub.kernel.arch_audit import run_arch_audit
+from writehub.kernel.doc import is_pure_english_paragraph, load_user_dictionary, parse_document
+from writehub.kernel.manifest import (
     get_slot_provider,
     is_module_enabled,
     repo_root,
@@ -19,9 +19,9 @@ from writehub.core.manifest import (
     temporary_disabled_modules,
     verify_modules,
 )
-from writehub.core.profiles import list_profiles, resolve_profile
-from writehub.core.sanitize import audit_repo_sanitization
-from writehub.core.store import WriteHubStore
+from writehub.kernel.profiles import list_profiles, resolve_profile
+from writehub.kernel.sanitize import audit_repo_sanitization
+from writehub.kernel.store import WriteHubStore
 
 
 class TestCoreLayer(unittest.TestCase):
@@ -30,9 +30,10 @@ class TestCoreLayer(unittest.TestCase):
         self.assertTrue(rep["passed"], rep.get("errors"))
         from writehub import __version__
         self.assertEqual(rep["version"], __version__)
-        with temporary_disabled_modules(("craft.editorial",)):
+        with temporary_disabled_modules(("stages.craft",)):
+            self.assertFalse(is_module_enabled("stages.craft"))
             self.assertFalse(is_module_enabled("craft.editorial"))
-            self.assertTrue(is_module_enabled("core.manifest"))
+            self.assertTrue(is_module_enabled("kernel"))
             drep = verify_modules()
             self.assertTrue(drep["passed"])
             self.assertGreaterEqual(drep["detached_count"], 1)
@@ -42,10 +43,10 @@ class TestCoreLayer(unittest.TestCase):
             prev = os.environ.get("WRITEHUB_HOME")
             os.environ["WRITEHUB_HOME"] = tmp
             try:
-                set_module_state("craft.narrative", enabled=False)
-                self.assertFalse(is_module_enabled("craft.narrative"))
-                set_module_state("craft.narrative", enabled=True)
-                self.assertTrue(is_module_enabled("craft.narrative"))
+                set_module_state("stages.longform", enabled=False)
+                self.assertFalse(is_module_enabled("stages.longform"))
+                set_module_state("stages.longform", enabled=True)
+                self.assertTrue(is_module_enabled("stages.longform"))
                 swap_slot_provider("pdf_typesetter", "source-only")
                 self.assertEqual(get_slot_provider("pdf_typesetter"), "source-only")
             finally:
@@ -105,7 +106,8 @@ class TestCoreLayer(unittest.TestCase):
         self.assertEqual(resolve_profile("tech_security_report")["id"], "technical_doc")
         arch = run_arch_audit(repo_root(), strict=True)
         self.assertTrue(arch["passed"], arch["findings"])
-        self.assertLess(arch["total_loc"], 10_000)
+        self.assertFalse(arch["hard_caps_enforced"])
+        self.assertEqual(arch["findings_count"], 0)
         san = audit_repo_sanitization(repo_root(), strict=True)
         self.assertTrue(san["passed"], san["findings"])
 

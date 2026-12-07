@@ -10,16 +10,17 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from writehub.app.mcp_server import handle_jsonrpc_request
-from writehub.app.service import WriteHubService
-from writehub.core.doc import format_diagnostics_rdjsonl, format_diagnostics_sarif
-from writehub.core.store import WriteHubStore
-from writehub.craft.cite_check import _is_crossref_retracted, extract_dois, load_retraction_watch_csv, normalize_doi, verify_bibliography
-from writehub.craft.derive_views import build_storyboard_json, build_syndication_feeds, render_svg_card
-from writehub.craft.editorial import audit_eq_slop, build_prewrite_plan
-from writehub.craft.narrative import export_character_card_v3, verify_world_state
-from writehub.craft.voice_span import apply_criticmarkup, build_criticmarkup_diff, compute_stylometrics
-from writehub.engines.convert_oss import (
+from writehub.surfaces.mcp_server import handle_jsonrpc_request
+from writehub.surfaces.facade import WriteHubService
+from writehub.kernel.doc import format_diagnostics_rdjsonl, format_diagnostics_sarif
+from writehub.kernel.store import WriteHubStore
+from writehub.stages.truth.cite_check import _is_crossref_retracted, extract_dois, load_retraction_watch_csv, normalize_doi, verify_bibliography
+from writehub.stages.publish.derive_views import build_storyboard_json, build_syndication_feeds, render_svg_card
+from writehub.stages.craft.editorial import audit_eq_slop
+from writehub.stages.intake.prewrite import build_prewrite_plan
+from writehub.stages.longform.narrative import export_character_card_v3, verify_world_state
+from writehub.stages.craft.voice_span import apply_criticmarkup, build_criticmarkup_diff, compute_stylometrics
+from writehub.connectors.convert_oss import (
     audit_weavon_loss,
     compile_ink,
     convert_tylax,
@@ -29,10 +30,10 @@ from writehub.engines.convert_oss import (
     rasterize_svg_resvg,
     run_lychee_check,
 )
-from writehub.engines.kb import build_kb_graph, ingest_note
-from writehub.engines.lint_oss import run_harper_fix, run_vale_lint
-from writehub.engines.media_gpu import call_local_llm, read_aloud_proof
-from writehub.engines.registry import find_binary
+from writehub.stages.knowledge.kb import build_kb_graph, ingest_note
+from writehub.connectors.lint_oss import run_harper_fix, run_vale_lint
+from writehub.connectors.local_gpu import call_local_llm, read_aloud_proof
+from writehub.connectors.registry import find_binary
 
 
 class TestV8DeepAndBroad(unittest.TestCase):
@@ -67,7 +68,7 @@ class TestV8DeepAndBroad(unittest.TestCase):
             rep = verify_bibliography(bib, store=st, verify_live=False)
             self.assertFalse(rep["passed"])
             self.assertEqual(rep["entries"][0]["verdict"], "retracted")
-        from writehub.craft.cite_check import _fetch_json_https
+        from writehub.stages.truth.cite_check import _fetch_json_https
         with self.assertRaises(ValueError):
             _fetch_json_https("http://127.0.0.1:8080/evil")
 
@@ -164,13 +165,13 @@ class TestV8DeepAndBroad(unittest.TestCase):
             self.assertTrue(vr["ok"] and vr["available"])
 
     def test_existing_modules_v8_depth_upgrades(self) -> None:
-        from writehub.craft.editorial import compare_drafts_style_controlled
-        from writehub.craft.epub3 import compile_epub3
-        from writehub.craft.fact_verify import verify_claims
-        from writehub.craft.redline_docx import build_docx
-        from writehub.engines.convert_oss import diff_weavon
-        from writehub.engines.draftbox import prepare_draftbox
-        from writehub.engines.publish_oss import markdown_to_typst
+        from writehub.stages.craft.editorial import compare_drafts_style_controlled
+        from writehub.stages.publish.epub3 import compile_epub3
+        from writehub.stages.truth.fact_verify import verify_claims
+        from writehub.stages.publish.redline_docx import build_docx
+        from writehub.connectors.convert_oss import diff_weavon
+        from writehub.stages.publish.draftbox import prepare_draftbox
+        from writehub.connectors.publish_oss import markdown_to_typst
 
         # 1. Typst: real Markdown tables, lists, GB/T 7714 CSL & json() data binding
         typ = markdown_to_typst("| Metric | Value |\n| --- | --- |\n| P99 | 2.4ms |\n\n- **Fast** `rust`", title="Bench", bib_filename="refs.bib", bib_style="gb-7714-2015-numeric", data_filename="data.json")
@@ -203,20 +204,20 @@ class TestV8DeepAndBroad(unittest.TestCase):
     def test_cross_family_adversarial_regressions(self) -> None:
         import http.client
         import threading
-        from writehub.app.http_server import _FORBIDDEN_HTTP_KEYS, create_http_server
-        from writehub.app.mcp_server import HTTP_FORBIDDEN_ARGS
-        from writehub.core.arch_audit import run_arch_audit
-        from writehub.core.manifest import temporary_disabled_modules
-        from writehub.core.sanitize import audit_repo_sanitization
-        from writehub.craft.cn_lint import lint_cn_and_vertical
-        from writehub.craft.cn_polish import polish_text
-        from writehub.craft.editorial import run_editorial_playbook
-        from writehub.craft.epub3 import compile_epub3
-        from writehub.craft.fact_verify import audit_summary_disagreement, check_bound_prose_drift
-        from writehub.craft.redline_docx import build_docx
-        from writehub.engines.draftbox import prepare_draftbox
-        from writehub.engines.kb import expand_partials
-        from writehub.engines.publish_oss import markdown_to_typst
+        from writehub.surfaces.http_server import _FORBIDDEN_HTTP_KEYS, create_http_server
+        from writehub.surfaces.mcp_server import HTTP_FORBIDDEN_ARGS
+        from writehub.kernel.arch_audit import run_arch_audit
+        from writehub.kernel.manifest import temporary_disabled_modules
+        from writehub.kernel.sanitize import audit_repo_sanitization
+        from writehub.stages.craft.cn_lint import lint_cn_and_vertical
+        from writehub.stages.craft.cn_polish import polish_text
+        from writehub.stages.craft.editorial import run_editorial_playbook
+        from writehub.stages.publish.epub3 import compile_epub3
+        from writehub.stages.truth.fact_verify import audit_summary_disagreement, check_bound_prose_drift
+        from writehub.stages.publish.redline_docx import build_docx
+        from writehub.stages.publish.draftbox import prepare_draftbox
+        from writehub.stages.knowledge.kb import expand_partials
+        from writehub.connectors.publish_oss import markdown_to_typst
 
         # C1: diamond include bomb blocked by depth/budget
         with tempfile.TemporaryDirectory() as td:

@@ -1,8 +1,8 @@
-"""Canonical module entrypoint preserving `python -m writehub.cli`, `wh`, `start.ps1`, and hooks."""
+"""Top-level CLI entry shim forwarding to writehub.surfaces.cli:main."""
 
 from __future__ import annotations
 
-from .app.cli import main
+from .surfaces.cli import main
 
 __all__ = ["main"]
 

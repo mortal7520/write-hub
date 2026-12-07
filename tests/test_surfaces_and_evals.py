@@ -8,9 +8,9 @@ import threading
 import unittest
 
 from evals.run_evals import run_all_evals
-from writehub.app.hooks import build_hud, run_hook
-from writehub.app.http_server import create_http_server
-from writehub.app.mcp_server import handle_jsonrpc_request
+from writehub.surfaces.hooks import build_hud, run_hook
+from writehub.surfaces.http_server import create_http_server
+from writehub.surfaces.mcp_server import handle_jsonrpc_request
 from writehub.cli import main as cli_main
 
 
@@ -44,12 +44,18 @@ class TestSurfacesAndEvals(unittest.TestCase):
                 conn.request("GET", "/llms.txt")
                 self.assertEqual(conn.getresponse().status, 200)
                 conn.request("GET", "/")
-                self.assertIn(b"WriteHub v8.0 Studio", conn.getresponse().read())
+                self.assertIn(b"WriteHub v9.0 Studio", conn.getresponse().read())
 
                 body = json.dumps({"text": "值得注意的是，系统延时降至 12ms。", "domain_id": "tech_security_report", "use_oss": False})
                 conn.request("POST", "/api/lint", body=body, headers={"Content-Type": "application/json"})
                 lr = json.loads(conn.getresponse().read().decode("utf-8"))
-                self.assertFalse(lr["passed"])
+                self.assertGreaterEqual(lr["review_count"], 1)
+                self.assertTrue(lr["passed"])  # soft/hard separation: review_required does not hard-fail
+
+                body_block = json.dumps({"text": "全网最低价，史上第一！", "domain_id": "ecommerce_listing", "use_oss": False})
+                conn.request("POST", "/api/lint", body=body_block, headers={"Content-Type": "application/json"})
+                lrb = json.loads(conn.getresponse().read().decode("utf-8"))
+                self.assertFalse(lrb["passed"])
 
                 conn.putrequest("GET", "/api/health", skip_host=True)
                 conn.putheader("Host", "attacker.invalid:5292")

@@ -14,7 +14,7 @@ def build_rule_block(repo_dir: str = "<write-hub-repo>", home_dir: str = "~/.wri
   "- Ground claims in supplied sources or emit `[NEED: ...]`; preserve math, code, URLs, and tables via `wh polish`/`wh audit`.\n"
   f"- Keep private overlays in `{loc}`; run `.github/workflows/ci.yml` gates (`arch-audit --strict`, `eval --strict`, `sanitize --strict`) before release.\n{END_MARKER}"
  )
-SKILL_MD = "---\nname: write-hub\ndescription: Thin zero-dependency WriteHub v8.0 writing orchestrator (Weavon, Harper, Vale, Lychee, Typst, Marp, Wenyan, Afterwriting, fact/editorial/narrative kernels; `wh --help`, `:5292`).\n---\n# WriteHub v8.0\nStudio: `http://127.0.0.1:5292`. Run `wh --help` for commands and `wh module doctor` for active OSS engines.\n"
+SKILL_MD = "---\nname: write-hub\ndescription: Zero-dependency WriteHub v9.0 writing orchestrator (5-layer / 6-stage architecture, 25 local OSS engines + sibling bridges, provenance/fact/editorial/narrative/manuscript kernels; `wh --help`, `:5292`).\n---\n# WriteHub v9.0\nStudio: `http://127.0.0.1:5292`. Run `wh --help` for commands and `wh module doctor` for active OSS engines and sibling ecosystem bridges.\n"
 def build_mcp_entry(py: str, repo: str, home: str) -> Dict[str, Any]:
  return {"command": py, "args": ["-m", "writehub.cli", "mcp"], "env": {"PYTHONUTF8": "1", "PYTHONPATH": repo, "WRITEHUB_HOME": home, "WRITEHUB_DATA_DIR": str(Path(home) / "data")}}
 def _backup_file(path: Path, backup_dir: Optional[Path]) -> None:
@@ -115,7 +115,7 @@ def merge_claude_settings_hooks(settings_path: Path, python_exe: str, repo_dir: 
  return str(settings_path)
 def _sync_plugin(pd: Path, py: str, repo: str, home: str) -> None:
  (pd / "rules").mkdir(parents=True, exist_ok=True)
- (pd / "plugin.json").write_text(json.dumps({"name": "write-hub-default", "displayName": "WriteHub Modular Terminal", "version": "8.0.1", "description": "Modular detachable writing, audit, polish, citation, and derivation terminal (:5292).", "license": "MIT", "suggestedPrompts": ["Compile writing brief via WriteHub", "Run PUA pipeline and audit", "Verify citations", "Derive multi-view outputs"]}, ensure_ascii=False, indent=2) + "\n", "utf-8")
+ (pd / "plugin.json").write_text(json.dumps({"name": "write-hub-default", "displayName": "WriteHub Modular Terminal", "version": "9.0.0", "description": "Modular detachable writing, audit, polish, citation, and derivation terminal (:5292).", "license": "MIT", "suggestedPrompts": ["Compile writing brief via WriteHub", "Run PUA pipeline and audit", "Verify citations", "Derive multi-view outputs"]}, ensure_ascii=False, indent=2) + "\n", "utf-8")
  (pd / "hooks.json").write_text(json.dumps({"write-hub-session": {ev: [{"type": "command", "command": _hc(py, repo, home, cli), "timeout": 4}] for ev, cli in (("SessionStart", "session-start"), ("PostToolUse", "post-tool-use"), ("Stop", "stop"))}}, ensure_ascii=False, indent=2) + "\n", "utf-8")
  (pd / "rules" / "AGENTS.md").write_text("---\ntrigger: always_on\n---\n" + build_rule_block(repo, home).replace(BEGIN_MARKER + "\n", "").replace("\n" + END_MARKER, "") + "\n", "utf-8")
  _ws(pd / "skills" / "write-hub" / "SKILL.md")
@@ -152,7 +152,7 @@ def apply_sync(*, target: str, confirm: bool, python_exe: str, repo_dir: str, ho
    upd.extend([_wm(wr / r, blk, bak) for r in (".dsh/AGENTS.md", ".claude/CLAUDE.md", ".codex/AGENTS.md")] + [_ws(wr / s) for s in (".claude/skills/write-hub/SKILL.md", ".codex/skills/write-hub/SKILL.md")])
  return {"dry_run": False, "target": target, "updated": upd, "warnings": warn, "entry": entry}
 def main(argv: Optional[Sequence[str]] = None) -> int:
- ap = argparse.ArgumentParser(description="Sync WriteHub v8.0.")
+ ap = argparse.ArgumentParser(description="Sync WriteHub v9.0.")
  ap.add_argument("--python", default="python"); ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent)); ap.add_argument("--home", default=str(Path.home() / ".writehub"))
  ap.add_argument("--target", choices=["antigravity", "codex", "claude", "workspace", "wsl", "all", "print-only"], default="print-only")
  ap.add_argument("--workspace", default=""); ap.add_argument("--extra-workspace", action="append", default=[]); ap.add_argument("--wsl-distro", default=""); ap.add_argument("--wsl-user", default=""); ap.add_argument("--confirm", "--apply", dest="confirm", action="store_true")

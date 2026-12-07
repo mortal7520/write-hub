@@ -7,14 +7,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from writehub.core.store import WriteHubStore
-from writehub.engines.capture_oss import capture_to_kb, clean_voice_dictation, parse_highlights
-from writehub.engines.draftbox import build_cf_html, export_feishu_tsv, prepare_draftbox
-from writehub.engines.kb import build_closed_bundle, check_docs_drift, expand_human_anchors, expand_partials, ingest_note, lint_kb, query_kb, reindex_kb
-from writehub.engines.lint_oss import run_autocorrect_fix, run_autocorrect_lint, run_english_oss_lint, run_harper_lint, run_rumdl_fix, run_rumdl_lint, run_typos_fix, run_typos_lint, run_vale_lint
-from writehub.engines.media_gpu import build_av_timeline, pareto_rank_candidates, score_gpu_perplexity
-from writehub.engines.publish_oss import compile_afterwriting, compile_marp, compile_typst, render_wenyan
-from writehub.engines.registry import find_binary, probe_engines
+from writehub.kernel.store import WriteHubStore
+from writehub.stages.intake.capture import capture_to_kb, clean_voice_dictation, parse_highlights
+from writehub.stages.publish.draftbox import build_cf_html, export_feishu_tsv, prepare_draftbox
+from writehub.stages.knowledge.kb import build_closed_bundle, check_docs_drift, expand_human_anchors, expand_partials, ingest_note, lint_kb, query_kb, reindex_kb
+from writehub.connectors.lint_oss import run_autocorrect_fix, run_autocorrect_lint, run_english_oss_lint, run_harper_lint, run_rumdl_fix, run_rumdl_lint, run_typos_fix, run_typos_lint, run_vale_lint
+from writehub.connectors.local_gpu import build_av_timeline, score_gpu_perplexity
+from writehub.stages.craft.evolve_rewrite import pareto_rank_candidates
+from writehub.connectors.publish_oss import compile_afterwriting, compile_marp, compile_typst, render_wenyan
+from writehub.connectors.registry import find_binary, probe_engines
 
 
 class TestEnginesLayer(unittest.TestCase):

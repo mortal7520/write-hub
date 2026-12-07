@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from writehub.craft.cite_check import verify_bibliography
-from writehub.craft.cn_lint import audit_aigc_fp_risk, build_origin_proof_bundle, lint_cn_and_vertical
-from writehub.craft.cn_polish import learn_from_diff, polish_text
-from writehub.craft.fact_verify import audit_summary_disagreement, check_bound_prose_drift, compile_data_bound_prose, verify_claims
+from writehub.stages.truth.cite_check import verify_bibliography
+from writehub.stages.craft.cn_lint import audit_aigc_fp_risk, build_origin_proof_bundle, lint_cn_and_vertical
+from writehub.stages.craft.cn_polish import learn_from_diff, polish_text
+from writehub.stages.truth.fact_verify import audit_summary_disagreement, check_bound_prose_drift, compile_data_bound_prose, verify_claims
 
 
 class TestCraftCnAndFact(unittest.TestCase):

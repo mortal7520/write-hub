@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>WriteHub v8.0 Studio</title>
+  <title>WriteHub v9.0 Studio</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-mode="spar">
   <header class="topbar">
     <div class="brand">
       <strong>WriteHub</strong>
-      <span class="ver">v8.0</span>
+      <span class="ver">v9.0</span>
       <span id="connBadge" class="badge">Connecting...</span>
     </div>
     <div class="silence-knob" role="group" aria-label="Writing Mode">
@@ -38,13 +38,20 @@
   </header>
 
   <main class="workspace">
-    <aside class="rail" id="leftRail">
+    <aside class="rail" id="leftRail" aria-label="Scenes, Snapshots and Knowledge Base">
       <section class="rail-box">
         <div class="rail-head">
           <h2>Scenes</h2>
           <button type="button" id="addSceneBtn" class="mini-btn">+ Scene</button>
         </div>
         <ul id="sceneList" class="scene-list"></ul>
+      </section>
+      <section class="rail-box">
+        <div class="rail-head">
+          <h2>Snapshots</h2>
+          <button type="button" id="saveSnapBtn" class="mini-btn">Save</button>
+        </div>
+        <div id="snapList" class="card-stack"></div>
       </section>
       <section class="rail-box">
         <div class="rail-head">
@@ -59,12 +66,13 @@
       </section>
     </aside>
 
-    <section class="editor-pane">
+    <section class="editor-pane" aria-label="Draft Editor">
       <div class="editor-head">
         <input id="docTitle" type="text" value="Untitled Draft" aria-label="Document Title">
         <span id="wordStats" class="muted">0 chars</span>
+        <button type="button" id="exportMdBtn" class="mini-btn">Export .md</button>
       </div>
-      <textarea id="editor" spellcheck="false" placeholder="Start writing... Click any finding card to jump to its exact line. Use Polish mode for live Typst SVG / Wenyan WeChat / Marp / Weavon / resvg PNG preview."></textarea>
+      <textarea id="editor" spellcheck="false" placeholder="Start writing... Use the 4-stage panel on the right: 1. Brief -> 2. Truth -> 3. Craft -> 4. Publish."></textarea>
       <div id="diffDrawer" class="diff-drawer hidden">
         <div class="diff-head">
           <div>
@@ -85,44 +93,73 @@
       </div>
     </section>
 
-    <aside class="inspector" id="rightInspector">
-      <div class="tool-grid">
-        <button type="button" data-action="lint" class="tool-btn">Lint (Harper+Vale+CN)</button>
-        <button type="button" data-action="polish" class="tool-btn">Polish Selection</button>
-        <button type="button" data-action="links" class="tool-btn">Link Check (Lychee)</button>
-        <button type="button" data-action="cite" class="tool-btn">Cite / Retraction</button>
-        <button type="button" data-action="fact" class="tool-btn">5-State Fact Check</button>
-        <button type="button" data-action="eq_slop" class="tool-btn">EQ-Bench Anti-Slop</button>
-        <button type="button" data-action="playbook" class="tool-btn">Playbook Audit</button>
-        <button type="button" data-action="read_aloud" class="tool-btn">Read-Aloud Cadence</button>
-        <button type="button" data-action="despin" class="tool-btn">Reverse De-Spin</button>
-        <button type="button" data-action="doctor" class="tool-btn">25 OSS Engines</button>
+    <aside class="inspector" id="rightInspector" aria-label="4-Stage Writing Inspector">
+      <div class="stage-tabs" role="tablist" aria-label="Lifecycle Stages">
+        <button type="button" class="stage-tab active" data-stage="brief">1. Brief</button>
+        <button type="button" class="stage-tab" data-stage="truth">2. Truth</button>
+        <button type="button" class="stage-tab" data-stage="craft">3. Craft</button>
+        <button type="button" class="stage-tab" data-stage="publish">4. Publish</button>
       </div>
-      <div class="evidence-box">
-        <label for="evidenceInput">Evidence / BibTeX / DOIs (for Fact &amp; Live OpenAlex/Crossref Checks)</label>
-        <textarea id="evidenceInput" rows="3" placeholder="Paste ground-truth facts, BibTeX, or DOIs (10.xxxx/...) — or leave blank to query local KB..."></textarea>
-      </div>
-      <div class="publish-strip" id="publishStrip">
-        <h3>Publish, Convert &amp; Live Preview (Real OSS)</h3>
-        <div class="pub-btns">
-          <button type="button" data-pub="typst_svg" class="mini-btn">Preview Typst</button>
-          <button type="button" data-pub="wenyan" class="mini-btn">Preview WeChat</button>
-          <button type="button" data-pub="marp_html" class="mini-btn">Preview Marp</button>
-          <button type="button" data-pub="svg_png" class="mini-btn">PNG Card (resvg)</button>
-          <button type="button" data-pub="typst_pdf" class="mini-btn">Typst PDF</button>
-          <button type="button" data-pub="weavon_docx" class="mini-btn">Weavon DOCX</button>
-          <button type="button" data-pub="weavon_pdf" class="mini-btn">Weavon PDF</button>
-          <button type="button" data-pub="marp_pptx" class="mini-btn">Marp PPTX</button>
-          <button type="button" data-pub="redline_docx" class="mini-btn">Redline DOCX</button>
-          <button type="button" data-pub="epub3" class="mini-btn">EPUB 3</button>
-          <button type="button" data-pub="zhconv" class="mini-btn">S↔T (zhconv)</button>
-          <button type="button" data-action="sarif" class="mini-btn">SARIF 2.1</button>
+
+      <section class="stage-pane" data-stage-pane="brief">
+        <div class="evidence-box">
+          <label for="promptInput">Assignment Goal / Brief (NEVER treated as proven evidence)</label>
+          <textarea id="promptInput" rows="2" placeholder="Paste task requirements or target goals (kept isolated from real evidence)..."></textarea>
         </div>
-      </div>
+        <div class="tool-grid">
+          <button type="button" data-action="prewrite" class="tool-btn">Grounded Outline</button>
+          <button type="button" data-action="recipes" class="tool-btn">Recipes &amp; Everyday</button>
+          <button type="button" data-action="doctor" class="tool-btn">Engines &amp; Ecosystem</button>
+          <button type="button" data-action="sync_aw" class="tool-btn">Sync AnchorWheel</button>
+        </div>
+      </section>
+
+      <section class="stage-pane hidden" data-stage-pane="truth">
+        <div class="evidence-box">
+          <label for="evidenceInput">Grounded Evidence / BibTeX / DOIs</label>
+          <textarea id="evidenceInput" rows="3" placeholder="Paste verified facts, BibTeX, or DOIs (10.xxxx/...) — or leave blank to query local KB..."></textarea>
+        </div>
+        <div class="tool-grid">
+          <button type="button" data-action="audit" class="tool-btn">Full Audit + Provenance</button>
+          <button type="button" data-action="fact" class="tool-btn">5-State Fact Check</button>
+          <button type="button" data-action="cite" class="tool-btn">Cite / Retraction</button>
+          <button type="button" data-action="links" class="tool-btn">Link Check (Lychee)</button>
+        </div>
+      </section>
+
+      <section class="stage-pane hidden" data-stage-pane="craft">
+        <div class="tool-grid">
+          <button type="button" data-action="lint" class="tool-btn">Lint (Harper+Vale+CN)</button>
+          <button type="button" data-action="polish" class="tool-btn">Polish Selection</button>
+          <button type="button" data-action="eq_slop" class="tool-btn">EQ-Bench Anti-Slop</button>
+          <button type="button" data-action="playbook" class="tool-btn">Playbook Audit</button>
+          <button type="button" data-action="despin" class="tool-btn">Reverse De-Spin</button>
+          <button type="button" data-action="read_aloud" class="tool-btn">Read-Aloud Cadence</button>
+        </div>
+      </section>
+
+      <section class="stage-pane hidden" data-stage-pane="publish">
+        <div class="publish-strip" id="publishStrip">
+          <h3>Semantic Export &amp; Live Preview</h3>
+          <div class="pub-btns">
+            <button type="button" data-pub="svg" class="mini-btn">Preview PDF/SVG</button>
+            <button type="button" data-pub="wechat" class="mini-btn">Preview WeChat</button>
+            <button type="button" data-pub="slides" class="mini-btn">Preview Slides</button>
+            <button type="button" data-pub="svg_png" class="mini-btn">PNG Card</button>
+            <button type="button" data-pub="pdf" class="mini-btn">Export PDF</button>
+            <button type="button" data-pub="docx" class="mini-btn">Export DOCX</button>
+            <button type="button" data-pub="redline" class="mini-btn">Redline DOCX</button>
+            <button type="button" data-pub="epub" class="mini-btn">Export EPUB 3</button>
+            <button type="button" data-pub="zhconv" class="mini-btn">S↔T (zhconv)</button>
+            <button type="button" data-action="sarif" class="mini-btn">SARIF 2.1</button>
+          </div>
+        </div>
+      </section>
+
       <section id="previewHost" class="preview-box hidden"></section>
       <section class="results-section">
         <div class="rail-head">
-          <h3>Findings &amp; Cards</h3>
+          <h3>Diagnostics &amp; Reader Check</h3>
           <button type="button" id="toggleRulesBtn" class="mini-btn">CIPHER Rules</button>
         </div>
         <div id="cipherDrawer" class="card-stack hidden"></div>

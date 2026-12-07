@@ -10,13 +10,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from writehub.app.http_server import create_http_server
-from writehub.app.mcp_server import handle_jsonrpc_request
-from writehub.app.service import WriteHubService
-from writehub.core.manifest import repo_root, temporary_disabled_modules
-from writehub.craft.cite_check import verify_bibliography
-from writehub.craft.cn_lint import lint_cn_and_vertical
-from writehub.craft.cn_polish import polish_text
+from writehub.surfaces.http_server import create_http_server
+from writehub.surfaces.mcp_server import handle_jsonrpc_request
+from writehub.surfaces.facade import WriteHubService
+from writehub.kernel.manifest import repo_root, temporary_disabled_modules
+from writehub.stages.truth.cite_check import verify_bibliography
+from writehub.stages.craft.cn_lint import lint_cn_and_vertical
+from writehub.stages.craft.cn_polish import polish_text
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -93,7 +93,7 @@ def _eval_invariant_and_idempotency() -> Dict[str, Any]:
 
 
 def _eval_detachment_chaos(svc: WriteHubService) -> Dict[str, Any]:
-    with temporary_disabled_modules(("craft.editorial", "engines.media_gpu")):
+    with temporary_disabled_modules(("stages.craft", "connectors.local_gpu")):
         rep = svc.audit("# Clean Probe\n\nMeasured 12ms latency.", "tech_security_report", use_oss=False)
         det = handle_jsonrpc_request({
             "jsonrpc": "2.0",
@@ -111,7 +111,7 @@ def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
     lint_cn_and_vertical(bomb, "tech_security_report")
     redos_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
-    from writehub.craft.editorial import run_editorial_playbook
+    from writehub.stages.craft.editorial import run_editorial_playbook
     user_redos_blocked = True
     for bad_pat in ("(a+)+$", "a*a*a*a*a*a*b"):
         try:

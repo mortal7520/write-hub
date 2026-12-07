@@ -7,10 +7,10 @@ import io
 import unittest
 import zipfile
 
-from writehub.craft.derive_views import derive_markdown_views, render_svg_card
-from writehub.craft.editorial import analyze_de_spin, evaluate_dfquad, run_editorial_playbook, run_hostile_review
-from writehub.craft.epub3 import EPUB_MIME, compile_epub3
-from writehub.craft.narrative import (
+from writehub.stages.publish.derive_views import derive_markdown_views, render_svg_card
+from writehub.stages.craft.editorial import analyze_de_spin, evaluate_dfquad, run_editorial_playbook, run_hostile_review
+from writehub.stages.publish.epub3 import EPUB_MIME, compile_epub3
+from writehub.stages.longform.narrative import (
     audit_golden_three,
     build_revision_pages,
     build_rolling_arc_plan,
@@ -19,8 +19,8 @@ from writehub.craft.narrative import (
     fdx_to_fountain,
     fountain_to_fdx,
 )
-from writehub.craft.redline_docx import build_docx, build_redline_docx
-from writehub.craft.voice_span import audit_revision_integrity, audit_voice_drift, extract_voice_dna, reconcile_span_edits
+from writehub.stages.publish.redline_docx import build_docx, build_redline_docx
+from writehub.stages.craft.voice_span import audit_revision_integrity, audit_voice_drift, extract_voice_dna, reconcile_span_edits
 
 
 class TestEditorialNarrativeFormats(unittest.TestCase):
@@ -45,7 +45,7 @@ class TestEditorialNarrativeFormats(unittest.TestCase):
         self.assertIn("c1", dfq["weak_nodes"])
 
         hr = run_hostile_review("We improved speed without a baseline.", persona="reviewer2")
-        self.assertEqual(hr["mode"], "structural_heuristic")
+        self.assertEqual(hr["mode"], "structural_checklist_only")
         self.assertFalse(hr["passed"])
 
     def test_narrative_golden3_lorebook_pov_firewall_and_fdx(self) -> None:
@@ -95,7 +95,7 @@ class TestEditorialNarrativeFormats(unittest.TestCase):
     def test_absorbed_local_gems_voice_span_revision_views_and_overlay(self) -> None:
         import json, os, tempfile
         from pathlib import Path
-        from writehub.craft.cn_lint import lint_cn_and_vertical
+        from writehub.stages.craft.cn_lint import lint_cn_and_vertical
 
         dna = extract_voice_dna("我直接说结论。延时从 48ms 降到了 2.4ms！你怎么看？", profile_name="direct")
         drift = audit_voice_drift("我直接说结论。延时从 40ms 降到了 2.4ms！你觉得呢？", dna)

@@ -23,6 +23,7 @@ from ...kernel.manifest import get_slot_provider, is_module_enabled
 from ...kernel.store import WriteHubStore
 
 _FILLER_ZH_RE = re.compile(r"(?:^|(?<=[，。！？\s]))(?:(?:嗯+|呃+|啊+|那个|就是说|然后的话)[，,]?\s*)+")
+_FILLER_ZH_MID_RE = re.compile(r"(?<=[的在就是了这那])(?:呃+|嗯+)(?=[\u4e00-\u9fffA-Za-z])")
 _FILLER_EN_RE = re.compile(r"\b(?:um+|uh+|you know,|like,\s+)(?=\s)", re.I)
 _HTML_STRIP_RE = re.compile(r"<(?:script|style)[^>]*>[\s\S]*?</(?:script|style)>|<[^>]+>", re.I)
 _SRT_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}")
@@ -33,17 +34,30 @@ _VIDEO_URL_RE = re.compile(r"https?://(?:www\.)?(?:youtube\.com|youtu\.be|bilibi
 def clean_voice_dictation(raw_text: str) -> Dict[str, Any]:
     """Strip spoken disfluencies while keeping original speaker wording intact."""
     src = (raw_text or "").replace("\r\n", "\n").strip()
-    cleaned = _FILLER_EN_RE.sub("", _FILLER_ZH_RE.sub("", src))
+    cleaned = _FILLER_EN_RE.sub("", _FILLER_ZH_MID_RE.sub("", _FILLER_ZH_RE.sub("", src)))
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).lstrip("，,、 ").strip()
     return {"cleaned_text": cleaned, "raw_chars": len(src), "cleaned_chars": len(cleaned), "removed_chars": max(0, len(src) - len(cleaned))}
 
 
 def parse_highlights(raw_text: str) -> List[Dict[str, str]]:
-    """Parse Readwise / WeRead / Markdown highlights into structured timestamped quotes."""
+    """Parse Kindle My Clippings, Readwise, WeRead & Markdown highlights into structured quotes."""
+    norm = (raw_text or "").replace("\r\n", "\n")
     items: List[Dict[str, str]] = []
+    if "==========" in norm:
+        for blk in norm.split("=========="):
+            lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+            if len(lines) < 3:
+                continue
+            book = lines[0]
+            meta = lines[1].lstrip("- ").strip()
+            quote = " ".join(lines[2:]).strip()
+            if len(quote) >= 4:
+                items.append({"section": book, "quote": quote, "anchor": meta})
+        if items:
+            return items
     sec = ""
-    for ln in (raw_text or "").replace("\r\n", "\n").splitlines():
+    for ln in norm.splitlines():
         st = ln.strip()
         if not st:
             continue
@@ -103,7 +117,7 @@ def _extract_file(fp: Path, *, allow_live_tools: bool) -> Dict[str, Any]:
         return {"text": re.sub(r"\n{3,}", "\n\n", html.unescape(_HTML_STRIP_RE.sub("\n", raw))).strip(), "extractor": "stdlib_html_fallback"}
     if use_oss and ext in (".docx", ".epub", ".pdf", ".odt", ".rtf", ".tex", ".typ", ".org", ".pptx"):
         if (wv := find_binary("weavon")):
-            res = run_subprocess([wv, str(fp), "-t", "markdown"], timeout_sec=40.0)
+            res = run_subprocess([wv, "--sandbox=true", "--offline", str(fp), "-t", "markdown"], timeout_sec=40.0)
             if res["status"] == "ok" and res["stdout"].strip():
                 return {"text": res["stdout"].strip(), "extractor": "weavon_cli"}
     if use_oss and (mk := find_binary("markitdown")):
@@ -120,10 +134,14 @@ def _extract_url(url: str) -> Dict[str, Any]:
     host = (urllib.parse.urlparse(u).hostname or "").lower().strip(".")
     if host in ("localhost", "") or host.endswith((".local", ".localhost", ".internal")):
         raise ValueError("Loopback/local URLs are rejected by SSRF guard.")
+    def _non_public(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+        eff = getattr(ip_obj, "ipv4_mapped", None) or ip_obj
+        return (not eff.is_global) or eff.is_private or eff.is_loopback or eff.is_link_local or eff.is_reserved or eff.is_multicast or eff.is_unspecified
+
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
-            raise ValueError("Private/loopback IP URLs are rejected by SSRF guard.")
+        if _non_public(ip):
+            raise ValueError("Private/CGNAT/loopback IP URLs are rejected by SSRF guard.")
     except ValueError as exc:
         if "SSRF" in str(exc):
             raise
@@ -135,8 +153,8 @@ def _extract_url(url: str) -> Dict[str, Any]:
             raise ValueError(f"Host resolved to no addresses (SSRF guard): {host}")
         for info in infos:
             rip = ipaddress.ip_address(info[4][0])
-            if rip.is_private or rip.is_loopback or rip.is_link_local or rip.is_reserved or rip.is_multicast or rip.is_unspecified:
-                raise ValueError(f"Host '{host}' resolved to private/loopback IP (rejected by SSRF guard).")
+            if _non_public(rip):
+                raise ValueError(f"Host '{host}' resolved to non-public/CGNAT/loopback IP (rejected by SSRF guard).")
     if _VIDEO_URL_RE.match(u) and (yt := find_binary("yt-dlp")):
         with tempfile.TemporaryDirectory() as tmp:
             res = run_subprocess(
@@ -203,7 +221,7 @@ def _fallback_write_note(
     line = f"- [[{slug}]] (`{rel}`) - {clean_title}"
     existing = idx_path.read_text(encoding="utf-8") if idx_path.is_file() else "# Knowledge Base Index\n\n"
     if f"- [[{slug}]] (" not in existing:
-        tmp_idx = root / f".index.{os.getpid()}.tmp"
+        tmp_idx = root / f".index.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
         tmp_idx.write_text(existing.rstrip() + "\n" + line + "\n", encoding="utf-8", newline="\n")
         os.replace(tmp_idx, idx_path)
     if store is not None:

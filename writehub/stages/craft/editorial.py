@@ -173,12 +173,26 @@ def evaluate_dfquad(
     iterations: int = 8,
 ) -> Dict[str, Any]:
     """Neuro-Symbolic DF-QuAD gradual argumentation solver (arXiv:2603.02858)."""
-    base: Dict[str, float] = {str(n["id"]): max(0.0, min(1.0, float(n.get("base_score", 0.5)))) for n in nodes}
+    base: Dict[str, float] = {}
+    for n in nodes:
+        if not isinstance(n, Mapping) or not n.get("id"):
+            raise ValueError("Each dfquad node must be an object with non-empty 'id'.")
+        b_raw = n.get("base_score") if n.get("base_score") is not None else n.get("base", 0.5)
+        val = float(0.5 if b_raw is None else b_raw)
+        if val != val or val in (float("inf"), float("-inf")):
+            raise ValueError(f"Non-finite base_score for node '{n['id']}'.")
+        base[str(n["id"])] = max(0.0, min(1.0, val))
     scores = dict(base)
     sup_in: Dict[str, List[str]] = {nid: [] for nid in base}
     att_in: Dict[str, List[str]] = {nid: [] for nid in base}
     for e in edges:
-        src, dst, rel = str(e["from"]), str(e["to"]), str(e.get("relation", "support")).lower()
+        if not isinstance(e, Mapping):
+            raise ValueError("Each dfquad edge must be an object.")
+        src = str(e.get("from") or e.get("src") or "").strip()
+        dst = str(e.get("to") or e.get("dst") or "").strip()
+        if not src or not dst:
+            raise ValueError("Each dfquad edge requires 'from'/'to' (or 'src'/'dst').")
+        rel = str(e.get("relation") or e.get("kind") or "support").lower()
         if src in base and dst in base:
             if rel in ("attack", "undercut", "rebut"):
                 att_in[dst].append(src)
@@ -363,6 +377,7 @@ def build_reader_check(
     if has_exemplars:
         checked.append("基于参考范文的动态节奏标尺(范文严禁充当作者事实)")
     return {
+        "ok": True,
         "profile_id": pid,
         "questions_for_author": qs,
         "machine_checked_scope": checked,

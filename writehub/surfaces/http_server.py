@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict
 from urllib.parse import urlparse
@@ -49,7 +50,20 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
     svc = WriteHubService(with_store=with_store)
     pub_root = asset_path("public").resolve()
 
+    class _WriteHubHTTPServer(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if ":" in bind_host else socket.AF_INET
+        daemon_threads = True
+        allow_reuse_address = True
+        request_queue_size = 64
+
     class _Handler(BaseHTTPRequestHandler):
+        def setup(self) -> None:
+            super().setup()
+            try:
+                self.request.settimeout(30.0)
+            except OSError:
+                pass
+
         def log_message(self, fmt: str, *args: Any) -> None:
             _ = (fmt, args)
 
@@ -135,9 +149,11 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 if path in ("/health", "/api/health"):
                     self._send_json(200, {"ok": True, "service": "writehub", "version": __version__})
                 elif path == "/api/doctor":
-                    self._send_json(200, svc.doctor(emit_receipt=False))
+                    self._send_json(200, svc.doctor(check_live_http=True, emit_receipt=False))
                 elif path == "/api/ecosystem":
-                    self._send_json(200, svc.doctor(emit_receipt=False).get("ecosystem") or {})
+                    self._send_json(200, svc.doctor(check_live_http=True, emit_receipt=False).get("ecosystem") or {})
+                elif path == "/api/collab":
+                    self._send_json(200, svc.collab_status())
                 elif path == "/api/recipes":
                     self._send_json(200, svc.intake("recipes"))
                 elif path == "/.well-known/agent-card.json":
@@ -181,7 +197,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 elif path == "/api/polish":
                     self._send_json(200, svc.polish(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), mode=_as_str(safe.get("mode"), "auto"), use_oss=coerce_bool(safe.get("use_oss"), True)))
                 elif path == "/api/audit":
-                    self._send_json(200, svc.audit(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), evidence_text=_as_str(safe.get("evidence_text")), assignment_prompt=_as_str(safe.get("assignment_prompt")), exemplars=safe.get("exemplars") or (), model_family=_as_str(safe.get("model_family")), bib_text=_as_str(safe.get("bib_text")), custom_bib_index=safe.get("custom_bib_index"), verify_live_cite=coerce_bool(safe.get("verify_live_cite"), False), check_links=coerce_bool(safe.get("check_links"), False), sarif=coerce_bool(safe.get("sarif"), False), rdjsonl=coerce_bool(safe.get("rdjsonl"), False), use_oss=coerce_bool(safe.get("use_oss"), True), strict_review=coerce_bool(safe.get("strict_review"), False)))
+                    self._send_json(200, svc.audit(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), evidence_text=_as_str(safe.get("evidence_text")), assignment_prompt=_as_str(safe.get("assignment_prompt")), exemplars=safe.get("exemplars") or (), model_family=_as_str(safe.get("model_family")), bib_text=_as_str(safe.get("bib_text")), custom_bib_index=safe.get("custom_bib_index"), verify_live_cite=False, check_links=coerce_bool(safe.get("check_links"), False), sarif=coerce_bool(safe.get("sarif"), False), rdjsonl=coerce_bool(safe.get("rdjsonl"), False), use_oss=coerce_bool(safe.get("use_oss"), True), strict_review=coerce_bool(safe.get("strict_review"), False)))
                 elif path == "/api/intake":
                     act = str(safe.pop("action", "prewrite")).lower()
                     if act in ("capture", "recon"):
@@ -234,7 +250,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                     if not svc.store:
                         self._send_json(503, {"ok": False, "error": "Store disabled."})
                     else:
-                        self._send_json(200, svc.store.toggle_diff_rule(str(safe["rule_key"]), enabled=bool(safe.get("enabled", True))))
+                        self._send_json(200, svc.store.toggle_diff_rule(str(safe["rule_key"]), enabled=coerce_bool(safe.get("enabled"), True)))
                 elif path == "/api/diff-rules/delete":
                     if not svc.store:
                         self._send_json(503, {"ok": False, "error": "Store disabled."})
@@ -249,7 +265,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
             except Exception as exc:
                 self._send_json(500, {"ok": False, "error": _safe_err(exc)})
 
-    return ThreadingHTTPServer((host, int(port)), _Handler)
+    return _WriteHubHTTPServer((bind_host, int(port)), _Handler)
 
 
 def serve_http(host: str = "127.0.0.1", port: int = 5292) -> int:

@@ -117,18 +117,59 @@ def load_local_resources() -> Dict[str, Any]:
 
 
 def load_overlay() -> Dict[str, Any]:
-    """Load optional machine-local overlay specified by WRITEHUB_OVERLAY_PATH."""
+    """Load optional machine-local overlay from WRITEHUB_OVERLAY_PATH or local/config.json active_overlays."""
+    if os.environ.get("WRITEHUB_DISABLE_OVERLAY", "").strip().lower() in ("1", "true", "yes"):
+        return {}
     ov = os.environ.get("WRITEHUB_OVERLAY_PATH", "").strip()
-    if not ov:
-        return {}
-    fp = Path(ov)
-    if not fp.is_file():
-        return {}
-    try:
-        raw = json.loads(fp.read_text(encoding="utf-8-sig"))
-        return dict(raw) if isinstance(raw, Mapping) else {}
-    except (OSError, ValueError):
-        return {}
+    paths: List[Path] = []
+    if ov:
+        paths.append(Path(ov))
+    else:
+        cfg_p = resolve_home_dir() / "local" / "config.json"
+        if cfg_p.is_file():
+            try:
+                cfg = json.loads(cfg_p.read_text(encoding="utf-8-sig"))
+                if isinstance(cfg, Mapping):
+                    for item in (cfg.get("active_overlays") or ()):
+                        s = str(item).strip()
+                        if s:
+                            cand = Path(s)
+                            paths.append(cand if cand.is_absolute() else (cfg_p.parent / cand))
+            except (OSError, ValueError):
+                pass
+    merged: Dict[str, Any] = {}
+    for fp in paths:
+        if not fp.is_file():
+            continue
+        try:
+            raw = json.loads(fp.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(raw, Mapping):
+            continue
+        for k, v in raw.items():
+            if k == "blacklist_rules":
+                if isinstance(v, list):
+                    existing = merged.get("blacklist_rules")
+                    merged["blacklist_rules"] = (list(existing) if isinstance(existing, list) else []) + list(v)
+            elif k == "domain_overrides" and isinstance(v, Mapping):
+                doms = dict(merged.get("domain_overrides") or {}) if isinstance(merged.get("domain_overrides"), Mapping) else {}
+                for dk, dv in v.items():
+                    if isinstance(dv, Mapping) and isinstance(doms.get(dk), Mapping):
+                        comb = dict(doms[dk])
+                        for fk, fv in dv.items():
+                            if fk == "forbidden_terms" and isinstance(fv, list):
+                                prev_ft = list(comb.get("forbidden_terms") or ()) if isinstance(comb.get("forbidden_terms"), list) else []
+                                comb["forbidden_terms"] = list(dict.fromkeys(prev_ft + list(fv)))
+                            else:
+                                comb[fk] = fv
+                        doms[dk] = comb
+                    else:
+                        doms[dk] = dict(dv) if isinstance(dv, Mapping) else dv
+                merged["domain_overrides"] = doms
+            else:
+                merged[k] = v
+    return merged
 
 
 def load_manifest() -> Dict[str, Any]:

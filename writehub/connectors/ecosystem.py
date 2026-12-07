@@ -42,6 +42,11 @@ def _validate_loopback(url: str) -> str:
     return f"http://{p.netloc}"
 
 
+def _is_non_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    eff = getattr(ip, "ipv4_mapped", None) or ip
+    return (not eff.is_global) or eff.is_private or eff.is_loopback or eff.is_link_local or eff.is_reserved or eff.is_multicast or eff.is_unspecified
+
+
 def _validate_public_http_url(url: str) -> str:
     u = (url or "").strip()
     if not re.match(r"^https?://", u, re.I) or any(ch.isspace() for ch in u):
@@ -52,8 +57,8 @@ def _validate_public_http_url(url: str) -> str:
         raise ValueError("Loopback/local URLs are rejected by SSRF guard.")
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
-            raise ValueError("Private/loopback IP URLs are rejected by SSRF guard.")
+        if _is_non_public_ip(ip):
+            raise ValueError("Private/CGNAT/loopback IP URLs are rejected by SSRF guard.")
     except ValueError as exc:
         if "SSRF" in str(exc):
             raise
@@ -65,8 +70,8 @@ def _validate_public_http_url(url: str) -> str:
             raise ValueError(f"Host resolved to no addresses (SSRF guard): {host}")
         for info in infos:
             rip = ipaddress.ip_address(info[4][0])
-            if rip.is_private or rip.is_loopback or rip.is_link_local or rip.is_reserved or rip.is_multicast or rip.is_unspecified:
-                raise ValueError(f"Host '{host}' resolved to private/loopback IP (rejected by SSRF guard).")
+            if _is_non_public_ip(rip):
+                raise ValueError(f"Host '{host}' resolved to non-public/CGNAT/loopback IP (rejected by SSRF guard).")
     return u
 
 
@@ -98,17 +103,23 @@ def probe_ecosystem(*, check_live_http: bool = False) -> Dict[str, Any]:
 
     if check_live_http and get_slot_provider("collab_hub") != "disabled":
         ch_url = str(os.environ.get("WRITEHUB_COLLAB_HUB_URL") or hints.get("collab_hub_url") or "http://127.0.0.1:5290").strip()
+        out["collab_hub"]["live_http"] = False
         try:
             base = _validate_loopback(ch_url)
             opener = urllib.request.build_opener(_NoRedirect())
-            with opener.open(f"{base}/health", timeout=1.5) as resp:
-                data = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
-                out["collab_hub"]["live_http"] = True
-                out["collab_hub"]["live_version"] = str(data.get("version") or "")
-                out["collab_hub"]["status"] = "ready"
-                out["collab_hub"]["available"] = True
-        except (ValueError, urllib.error.URLError, TimeoutError, OSError):
-            out["collab_hub"]["live_http"] = False
+            for hpath in ("/api/health", "/health"):
+                try:
+                    with opener.open(f"{base}{hpath}", timeout=1.5) as resp:
+                        data = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
+                        out["collab_hub"]["live_http"] = True
+                        out["collab_hub"]["live_version"] = str(data.get("version") or "")
+                        out["collab_hub"]["status"] = "ready"
+                        out["collab_hub"]["available"] = True
+                        break
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                    continue
+        except ValueError:
+            pass
 
     ready_count = sum(1 for v in out.values() if v.get("available"))
     return {"ok": True, "status": "ok", "ready_count": ready_count, "total": len(out), "siblings": out}
@@ -125,7 +136,7 @@ def search_web_wsc(query: str, *, limit: int = 6, timeout_sec: float = 25.0) -> 
         q = " " + q
     lim = max(1, int(limit))
     for bin_name, argv_fn in (
-        ("wsc", lambda exe: [exe, "search", q, "--limit", str(lim), "--json"]),
+        ("wsc", lambda exe: [exe, "search", q]),
         ("agent-reach", lambda exe: [exe, "search", q, "--limit", str(lim)]),
     ):
         exe = find_binary(bin_name)
@@ -193,12 +204,15 @@ def request_collab_status(*, server_url: str = "", timeout_sec: float = 2.0) -> 
     except ValueError as exc:
         return {"ok": False, "status": "error", "error": str(exc)}
     opener = urllib.request.build_opener(_NoRedirect())
-    try:
-        with opener.open(f"{base}/health", timeout=timeout_sec) as resp:
-            data = json.loads(resp.read(131072).decode("utf-8", errors="replace"))
-            return {"ok": True, "status": "ok", "endpoint": base, "health": data}
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        return {"ok": False, "status": "unavailable", "endpoint": base, "error": str(exc)}
+    last_err = ""
+    for hpath in ("/api/health", "/health"):
+        try:
+            with opener.open(f"{base}{hpath}", timeout=timeout_sec) as resp:
+                data = json.loads(resp.read(131072).decode("utf-8", errors="replace"))
+                return {"ok": True, "status": "ok", "endpoint": f"{base}{hpath}", "health": data}
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            last_err = str(exc)
+    return {"ok": False, "status": "unavailable", "endpoint": base, "error": last_err}
 
 
 def _discover_anchor_wheel_files(extra_paths: Sequence[Path] = ()) -> List[Path]:
@@ -210,9 +224,12 @@ def _discover_anchor_wheel_files(extra_paths: Sequence[Path] = ()) -> List[Path]
     if hints.get("anchor_wheel_path"):
         cands.append(Path(str(hints["anchor_wheel_path"])))
     home = resolve_home_dir()
+    user_home = Path.home()
     cands.extend([
         home / "local" / "RECENT_USER_EDITS.md",
         home / "local" / "anchor-wheel" / "RECENT_USER_EDITS.md",
+        user_home / ".gemini" / "antigravity" / "sidecar_data" / "agy-anchor-wheel" / "anchor_wheel" / "data" / "edit_history" / "RECENT_USER_EDITS.md",
+        user_home / ".gemini" / "config" / "plugins" / "agy-anchor-wheel" / "data" / "edit_history" / "RECENT_USER_EDITS.md",
     ])
     found: List[Path] = []
     for p in cands:

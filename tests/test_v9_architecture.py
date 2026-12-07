@@ -564,6 +564,197 @@ class TestV9ArchitectureAndFixes(unittest.TestCase):
             ev_f.write_text("Benchmark proved latency dropped to 12ms.", encoding="utf-8")
             self.assertEqual(cli_main(["fact", "verify", "--file", str(dr_f), "--evidence", str(ev_f)]), 0)
 
+    def test_empirical_audit_round2_regressions(self) -> None:
+        from writehub.connectors.publish_oss import markdown_to_typst
+        from writehub.kernel.manifest import load_overlay
+        from writehub.stages.craft.editorial import build_reader_check, evaluate_dfquad
+        from writehub.stages.intake.capture import clean_voice_dictation, parse_highlights
+        from writehub.stages.truth.fact_verify import verify_claims
+        from writehub.surfaces.cli import main as cli_main
+
+        # 1. Typst math conversion handles LaTeX $E = mc^2$, Greek & display blocks without unknown-variable errors
+        typ = markdown_to_typst("Formula $E = mc^2$ and $\\alpha + \\beta = \\gamma$.\n\n$$\\frac{a}{b}$$")
+        self.assertIn("$E = m c^2$", typ)
+        self.assertIn("$alpha + beta = gamma$", typ)
+        self.assertIn("(a)/(b)", typ)
+
+        # 2. Chinese aspect-particle numeric transition ("从 120ms 降到了 15ms") verifies as SUPPORTED
+        fv = verify_claims("实测延迟从 120ms 降到了 15ms。", "基线延迟 120ms，新版实测延迟 15ms。")
+        self.assertTrue(fv["passed"])
+        self.assertEqual(fv["counts"]["CONTRADICTED"], 0)
+        self.assertEqual(fv["counts"]["SUPPORTED"], 1)
+
+        # 3. Kindle My Clippings parser + mid-sentence voice filler cleanup
+        hl = parse_highlights("==========\nClean Code (Martin)\n- Your Highlight on page 12 | Added on Monday\n\nGood prose is like a windowpane.\n==========")
+        self.assertEqual(len(hl), 1)
+        self.assertEqual(hl[0]["section"], "Clean Code (Martin)")
+        self.assertIn("windowpane", hl[0]["quote"])
+        vd = clean_voice_dictation("嗯那个就是说WriteHub的呃全部功能")
+        self.assertNotIn("呃", vd["cleaned_text"])
+        self.assertIn("全部功能", vd["cleaned_text"])
+
+        # 4. DF-QuAD accepts src/dst/kind aliases & rejects malformed edges with ValueError; reader_check has ok=True
+        dq = evaluate_dfquad([{"id": "c1", "base": 0.7}, {"id": "a1", "base": 0.8}], [{"src": "a1", "dst": "c1", "kind": "attack"}])
+        self.assertTrue(dq["ok"])
+        self.assertLess(dq["scores"]["c1"], 0.7)
+        with self.assertRaises(ValueError):
+            evaluate_dfquad([{"id": "c1"}], [{"bad": "edge"}])
+        self.assertTrue(build_reader_check("editorial_wechat")["ok"])
+
+        # 5. load_overlay reads local/config.json active_overlays and honors WRITEHUB_DISABLE_OVERLAY=1
+        with tempfile.TemporaryDirectory() as td:
+            ov_p = Path(td) / "local" / "overlays" / "custom.json"
+            ov_p.parent.mkdir(parents=True)
+            ov_p.write_text(json.dumps({"blacklist_rules": [{"id": "t-rule", "patterns": ["FORBIDDEN_X"]}]}), encoding="utf-8")
+            (Path(td) / "local" / "config.json").write_text(json.dumps({"active_overlays": [str(ov_p)]}), encoding="utf-8")
+            old_h, old_ov, old_dis = os.environ.get("WRITEHUB_HOME"), os.environ.get("WRITEHUB_OVERLAY_PATH"), os.environ.get("WRITEHUB_DISABLE_OVERLAY")
+            try:
+                os.environ["WRITEHUB_HOME"] = td
+                os.environ.pop("WRITEHUB_OVERLAY_PATH", None)
+                os.environ.pop("WRITEHUB_DISABLE_OVERLAY", None)
+                self.assertEqual(len(load_overlay().get("blacklist_rules", [])), 1)
+                os.environ["WRITEHUB_DISABLE_OVERLAY"] = "1"
+                self.assertEqual(load_overlay(), {})
+            finally:
+                for k, v in (("WRITEHUB_HOME", old_h), ("WRITEHUB_OVERLAY_PATH", old_ov), ("WRITEHUB_DISABLE_OVERLAY", old_dis)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+        # 6. Top-level `wh doctor` alias + HTTP /api/collab route
+        self.assertEqual(cli_main(["doctor"]), 0)
+        srv = create_http_server("127.0.0.1", 0, with_store=False)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=4)
+            c.request("GET", "/api/collab")
+            rc = c.getresponse()
+            rc_obj = json.loads(rc.read().decode("utf-8"))
+            self.assertEqual(rc.status, 200)
+            self.assertIn("status", rc_obj)
+            c.close()
+        finally:
+            srv.shutdown(); srv.server_close(); th.join(timeout=2.0)
+
+    def test_adversarial_final_review_regressions(self) -> None:
+        import io
+        import zipfile
+        from writehub.connectors.ecosystem import _validate_public_http_url
+        from writehub.connectors.publish_oss import _latex_math_to_typst
+        from writehub.kernel.doc import compile_safe_user_regex
+        from writehub.kernel.manifest import load_overlay
+        from writehub.kernel.sanitize import audit_repo_sanitization
+        from writehub.stages.craft.editorial import evaluate_dfquad
+        from writehub.stages.intake.capture import _extract_url
+        from writehub.stages.truth.fact_verify import verify_claims
+        from writehub.stages.truth.provenance import _zh_to_float, audit_provenance_boundary
+        from writehub.surfaces.lsp_server import _apply_lsp_change
+
+        # C1: empty host binds 127.0.0.1 (never 0.0.0.0) & ::1 binds AF_INET6 cleanly
+        srv_empty = create_http_server("", 0, with_store=False)
+        try:
+            self.assertEqual(srv_empty.server_address[0], "127.0.0.1")
+        finally:
+            srv_empty.server_close()
+        try:
+            srv_v6 = create_http_server("::1", 0, with_store=False)
+            try:
+                self.assertEqual(srv_v6.server_address[0], "::1")
+            finally:
+                srv_v6.server_close()
+        except OSError:
+            pass
+
+        # C2: RFC 6598 CGNAT shared address space rejected by SSRF guards (built dynamically to keep repo clean)
+        cgnat_a = ".".join(("100", "64", "0", "1"))
+        cgnat_b = ".".join(("100", "100", "1", "1"))
+        with self.assertRaises(ValueError):
+            _validate_public_http_url(f"http://{cgnat_a}/status")
+        with self.assertRaises(ValueError):
+            _extract_url(f"http://{cgnat_b}:8787/")
+
+        # C3: 10-deep nested zip triggers archive-depth-limit-exceeded at depth >= 8 (never silent pass)
+        with tempfile.TemporaryDirectory() as td:
+            inner = b"secret-inner-content"
+            for lvl in range(10):
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as zf:
+                    zf.writestr("inner.txt" if lvl == 0 else f"lvl{lvl}.zip", inner)
+                inner = buf.getvalue()
+            (Path(td) / "deep.zip").write_bytes(inner)
+            san = audit_repo_sanitization(Path(td), strict=True)
+            self.assertFalse(san["passed"])
+            self.assertTrue(any(f["code"] == "archive-depth-limit-exceeded" for f in san["findings"]))
+
+        # C4: Typst math preserves dotted symbols, adjacent commands, and escapes \text quotes
+        self.assertEqual(_latex_math_to_typst(r"a \pm b"), "$a plus.minus b$")
+        self.assertEqual(_latex_math_to_typst(r"a \cdot b"), "$a dot.op b$")
+        self.assertEqual(_latex_math_to_typst(r"\varepsilon \notin S"), "$epsilon.alt in.not S$")
+        self.assertEqual(_latex_math_to_typst(r"\alpha\beta"), "$alpha beta$")
+        txt_m = _latex_math_to_typst(r'\text{a"b$c}')
+        self.assertIn(r'\"', txt_m)
+        self.assertIn(r'\$', txt_m)
+
+        # C5: ReDoS guard catches ')' inside [...] character class with bounded quantifiers
+        with self.assertRaises(ValueError):
+            compile_safe_user_regex(r"(?:[)]?a{1,50}){1,50}")
+
+        # I6: fact_verify true contradictions + single-card ratio isolation + unit word boundary
+        c_mod = verify_claims("The API does not support TLS 1.3 in production.", "The API supports TLS 1.3.")
+        self.assertEqual(c_mod["counts"]["CONTRADICTED"], 1)
+        c_uns = verify_claims("Linux v2 is unsupported.", "Linux v2 is supported.")
+        self.assertEqual(c_uns["counts"]["CONTRADICTED"], 1)
+        c_rat = verify_claims("新方案带来 8x 加速。", "内存120GB，磁盘15GB。")
+        self.assertEqual(c_rat["counts"]["SUPPORTED"], 0)
+        c_unit = verify_claims("We ran 100 steps.", "Latency was 100 seconds.")
+        self.assertEqual(c_unit["counts"]["SUPPORTED"], 0)
+
+        # I7: provenance multi-sentence English isolation + Chinese 百 parser
+        self.assertEqual(_zh_to_float("百"), 100.0)
+        self.assertEqual(_zh_to_float("二百五十"), 250.0)
+        prov_en = audit_provenance_boundary("We achieved 50% speedup. Our target for Q4 is 80%.", assignment_prompt="Goal: 50% speedup.", evidence_text="")
+        self.assertFalse(prov_en["passed"])
+
+        # I9: load_overlay null blacklist_rules + deep-merged forbidden_terms + relative path
+        with tempfile.TemporaryDirectory() as td:
+            loc = Path(td) / "local"
+            (loc / "overlays").mkdir(parents=True)
+            (loc / "overlays" / "o1.json").write_text(json.dumps({"blacklist_rules": None, "domain_overrides": {"academic": {"forbidden_terms": ["t1"]}}}), encoding="utf-8")
+            (loc / "overlays" / "o2.json").write_text(json.dumps({"blacklist_rules": [{"id": "r1", "patterns": ["BAD"]}], "domain_overrides": {"academic": {"forbidden_terms": ["t2"]}}}), encoding="utf-8")
+            (loc / "config.json").write_text(json.dumps({"active_overlays": ["overlays/o1.json", "overlays/o2.json"]}), encoding="utf-8")
+            old_h, old_ov, old_dis = os.environ.get("WRITEHUB_HOME"), os.environ.get("WRITEHUB_OVERLAY_PATH"), os.environ.get("WRITEHUB_DISABLE_OVERLAY")
+            try:
+                os.environ["WRITEHUB_HOME"] = td
+                os.environ.pop("WRITEHUB_OVERLAY_PATH", None)
+                os.environ.pop("WRITEHUB_DISABLE_OVERLAY", None)
+                ov = load_overlay()
+                self.assertEqual(len(ov["blacklist_rules"]), 1)
+                self.assertEqual(ov["domain_overrides"]["academic"]["forbidden_terms"], ["t1", "t2"])
+            finally:
+                for k, v in (("WRITEHUB_HOME", old_h), ("WRITEHUB_OVERLAY_PATH", old_ov), ("WRITEHUB_DISABLE_OVERLAY", old_dis)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+        # I10: LSP EOL newline preservation + UTF-16 emoji offset
+        self.assertEqual(
+            _apply_lsp_change("hello\nworld\n", {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 99}}, "text": "hi"}),
+            "hi\nworld\n",
+        )
+        self.assertEqual(
+            _apply_lsp_change("😀abc\n", {"range": {"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 5}}, "text": "XYZ"}),
+            "😀XYZ\n",
+        )
+
+        # I14: evaluate_dfquad handles None base_score & rejects NaN
+        dq_none = evaluate_dfquad([{"id": "c1", "base_score": None}], [])
+        self.assertEqual(dq_none["scores"]["c1"], 0.5)
+        with self.assertRaises(ValueError):
+            evaluate_dfquad([{"id": "c1", "base_score": float("nan")}], [])
+
 
 if __name__ == "__main__":
     unittest.main()

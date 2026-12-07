@@ -371,6 +371,7 @@ _UNBOUNDED_QUANT_RE = re.compile(r"(?<!\\)(?:[*+]|\{\d+,\s*\})")
 def _has_nested_quantified_group(p: str) -> bool:
     stack: List[bool] = []
     esc = False
+    in_class = False
     i = 0
     n = len(p)
     while i < n:
@@ -379,6 +380,11 @@ def _has_nested_quantified_group(p: str) -> bool:
             esc = False
         elif ch == "\\":
             esc = True
+        elif in_class:
+            if ch == "]":
+                in_class = False
+        elif ch == "[":
+            in_class = True
         elif ch == "(":
             if stack:
                 stack[-1] = True

@@ -15,6 +15,61 @@ from .registry import find_binary, run_subprocess, validate_safe_token
 
 _TYP_ESC_RE = re.compile(r"([#$*_`<>@\\])")
 _INLINE_MATH_RE = re.compile(r"\$(?!\s)(?:[^$\n#]{0,180}[\\^_{}=<>+\-*/][^$\n#]{0,180}|[A-Za-z][^$\n#]{0,40}?|\d+(?:\.\d+)?)(?<!\s)\$(?!\d)")
+_LATEX_MATH_CMD_MAP: Dict[str, str] = {
+    "alpha": "alpha", "beta": "beta", "gamma": "gamma", "delta": "delta", "epsilon": "epsilon",
+    "varepsilon": "epsilon.alt", "zeta": "zeta", "eta": "eta", "theta": "theta", "iota": "iota",
+    "kappa": "kappa", "lambda": "lambda", "mu": "mu", "nu": "nu", "xi": "xi", "pi": "pi",
+    "rho": "rho", "sigma": "sigma", "tau": "tau", "upsilon": "upsilon", "phi": "phi", "chi": "chi",
+    "psi": "psi", "omega": "omega", "Gamma": "Gamma", "Delta": "Delta", "Theta": "Theta",
+    "Lambda": "Lambda", "Xi": "Xi", "Pi": "Pi", "Sigma": "Sigma", "Phi": "Phi", "Psi": "Psi", "Omega": "Omega",
+    "times": "times", "cdot": "dot.op", "pm": "plus.minus", "mp": "minus.plus",
+    "le": "<=", "leq": "<=", "ge": ">=", "geq": ">=", "neq": "!=", "ne": "!=",
+    "approx": "approx", "equiv": "equiv", "infty": "infinity", "partial": "diff", "nabla": "nabla",
+    "sum": "sum", "prod": "product", "int": "integral", "to": "->", "rightarrow": "->", "leftarrow": "<-",
+    "Rightarrow": "=>", "forall": "forall", "exists": "exists", "in": "in", "notin": "in.not",
+    "subset": "subset", "subseteq": "subset.eq", "cup": "union", "cap": "sect",
+    "sin": "sin", "cos": "cos", "tan": "tan", "log": "log", "ln": "ln", "exp": "exp",
+    "lim": "lim", "max": "max", "min": "min", "sup": "sup", "inf": "inf", "det": "det",
+}
+_TYPST_KNOWN_MATH_WORDS = frozenset(_LATEX_MATH_CMD_MAP.values()) | frozenset({"sqrt", "frac", "dif", "diff", "vec", "hat", "bar", "dot", "tilde", "bold", "italic", "upright", "cal", "bb"})
+
+
+def _latex_math_to_typst(expr: str, *, display: bool = False) -> str:
+    """Convert Markdown LaTeX math into valid Typst math (using tylax t2l when complex LaTeX remains)."""
+    inner = (expr or "").strip()
+    if not inner:
+        return "$ $" if display else "$$"
+    def _esc_str(val: str) -> str:
+        return val.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+    # Fast deterministic conversion for common formulas ($E = mc^2$, \alpha, \frac, \sqrt, \text)
+    s = re.sub(r"\\text\s*\{([^{}]*)\}", lambda m: f'"{_esc_str(m.group(1))}"', inner)
+    s = re.sub(r"\\(?:mathrm|operatorname)\s*\{([^{}]*)\}", lambda m: f'upright("{_esc_str(m.group(1))}")', s)
+    s = re.sub(r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"(\1)/(\2)", s)
+    s = re.sub(r"\\sqrt\s*\{([^{}]+)\}", r"sqrt(\1)", s)
+    s = re.sub(r"\\([A-Za-z]+)", lambda m: f" {_LATEX_MATH_CMD_MAP[m.group(1)]} " if m.group(1) in _LATEX_MATH_CMD_MAP else m.group(0), s)
+    if re.search(r"\\[A-Za-z]+", s):
+        # Delegate complex LaTeX math to installed scipenai/tylax (`t2l -d l2t`) when available.
+        from .convert_oss import convert_tylax
+        wrapped = f"$${inner}$$" if display else f"${inner}$"
+        res = convert_tylax(wrapped, direction="l2t", full_document=False)
+        if res.get("ok") and res.get("text", "").strip():
+            body_lns = [ln for ln in res["text"].splitlines() if not ln.lstrip().startswith("#set ")]
+            cand = "\n".join(body_lns).strip()
+            if cand:
+                return cand
+        s = re.sub(r"\\([A-Za-z]+)", r' "\1" ', s)
+    # Convert LaTeX braces _{...} / ^{...} -> _(...) / ^(...)
+    s = re.sub(r"([_^])\{([^{}]+)\}", r"\1(\2)", s)
+    # Space implicit multi-letter products like `mc` -> `m c` while preserving dotted Typst symbols (`plus.minus`, `dot.op`, `in.not`) & known math words
+    def _split_ident(m: re.Match[str]) -> str:
+        w = m.group(0)
+        if w in _TYPST_KNOWN_MATH_WORDS or "." in w or len(w) <= 1:
+            return w
+        return " ".join(w)
+    parts = re.split(r'("(?:[^"\\]|\\.)*")', s)
+    norm_parts = [p if (p.startswith('"') and p.endswith('"')) else re.sub(r"\b[A-Za-z]+(?:\.[A-Za-z]+)+\b|\b[A-Za-z]{2,}\b", _split_ident, p) for p in parts]
+    typ_inner = re.sub(r" {2,}", " ", "".join(norm_parts)).strip()
+    return f"$ {typ_inner} $" if display else f"${typ_inner}$"
 WENYAN_THEMES = ("default", "lapis", "phycat", "orangeheart", "rainbow", "maize", "purple", "pie")
 
 _TYPST_PREAMBLES: Dict[str, str] = {
@@ -58,7 +113,7 @@ def _esc_typst(raw: str) -> str:
     pos = 0
     for m in _INLINE_MATH_RE.finditer(cleaned):
         out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos : m.start()]))
-        out.append(m.group(0))
+        out.append(_latex_math_to_typst(m.group(0)[1:-1], display=False))
         pos = m.end()
     out.append(_TYP_ESC_RE.sub(r"\\\1", cleaned[pos:]))
     return "".join(out)
@@ -139,6 +194,8 @@ def markdown_to_typst(
                 else:
                     lines.append("- " + _md_inline_to_typst(st[2:].strip()))
             lines.append("")
+        elif s.startswith("$$") and s.endswith("$$") and len(s) > 4:
+            lines.append(_latex_math_to_typst(s[2:-2], display=True) + "\n")
         elif s.startswith(">"):
             q = " ".join(ln.lstrip("> ").strip() for ln in s.splitlines())
             lines.append(f'#block(inset: 10pt, stroke: (left: 2pt + rgb("#B85A3A")), fill: rgb("#FAF8F4"))[{_md_inline_to_typst(q)}]\n')
@@ -302,8 +359,8 @@ def render_wenyan(
 
     src = markdown_text or ""
     if src.lstrip().startswith("---"):
-        # Strip non-http(s) cover: lines from user-supplied frontmatter to prevent local file disclosure in wenyan.
-        src = re.sub(r"(?im)^cover\s*:\s*(?!['\"]?https?://).*$", "", src)
+        # Strip any frontmatter cover: lines (incl. indented/multiline) to prevent local file or loopback SSRF in wenyan.
+        src = re.sub(r"(?im)^[ \t]*cover\s*:.*(?:\r?\n[ \t]+.*)*", "", src)
     if (title or cover) and not src.lstrip().startswith("---"):
         fm_lines = ["---"]
         if title:
@@ -312,7 +369,11 @@ def render_wenyan(
         if cover:
             c = re.sub(r"[\r\n\"']", "", cover).strip()
             if c.startswith(("https://", "http://")):
-                fm_lines.append(f'cover: "{c}"')
+                from .ecosystem import _validate_public_http_url
+                try:
+                    fm_lines.append(f'cover: "{_validate_public_http_url(c)}"')
+                except ValueError:
+                    pass
         src = "\n".join(fm_lines + ["---", "", src])
     with tempfile.TemporaryDirectory() as tmp:
         in_md = Path(tmp) / "article.md"

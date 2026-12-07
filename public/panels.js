@@ -111,7 +111,7 @@
       ifr.className = "preview-frame";
       ifr.setAttribute("sandbox", "");
       ifr.setAttribute("referrerpolicy", "no-referrer");
-      ifr.srcdoc = String(payload || "");
+      ifr.srcdoc = String(payload || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
       host.appendChild(ifr);
     } else if (kind === "img_list") {
       (payload || []).forEach(function (src) {

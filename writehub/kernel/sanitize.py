@@ -6,7 +6,7 @@ import io
 import re
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _SKIP_DIRS = frozenset({
     ".git", "__pycache__", ".venv", "venv", "node_modules", "local",
@@ -138,7 +138,10 @@ def audit_repo_sanitization(
             if zi.is_dir():
                 continue
             ip, isuf, mpath = Path(zi.filename), Path(zi.filename).suffix.lower(), f"{pfx}!/{zi.filename}"
-            if isuf in _ARCH_EXTS and depth < 8:
+            if isuf in _ARCH_EXTS:
+                if depth >= 8:
+                    findings.append({"code": "archive-depth-limit-exceeded", "severity": "blocking", "file": mpath, "line": 1, "excerpt": f"Nested archive depth >= 8 ({ip.name[:40]})"})
+                    continue
                 try:
                     raw_nested = _read_zip_bounded(zf, zi, mpath)
                     if raw_nested is None:

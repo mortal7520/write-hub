@@ -111,7 +111,7 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
         findings.append({"code": "repo-missing", "severity": "blocking", "path": str(root), "message": f"Directory does not exist: {root}"})
         return {"ok": False, "passed": False, "strict": strict, "hard_caps_enforced": False, "python_files": 0, "max_file_loc": 0, "loc_breakdown": {}, "total_loc": 0, "agents_md_bytes": 0, "findings_count": len(findings), "findings": findings}
     graph: Dict[str, Set[str]] = {}
-    pkg_dir = (root / "writehub") if (root / "writehub").is_dir() else (Path(__file__).resolve().parents[1] if (root / "modules.json").is_file() else None)
+    pkg_dir = (root / "writehub") if (root / "writehub").is_dir() else (Path(__file__).resolve().parents[1] if root.name == "_bundled" and (root / "modules.json").is_file() else None)
     pkg_base = root if (root / "writehub").is_dir() else (pkg_dir.parent if pkg_dir is not None else root)
     py_files = sorted(pkg_dir.rglob("*.py")) if (pkg_dir is not None and pkg_dir.is_dir()) else []
 
@@ -248,9 +248,10 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
                 if fp.suffix == ".html" and _INLINE_STYLE_RE.search(txt):
                     findings.append({"code": "public-inline-style", "severity": "blocking", "file": rel})
                 if fp.suffix == ".html":
-                    for ref in re.findall(r"""(?:src|href)=["']([^"':#?]+)["']""", txt):
-                        if not ref.startswith(("http://", "https://", "data:", "/")) and not (pub_dir / ref).is_file():
-                            findings.append({"code": "public-missing-asset", "severity": "blocking", "file": rel, "asset": ref})
+                    for ref in re.findall(r"""(?:src|href)=["']([^"':#]+)["']""", txt):
+                        ref_path = ref.split("?", 1)[0]
+                        if ref_path and not ref_path.startswith(("http://", "https://", "data:", "/")) and not (pub_dir / ref_path).is_file():
+                            findings.append({"code": "public-missing-asset", "severity": "blocking", "file": rel, "asset": ref_path})
                 if fp.suffix == ".js" and node_exe:
                     try:
                         chk = subprocess.run([node_exe, "--check", str(fp)], capture_output=True, text=True, timeout=10)

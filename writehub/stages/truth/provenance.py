@@ -41,15 +41,41 @@ def _zh_to_float(raw: str) -> Optional[float]:
         return float(s)
     except ValueError:
         pass
-    if s == "十":
-        return 10.0
-    if "十" in s:
-        a, b = s.split("十", 1)
-        tens = _ZH_DIGITS.get(a, 1) if a else 1
-        ones = _ZH_DIGITS.get(b, 0) if b else 0
-        return float(tens * 10 + ones)
-    if s in _ZH_DIGITS:
-        return float(_ZH_DIGITS[s])
+    if not s:
+        return None
+    total = 0
+    rem = s
+    if "百" in rem:
+        h_part, rem = rem.split("百", 1)
+        if not h_part:
+            total += 100
+        elif h_part in _ZH_DIGITS:
+            total += _ZH_DIGITS[h_part] * 100
+        else:
+            return None
+        if not rem:
+            return float(total)
+        if rem.startswith("零"):
+            rem = rem[1:]
+        elif len(rem) == 1 and rem in _ZH_DIGITS:
+            return float(total + _ZH_DIGITS[rem] * 10)
+    if "十" in rem:
+        a, b = rem.split("十", 1)
+        if a:
+            if a not in _ZH_DIGITS:
+                return None
+            tens = _ZH_DIGITS[a]
+        else:
+            tens = 1
+        if b:
+            if b not in _ZH_DIGITS:
+                return None
+            ones = _ZH_DIGITS[b]
+        else:
+            ones = 0
+        return float(total + tens * 10 + ones)
+    if rem in _ZH_DIGITS:
+        return float(total + _ZH_DIGITS[rem])
     return None
 
 
@@ -90,7 +116,7 @@ def _matches_any(q: Mapping[str, Any], pool: Sequence[Mapping[str, Any]]) -> boo
 
 def _split_sentences(text: str) -> List[Tuple[int, int, str]]:
     out: List[Tuple[int, int, str]] = []
-    for m in re.finditer(r"[^。！？!?\n]+(?:[。！？!?]|$)", text or ""):
+    for m in re.finditer(r"(?:[^。！？!?\n.]|\.(?!\s|$))+(?:[。！？!?]|\.(?=\s|$)|$)", text or ""):
         raw = m.group(0)
         s = raw.strip()
         if s:

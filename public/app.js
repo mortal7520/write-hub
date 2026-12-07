@@ -36,7 +36,8 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scenes));
       localStorage.setItem(SNAP_KEY, JSON.stringify(state.snapshots));
     } catch (_e) {
-      if (resultsHost && window.WHPanels) {
+      if (resultsHost && window.WHPanels && !state.quotaWarned) {
+        state.quotaWarned = true;
         resultsHost.insertBefore(window.WHPanels.makeCard("warn", "Local Storage Quota Full", "Browser localStorage quota reached; export Markdown (.md) or trim old snapshots to avoid losing edits."), resultsHost.firstChild);
       }
     }
@@ -121,13 +122,14 @@
       return null;
     }
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
+    var timeoutMs = (path === "/api/publish" || path === "/api/audit") ? 45000 : 25000;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
     try {
       var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
       if (ctrl) opts.signal = ctrl.signal;
       var resp = await fetch(path, opts);
       var data = await resp.json();
-      if (!resp.ok || (data && (data.error || (data.ok === false && path !== "/api/doctor")))) {
+      if (!resp.ok || (data && (data.error || (data.ok === false && path !== "/api/doctor" && path !== "/api/collab")))) {
         window.WHPanels.clear(resultsHost);
         var hdr = "Error" + (resp.ok ? "" : " (" + resp.status + ")");
         resultsHost.appendChild(window.WHPanels.makeCard("err", hdr, (data && (data.error || data.status)) || resp.statusText));
@@ -136,7 +138,7 @@
       return data;
     } catch (err) {
       window.WHPanels.clear(resultsHost);
-      resultsHost.appendChild(window.WHPanels.makeCard("err", "Request Failed", err && err.name === "AbortError" ? "Request timed out after 25s." : String(err && err.message ? err.message : err)));
+      resultsHost.appendChild(window.WHPanels.makeCard("err", "Request Failed", err && err.name === "AbortError" ? ("Request timed out after " + Math.round(timeoutMs / 1000) + "s.") : String(err && err.message ? err.message : err)));
       return null;
     } finally {
       if (timer) clearTimeout(timer);
@@ -353,6 +355,47 @@
         resultsHost.appendChild(window.WHPanels.makeCard("ok", "Reverse De-Spin", "Commitments: " + (ds.commitments || []).length + "\nUnbacked Hype: " + (ds.unbacked_promises || []).length + "\nOmissions: " + (ds.omissions || []).length));
         (ds.pushback_questions || []).forEach(function (q) { resultsHost.appendChild(window.WHPanels.makeCard("warn", "Pushback Question", q)); });
       }
+    } else if (act === "recon") {
+      var topic = titleInput.value || ($("promptInput") ? $("promptInput").value : "") || text.slice(0, 120);
+      var rc = await api("/api/intake", { action: "recon", topic: topic, domain_id: dom, exemplars: [] }, act);
+      if (rc) {
+        window.WHPanels.clear(resultsHost);
+        var ws = rc.work_study || {};
+        var moves = (ws.moves || []).map(function (m) {
+          if (typeof m === "string") return "- " + m;
+          var lbl = m.move || m.pattern || m.name || "move";
+          var detail = m.excerpt || m.rationale || "";
+          return "- [" + lbl + (m.line ? " L" + m.line : "") + "] " + detail;
+        }).join("\n");
+        var note = ws.evidence_isolation_note || "Exemplars calibrate craft/rhythm only; NEVER ground author claims.";
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "Task Recon (" + (rc.profile_id || dom) + ")", "Role: " + (rc.source_role || "exemplar") + " | Live search: " + (rc.live_search_status || "offline") + "\n" + note + (moves ? "\n" + moves : "")));
+      }
+    } else if (act === "collab_status") {
+      var cs = await api("/api/collab", null, act);
+      if (cs) {
+        window.WHPanels.clear(resultsHost);
+        var ch = cs.health || {};
+        resultsHost.appendChild(window.WHPanels.makeCard(cs.ok ? "ok" : "warn", "CollabHub Bridge (:5290)", "Status: " + (cs.status || "unknown") + (ch.version ? " | Version: " + ch.version : "") + (cs.endpoint ? "\nEndpoint: " + cs.endpoint : "") + (cs.error ? "\n" + cs.error : "")));
+      }
+    } else if (act === "dynamic_rubric") {
+      var dr = await api("/api/editorial", { action: "dynamic_rubric", text: text, domain_id: dom }, act);
+      if (dr) {
+        window.WHPanels.clear(resultsHost);
+        var facts = dr.draft_facts || {};
+        var summary = (dr.philosophy || "Non-hardcoded calibration") +
+          "\nHard thresholds: " + String(Boolean(dr.hard_thresholds_applied)) +
+          " | Sent mean: " + (facts.sentence_mean !== undefined ? facts.sentence_mean : 0) +
+          " | Sent CV: " + (facts.sentence_cv !== undefined ? facts.sentence_cv : 0) +
+          " | Avg para: " + (facts.avg_para_chars !== undefined ? facts.avg_para_chars : 0) +
+          " | Dialogue spans: " + (facts.dialogue_spans || 0);
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "Dynamic Rubric (" + (dr.profile_id || dom) + ")", summary));
+      }
+    } else if (act === "reader_check") {
+      var rch = await api("/api/editorial", { action: "reader_check", domain_id: dom, evidence_text: $("evidenceInput") ? $("evidenceInput").value : "", assignment_prompt: $("promptInput") ? $("promptInput").value : "" }, act);
+      if (rch) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("ok", "Reader Check (" + (rch.profile_id || dom) + ")", (rch.questions_for_author || []).map(function (q, i) { return (i + 1) + ". " + q; }).join("\n") + "\n\n" + (rch.boundary_note || "")));
+      }
     } else if (act === "doctor") {
       var doc = await api("/api/doctor", null, act);
       if (doc) window.WHPanels.renderDoctor(resultsHost, doc);
@@ -452,12 +495,18 @@
   $("exportMdBtn").addEventListener("click", function () {
     downloadText("# " + (titleInput.value || "Draft") + "\n\n" + (editor.value || ""), (titleInput.value || "draft") + ".md", "text/markdown;charset=utf-8");
   });
+  function refreshStats() {
+    $("wordStats").textContent = editor.value.length + " chars";
+    saveScenes();
+    renderScenes();
+  }
+
   $("kbSearchBtn").addEventListener("click", async function () {
     var q = $("kbQueryInput").value.trim();
     var r = await api("/api/kb", { action: "query", query: q }, "kb_query");
     if (r) window.WHPanels.renderKB($("kbResults"), r.hits || [], function (h) {
       editor.value += "\n\n> [" + (h.rel_path || h.slug) + "] " + (h.excerpt || "").slice(0, 200) + "\n";
-      saveScenes();
+      refreshStats();
     });
   });
   $("kbGraphBtn").addEventListener("click", async function () {
@@ -481,7 +530,7 @@
       return;
     }
     editor.value = editor.value.slice(0, state.pendingDiff.start) + state.pendingDiff.after + editor.value.slice(state.pendingDiff.end);
-    saveScenes();
+    refreshStats();
     closeDiff();
   });
   $("learnDiffBtn").addEventListener("click", async function () {
@@ -489,7 +538,7 @@
     if (editor.value !== state.pendingDiff.snapshot) { closeDiff(); return; }
     var d = state.pendingDiff;
     editor.value = editor.value.slice(0, d.start) + d.after + editor.value.slice(d.end);
-    saveScenes();
+    refreshStats();
     await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value, rationale: "studio-accept" });
     closeDiff();
     if (!cipherDrawer.classList.contains("hidden")) refreshCipherRules();
@@ -507,11 +556,10 @@
   editor.addEventListener("input", function (ev) {
     if (ev.inputType === "insertFromPaste") state.pastedChars += (ev.data || "").length || 20;
     else state.humanChars += Math.max(1, (ev.data || "").length);
-    $("wordStats").textContent = editor.value.length + " chars";
     updateAuthorship();
-    saveScenes();
+    refreshStats();
   });
-  titleInput.addEventListener("input", saveScenes);
+  titleInput.addEventListener("input", function () { saveScenes(); renderScenes(); });
 
   loadScenes();
   syncEditor();

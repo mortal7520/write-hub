@@ -345,9 +345,9 @@ def run_english_oss_lint(
     mod_sig = "1" if is_module_enabled("connectors.lint_oss") else "0"
     dict_sig = ""
     for dp in (
-        resolve_home_dir() / "local" / "user-dictionary.txt",
-        resolve_home_dir() / "local" / "vale.ini",
-        (project_dir / ".writehub-dict.txt") if project_dir is not None else None,
+        resolve_home_dir() / "local" / ".harper-dictionary.txt",
+        resolve_home_dir() / "local" / "vale" / ".vale.ini",
+        (project_dir / ".harper-dictionary.txt") if project_dir is not None else None,
     ):
         if dp is not None and dp.is_file():
             try:

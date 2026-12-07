@@ -143,11 +143,17 @@ def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
 def run_all_evals(*, strict: bool = True) -> Dict[str, Any]:
     # Public gold evals must run deterministically independent of machine-local personal overlays.
     prev_ov = os.environ.pop("WRITEHUB_OVERLAY_PATH", None)
+    prev_dis = os.environ.get("WRITEHUB_DISABLE_OVERLAY")
+    os.environ["WRITEHUB_DISABLE_OVERLAY"] = "1"
     try:
         return _run_all_evals_inner(strict=strict)
     finally:
         if prev_ov is not None:
             os.environ["WRITEHUB_OVERLAY_PATH"] = prev_ov
+        if prev_dis is None:
+            os.environ.pop("WRITEHUB_DISABLE_OVERLAY", None)
+        else:
+            os.environ["WRITEHUB_DISABLE_OVERLAY"] = prev_dis
 
 
 def _run_all_evals_inner(*, strict: bool = True) -> Dict[str, Any]:

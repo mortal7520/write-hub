@@ -26,6 +26,7 @@ def _safe_mcp_err(exc: Exception, http_confined: bool) -> str:
 HTTP_FORBIDDEN_ARGS = frozenset({
     "out_path", "out_dir", "out_png", "out_wav", "out_json", "csv_path", "kb_dir", "base_dir", "repo_dir", "markdown_file",
     "execute_local", "execute_ffmpeg", "execute_tts", "confirm_draftbox", "allow_live_tools", "allow_live", "online_links", "use_qmd",
+    "verify_live", "verify_live_cite",
     "cover", "server_url", "model_path", "raw_typst", "allow_local_files", "spec", "custom_bib_index", "custom_index", "extra_paths",
 })
 
@@ -124,9 +125,9 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, 
         if act == "swap":
             return swap_slot_provider(a["slot"], a["provider"])
         if act == "arch_audit":
-            return run_arch_audit(strict=bool(a.get("strict", True)))
+            return run_arch_audit(strict=coerce_bool(a.get("strict"), True))
         if act == "sanitize":
-            return audit_repo_sanitization(asset_path().parent if asset_path().is_file() else asset_path(), strict=bool(a.get("strict", True)))
+            return audit_repo_sanitization(asset_path().parent if asset_path().is_file() else asset_path(), strict=coerce_bool(a.get("strict"), True))
         if act == "memory_search" and svc.store:
             return {"ok": True, "memories": svc.store.search_memories(a.get("query", ""), limit=int(a.get("limit", 8)))}
         if act == "memory_upsert" and svc.store:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import json
 import sys
 from typing import Any, BinaryIO, Dict, List, Mapping, Optional
@@ -29,7 +30,19 @@ def _to_lsp_diagnostics(findings: List[Mapping[str, Any]]) -> List[Dict[str, Any
     return out
 
 
-_DOC_BUFFERS: Dict[str, str] = {}
+_DOC_BUFFERS: "OrderedDict[str, str]" = OrderedDict()
+_MAX_DOC_BUFFERS = 256
+
+
+def _utf16_col_to_py_idx(line_body: str, utf16_col: int) -> int:
+    if utf16_col <= 0:
+        return 0
+    units = 0
+    for idx, ch in enumerate(line_body):
+        if units >= utf16_col:
+            return idx
+        units += 2 if ord(ch) > 0xFFFF else 1
+    return len(line_body)
 
 
 def _apply_lsp_change(doc: str, change: Mapping[str, Any]) -> str:
@@ -38,15 +51,26 @@ def _apply_lsp_change(doc: str, change: Mapping[str, Any]) -> str:
     if not isinstance(rng, Mapping):
         return new_text
     lines = doc.splitlines(keepends=True)
+
     def _pos_to_offset(pos: Mapping[str, Any]) -> int:
         ln = max(0, int(pos.get("line") or 0))
         ch = max(0, int(pos.get("character") or 0))
         if ln >= len(lines):
             return len(doc)
-        return sum(len(x) for x in lines[:ln]) + min(ch, len(lines[ln]))
+        line_full = lines[ln]
+        line_body = line_full.rstrip("\r\n")
+        return sum(len(x) for x in lines[:ln]) + _utf16_col_to_py_idx(line_body, ch)
+
     s = _pos_to_offset(rng.get("start") or {})
     e = _pos_to_offset(rng.get("end") or {})
     return doc[:s] + new_text + doc[max(s, e) :]
+
+
+def _set_doc_buffer(uri: str, text: str) -> None:
+    _DOC_BUFFERS[uri] = text
+    _DOC_BUFFERS.move_to_end(uri)
+    while len(_DOC_BUFFERS) > _MAX_DOC_BUFFERS:
+        _DOC_BUFFERS.popitem(last=False)
 
 
 def handle_lsp_message(msg: Mapping[str, Any], *, service: Optional[WriteHubService] = None, use_oss: bool = True) -> List[Dict[str, Any]]:
@@ -93,7 +117,7 @@ def handle_lsp_message(msg: Mapping[str, Any], *, service: Optional[WriteHubServ
         elif isinstance(params.get("text"), str):
             text, has_text = params["text"], True
         if has_text:
-            _DOC_BUFFERS[uri] = text
+            _set_doc_buffer(uri, text)
             rep = svc.lint(text, "everyday_bilingual", use_oss=use_oss)
             return [{
                 "jsonrpc": "2.0",
@@ -142,7 +166,12 @@ def run_unified_lsp(*, use_oss: bool = True) -> int:
             break
         if msg.get("method") == "exit":
             break
-        for resp in handle_lsp_message(msg, service=svc, use_oss=use_oss):
+        try:
+            resps = handle_lsp_message(msg, service=svc, use_oss=use_oss)
+        except Exception as exc:
+            rid = msg.get("id")
+            resps = [{"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": f"{type(exc).__name__}: {exc}"}}] if rid is not None else []
+        for resp in resps:
             _write_lsp_frame(outp, resp)
     return 0
 

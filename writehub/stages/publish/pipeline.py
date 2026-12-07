@@ -85,7 +85,7 @@ def publish_document(
     if f == "loss_audit":
         return audit_weavon_loss(text, from_fmt=kw.get("from_fmt", "markdown"), to_fmt=kw.get("to_fmt", "docx"))
     if f in ("card", "svg_card", "svg_png"):
-        want_png = f == "svg_png" or coerce_bool(kw.get("rasterize_png"), False)
+        want_png = f == "svg_png" or coerce_bool(kw.get("rasterize_png"), False) or bool(out_p and out_p.suffix.lower() == ".png")
         png_out = Path(kw["out_png"]) if kw.get("out_png") else (out_p if (want_png and out_p and out_p.suffix.lower() == ".png") else None)
         svg_out = None if (png_out is not None and png_out == out_p) else out_p
         return render_svg_card(kw.get("title", "Card"), text, footer=kw.get("footer", f"WriteHub v{__version__}"), ratio=kw.get("ratio", "3:4"), out_path=svg_out, rasterize_png=want_png, out_png=png_out)

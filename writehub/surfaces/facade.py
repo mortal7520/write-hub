@@ -244,14 +244,14 @@ class WriteHubService:
                 title=kw.get("title", ""),
                 tags=kw.get("tags") or (),
                 source_url=kw.get("source_url", ""),
-                allow_live_tools=bool(kw.get("allow_live_tools", False)),
+                allow_live_tools=coerce_bool(kw.get("allow_live_tools"), False),
             )
         if act == "recon":
             return run_task_recon(
                 kw.get("topic") or kw.get("text", ""),
                 domain_id=kw.get("domain_id", "everyday_bilingual"),
                 exemplars=kw.get("exemplars") or (),
-                allow_live=bool(kw.get("allow_live", False)),
+                allow_live=coerce_bool(kw.get("allow_live"), False),
                 limit=int(kw.get("limit", 5)),
             )
         if act == "work_study":
@@ -286,17 +286,17 @@ class WriteHubService:
             ev_txt = kw.get("evidence_text", "")
             kb = Path(kw["kb_dir"]) if kw.get("kb_dir") else (default_kb_dir() if not str(ev_txt).strip() else None)
             kb_fn = query_kb if is_module_enabled("stages.knowledge") else None
-            return verify_claims(kw.get("text", ""), ev_txt, kb_dir=kb, store=self.store, kb_query_fn=kb_fn, scope_keywords=kw.get("scope_keywords") or (), use_local_llm=bool(kw.get("use_local_llm", False)))
+            return verify_claims(kw.get("text", ""), ev_txt, kb_dir=kb, store=self.store, kb_query_fn=kb_fn, scope_keywords=kw.get("scope_keywords") or (), use_local_llm=coerce_bool(kw.get("use_local_llm"), False))
         if act == "provenance":
             return audit_provenance_boundary(kw.get("text", ""), assignment_prompt=kw.get("assignment_prompt", ""), evidence_text=kw.get("evidence_text", ""), domain_id=kw.get("domain_id", "everyday_bilingual"))
         if act == "cite":
-            return verify_bibliography(kw.get("bib_text") or kw.get("text", ""), custom_index=kw.get("custom_index"), verify_live=bool(kw.get("verify_live", False)), store=self.store)
+            return verify_bibliography(kw.get("bib_text") or kw.get("text", ""), custom_index=kw.get("custom_index"), verify_live=coerce_bool(kw.get("verify_live"), False), store=self.store)
         if act == "load_retractions":
             if self.store is None:
                 return {"ok": False, "error": "Store disabled"}
             return load_retraction_watch_csv(Path(kw["csv_path"]), self.store)
         if act == "bind":
-            return compile_data_bound_prose(kw.get("text", ""), base_dir=Path(kw["base_dir"]), strict=bool(kw.get("strict", True)))
+            return compile_data_bound_prose(kw.get("text", ""), base_dir=Path(kw["base_dir"]), strict=coerce_bool(kw.get("strict"), True))
         if act == "drift":
             return check_bound_prose_drift(kw.get("rendered_text", ""), kw.get("bindings") or (), base_dir=Path(kw["base_dir"]))
         if act == "disagreement":
@@ -395,7 +395,7 @@ class WriteHubService:
         kb_d = Path(kw["kb_dir"]) if kw.get("kb_dir") else default_kb_dir()
         act = (action or "query").strip().lower()
         if act == "query":
-            return query_kb(kb_d, kw.get("query", ""), limit=int(kw.get("limit", 6)), store=self.store, use_qmd=bool(kw.get("use_qmd", False)))
+            return query_kb(kb_d, kw.get("query", ""), limit=int(kw.get("limit", 6)), store=self.store, use_qmd=coerce_bool(kw.get("use_qmd"), False))
         if act == "ingest":
             return ingest_note(kb_d, title=kw.get("title", "Note"), content=kw.get("content", ""), source_url=kw.get("source_url", ""), tags=kw.get("tags") or (), store=self.store)
         if act == "reindex":
@@ -437,15 +437,15 @@ class WriteHubService:
         if act == "local_llm":
             return call_local_llm(kw.get("text", ""), system=kw.get("system", "You are a precise technical editor."), server_url=kw.get("server_url", ""), model=kw.get("model", "local"))
         if act == "read_aloud":
-            return read_aloud_proof(kw.get("text", ""), out_wav=Path(kw["out_wav"]) if kw.get("out_wav") else None, execute_tts=bool(kw.get("execute_tts", False)))
+            return read_aloud_proof(kw.get("text", ""), out_wav=Path(kw["out_wav"]) if kw.get("out_wav") else None, execute_tts=coerce_bool(kw.get("execute_tts"), False))
         if act == "pareto":
             dom = kw.get("domain_id", "everyday_bilingual")
             return pareto_rank_candidates(kw.get("candidates") or (), evidence_text=kw.get("evidence_text", ""), reference_voice=kw.get("reference_voice", ""), lint_fn=lambda t: self.lint(t, dom, use_oss=False))
         if act == "gepa":
             dom = kw.get("domain_id", "everyday_bilingual")
-            return run_gepa_evolution(kw.get("text", ""), evidence_text=kw.get("evidence_text", ""), reference_voice=kw.get("reference_voice", ""), lint_fn=lambda t: self.lint(t, dom, use_oss=False), rounds=int(kw.get("rounds", 2)), use_local_llm=bool(kw.get("use_local_llm", False)))
+            return run_gepa_evolution(kw.get("text", ""), evidence_text=kw.get("evidence_text", ""), reference_voice=kw.get("reference_voice", ""), lint_fn=lambda t: self.lint(t, dom, use_oss=False), rounds=int(kw.get("rounds", 2)), use_local_llm=coerce_bool(kw.get("use_local_llm"), False))
         if act == "av_timeline":
-            return build_av_timeline(kw.get("text", ""), title=kw.get("title", "Segment"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, execute_ffmpeg=bool(kw.get("execute_ffmpeg", False)))
+            return build_av_timeline(kw.get("text", ""), title=kw.get("title", "Segment"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, execute_ffmpeg=coerce_bool(kw.get("execute_ffmpeg"), False))
         raise ValueError(f"Unknown gpu action: {action}")
 
     def manuscript_audit(self, root_dir: Path, domain_id: str = "technical_doc", *, max_files: Optional[int] = None) -> Dict[str, Any]:

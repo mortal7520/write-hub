@@ -5,7 +5,8 @@
     "ai_tells": [
       {"id": "cn-ai-persona", "severity": "blocking", "pattern": "作为一名(?:人工智能|AI)(?:语言)?模型", "message": "Detected raw AI assistant self-reference."},
       {"id": "cn-ai-filler", "severity": "review_required", "pattern": "(?:值得注意的是|总而言之|综上所述|毫无疑问|不难发现|由此可见)", "message": "Stock LLM filler transition."},
-      {"id": "cn-ai-deep-dive", "severity": "review_required", "pattern": "我将为您进行深入的剖析", "message": "Stock AI assistant framing phrase."}
+      {"id": "cn-ai-deep-dive", "severity": "review_required", "pattern": "我将为您进行深入的剖析", "message": "Stock AI assistant framing phrase."},
+      {"id": "cn-forbidden-middot", "severity": "review_required", "pattern": "[\\u00b7\\u30fb]", "message": "Avoid decorative middle dot (U+00B7/U+30FB) in CJK copy; use plain spacing, slash, or punctuation instead."}
     ],
     "en_hype": [
       {"id": "en-hype-slop", "severity": "review_required", "pattern": "\\b(?:delve into|game-?changing|paradigm shift|serves as a testament|seamless integration|unlock the full potential)\\b", "flags": "i", "message": "Overused AI launch hype cliché."}

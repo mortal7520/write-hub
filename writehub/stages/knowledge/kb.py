@@ -6,6 +6,7 @@ import datetime as _dt
 import hashlib
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -84,7 +85,7 @@ def ingest_note(
     line = f"- [[{slug}]] (`{rel}`) - {clean_title}"
     existing = idx_path.read_text(encoding="utf-8") if idx_path.is_file() else "# Knowledge Base Index\n\n"
     if f"- [[{slug}]] (" not in existing:
-        tmp_idx = root / f".index.{os.getpid()}.tmp"
+        tmp_idx = root / f".index.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
         tmp_idx.write_text(existing.rstrip() + "\n" + line + "\n", encoding="utf-8", newline="\n")
         os.replace(tmp_idx, idx_path)
     if store is not None:
@@ -117,7 +118,7 @@ def reindex_kb(kb_dir: Path, store: WriteHubStore) -> Dict[str, Any]:
 def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteHubStore] = None, use_qmd: bool = False) -> Dict[str, Any]:
     """Search KB via optional tobi/qmd hybrid search, SQLite FTS5, or bounded CJK+Latin scan."""
     if not is_module_enabled("stages.knowledge"):
-        return {"ok": False, "status": "module_detached", "module": "engines.kb", "query": query, "hits": [], "error": "engines.kb is detached"}
+        return {"ok": False, "status": "module_detached", "module": "stages.knowledge", "query": query, "hits": [], "error": "stages.knowledge is detached"}
     q_clean = (query or "").strip()
     if use_qmd and q_clean and not q_clean.startswith("-") and (qmd := find_binary("qmd")):
         res = run_subprocess([qmd, "search", "--json", "-n", str(max(1, int(limit))), "--", q_clean], timeout_sec=12.0)
@@ -162,7 +163,7 @@ def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteH
 def lint_kb(kb_dir: Path) -> Dict[str, Any]:
     """Karpathy LLM-Wiki lint: broken [[wikilinks]], orphan notes & cross-note numeric contradictions."""
     if not is_module_enabled("stages.knowledge"):
-        return {"ok": False, "status": "module_detached", "module": "engines.kb", "passed": True, "notes_count": 0, "issues": [], "error": "engines.kb is detached"}
+        return {"ok": False, "status": "module_detached", "module": "stages.knowledge", "passed": True, "notes_count": 0, "issues": [], "error": "stages.knowledge is detached"}
     root = Path(kb_dir).resolve()
     if not root.is_dir():
         return {"ok": True, "passed": True, "notes_count": 0, "issues": []}
@@ -197,7 +198,7 @@ def lint_kb(kb_dir: Path) -> Dict[str, Any]:
 def expand_partials(text: str, kb_dir: Path, *, _seen: Optional[Set[Path]] = None, _depth: int = 0, _budget: Optional[List[int]] = None) -> Dict[str, Any]:
     """Antora-style single-source transclusion: expand {{include:partials/foo.md}} safely with depth<=8 & 2MiB budget."""
     if not is_module_enabled("stages.knowledge"):
-        return {"ok": False, "status": "module_detached", "module": "engines.kb", "text": text or "", "included": [], "missing": [], "error": "engines.kb is detached"}
+        return {"ok": False, "status": "module_detached", "module": "stages.knowledge", "text": text or "", "included": [], "missing": [], "error": "stages.knowledge is detached"}
     if _depth > 8:
         return {"ok": False, "error": "Include depth exceeded maximum (8).", "text": text or "", "included": [], "missing": []}
     root = Path(kb_dir).resolve()
@@ -316,7 +317,7 @@ def check_docs_drift(repo_dir: Path, *, glossary_pairs: Sequence[Tuple[str, str]
 def build_kb_graph(kb_dir: Path, *, stale_days: int = 90) -> Dict[str, Any]:
     """Build Karpathy LLM-Wiki knowledge graph: duplicate-stem-safe backlinks, hubs, orphans, stale notes & raw/."""
     if not is_module_enabled("stages.knowledge"):
-        return {"ok": False, "status": "module_detached", "module": "engines.kb", "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}, "error": "engines.kb is detached"}
+        return {"ok": False, "status": "module_detached", "module": "stages.knowledge", "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}, "error": "stages.knowledge is detached"}
     root = Path(kb_dir).resolve()
     if not root.is_dir():
         return {"ok": True, "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}}
@@ -354,11 +355,11 @@ def build_kb_graph(kb_dir: Path, *, stale_days: int = 90) -> Dict[str, Any]:
                     stale.append({"file": rel, "last_date": m_dt.group(1)})
             except ValueError:
                 pass
-    hubs = sorted(({"file": r, "in_degree": len(b), "out_degree": len(outbound.get(r, ())), "backlinks": b[:10]} for r, b in backlinks.items()), key=lambda x: (-x["in_degree"], -x["out_degree"], x["file"]))
+    hubs = sorted(({"file": r, "in_degree": len(b), "out_degree": len(outbound.get(r, ())), "backlinks": b} for r, b in backlinks.items()), key=lambda x: (-x["in_degree"], -x["out_degree"], x["file"]))
     orphans = [r for r, b in backlinks.items() if not b and not r.lower().endswith("index.md")]
     unlinked_raw = [r for r in orphans if r.startswith("raw/")]
     edges_count = sum(len(v) for v in backlinks.values())
-    return {"ok": True, "notes_count": len(files), "edges_count": edges_count, "hubs": hubs[:15], "orphans": orphans[:40], "stale_notes": stale[:40], "unlinked_raw": unlinked_raw[:30], "backlinks": {k: v for k, v in backlinks.items() if v}}
+    return {"ok": True, "notes_count": len(files), "edges_count": edges_count, "hubs": hubs, "orphans": orphans, "stale_notes": stale, "unlinked_raw": unlinked_raw, "backlinks": {k: v for k, v in backlinks.items() if v}}
 
 
 __all__ = [

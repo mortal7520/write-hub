@@ -16,11 +16,11 @@ from ...kernel.store import WriteHubStore
 _BIND_RE = re.compile(r"\{\{\s*(csv|json|kv)\s*:\s*([^#}\s]+)#([^}]+)\}\}")
 _NUM_RE = re.compile(
     r"(?:(?P<pre_cur>[€$¥£])\s*)?(?:(?<![A-Za-z0-9])(?P<sign>[+-]))?(?P<num>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
-    r"\s*(?P<unit>%|％|ms|us|s|sec|秒|min|分钟|hr|小时|x|倍|万|亿|KB|MB|GB|TB|EUR|USD|CNY|元|美元|users?|人|nodes?|个节点)?",
+    r"\s*(?P<unit>%|％|(?:ms|us|seconds?|sec|minutes?|min|hours?|hr|KB|MB|GB|TB|EUR|USD|CNY|users?|nodes?|s|x)(?![A-Za-z])|秒|分钟|小时|倍|万|亿|元|美元|人|个节点)?",
     re.I,
 )
 _HTTP_NUM_RE = re.compile(r"\bHTTP\s+(\d{3})\b", re.I)
-_NEG_RE = re.compile(r"(?:未|并非|没有|不支持|禁止|不能|无法|失败率|(?<![零无])宕机|\b(?:not|no(?!-op)|never|cannot|can't|without|unsupported|fails? to|does not|did not|failure)\b)", re.I)
+_NEG_RE = re.compile(r"(?:未|并非|没有|不支持|禁止|不能|无法|失败率|(?<![零无未不没])宕机|\b(?:not|no(?!-op)|never|cannot|can't|without|unsupported|fails? to|does not|did not|failure)\b)", re.I)
 _POS_ANT_PAIRS: Tuple[Tuple[re.Pattern[str], re.Pattern[str]], ...] = (
     (re.compile(r"(?:通过率|成功率|pass(?:ed)?\s+rate)", re.I), re.compile(r"(?:失败率|错误率|fail(?:ure)?\s+rate)", re.I)),
     (re.compile(r"(?:零宕机|无宕机|zero\s+downtime)", re.I), re.compile(r"(?:导致.{0,6}宕机|节点宕机|outage|downtime)", re.I)),
@@ -36,8 +36,9 @@ _TOK_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{1,}|[\u4e00-\u9fff]{2,}")
 _STOP = frozenset({"the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "into", "our", "your", "in", "on", "of", "to", "is", "an", "a", "我们", "这个", "那个", "可以", "进行", "通过"})
 
 _UNIT_MAP: Dict[str, Tuple[str, float]] = {
-    "us": ("time_s", 1e-6), "ms": ("time_s", 1e-3), "s": ("time_s", 1.0), "sec": ("time_s", 1.0), "秒": ("time_s", 1.0),
-    "min": ("time_s", 60.0), "分钟": ("time_s", 60.0), "hr": ("time_s", 3600.0), "小时": ("time_s", 3600.0),
+    "us": ("time_s", 1e-6), "ms": ("time_s", 1e-3), "s": ("time_s", 1.0), "sec": ("time_s", 1.0), "second": ("time_s", 1.0), "seconds": ("time_s", 1.0), "秒": ("time_s", 1.0),
+    "min": ("time_s", 60.0), "minute": ("time_s", 60.0), "minutes": ("time_s", 60.0), "分钟": ("time_s", 60.0),
+    "hr": ("time_s", 3600.0), "hour": ("time_s", 3600.0), "hours": ("time_s", 3600.0), "小时": ("time_s", 3600.0),
     "kb": ("bytes", 1024.0), "mb": ("bytes", 1024.0 ** 2), "gb": ("bytes", 1024.0 ** 3), "tb": ("bytes", 1024.0 ** 4),
     "%": ("ratio", 0.01), "％": ("ratio", 0.01), "万": ("count", 1e4), "亿": ("count", 1e8),
     "x": ("mult", 1.0), "倍": ("mult", 1.0),
@@ -124,17 +125,26 @@ def _nums_match(cn: Mapping[str, Any], ev_nums: Sequence[Mapping[str, Any]], rat
     return False
 
 
+_STANDALONE_NEG_STEMS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("unsupported", ("support",)),
+    ("failure", ("pass", "succeed", "success", "ok")),
+    ("宕机", ("正常", "稳定", "运行", "可用", "零宕机", "无宕机")),
+)
+
+
 def _negated_scope_overlaps(neg_seg: str, other_seg: str) -> bool:
-    """Return True only when the predicate/object immediately negated in neg_seg actually appears in other_seg."""
+    """Return True when the predicate/object negated in neg_seg actually appears in other_seg."""
     other_low = other_seg.lower()
     other_toks = _tokens(other_seg)
     for m in _NEG_RE.finditer(neg_seg):
-        tail = re.split(r"[，,。！？!?;；]", neg_seg[m.end() : m.end() + 40], maxsplit=1)[0]
+        neg_word = m.group(0).strip().lower()
+        tail = re.split(r"[，,。！？!?;；]|\b(?:in|on|at|for|during|under|when|while|with|by)\b", neg_seg[m.end() : m.end() + 40], maxsplit=1, flags=re.I)[0]
         tail_toks = _tokens(tail)
         if not tail_toks:
+            for nw, stems in _STANDALONE_NEG_STEMS:
+                if nw in neg_word and any(st in other_low for st in stems):
+                    return True
             continue
-        # If the negated clause names a specific object/entity (e.g. 'support Windows' vs 'supports Linux'),
-        # every distinguishing noun/token in the negated clause must match (stem-prefix match for drop/dropped).
         matched = 0
         for tk in tail_toks:
             if tk in other_toks or (len(tk) >= 4 and tk[:4] in other_low):
@@ -155,7 +165,10 @@ def _polarity_conflict(claim_seg: str, ev_seg: str) -> bool:
     return _negated_scope_overlaps(claim_seg, ev_seg) if c_neg else _negated_scope_overlaps(ev_seg, claim_seg)
 
 
-_TRANSITION_NUM_RE = re.compile(r"(?:(?:from|从)\s*\d+(?:[.,]\d+)?\s*[A-Za-z%％]*\s*(?:to|至|降到|降至|升至|提升至|缩短至)\s*\d+|between\s+\d+\s+and\s+\d+)", re.I)
+_TRANSITION_NUM_RE = re.compile(
+    r"(?:(?:from|从)\s*\d+(?:[.,]\d+)?\s*[A-Za-z%％]*\s*(?:to|至|降到|降至|降低到|降低至|下降到|下降至|升至|升到|上升到|上升至|提升至|提升到|增长到|增长至|缩短至|缩短到)了?\s*\d+|between\s+\d+\s+and\s+\d+)",
+    re.I,
+)
 _APPOSITIVE_RATIO_RE = re.compile(r"^(?:an?\s+|约|高达|带来|实现|即)?\d+(?:\.\d+)?\s*(?:x|倍)\b", re.I)
 
 
@@ -266,8 +279,8 @@ def verify_claims(
                 if ov > best_score:
                     best_score, best = ov, card
             if best is None or best_score < 0.25:
-                # Try numeric-anchored card lookup only if exact unit/number matches within a single card (never cross-card ratio brute-force)
-                matched_card = next((c for c in ev_cards if c_nums and any(_nums_match(cn, c["nums"], c["nums"]) is True for cn in c_nums)), None)
+                # Try direct numeric-anchored card lookup only on exact same-unit match (never synthesize ratios without topic overlap)
+                matched_card = next((c for c in ev_cards if c_nums and any(_nums_match(cn, c["nums"], ()) is True for cn in c_nums)), None)
                 if matched_card is not None:
                     best = matched_card
                 else:

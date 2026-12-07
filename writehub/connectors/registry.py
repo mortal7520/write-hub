@@ -103,6 +103,7 @@ def run_subprocess(
             if _CMD_META_RE.search(arg):
                 return {"status": "error", "returncode": -1, "stdout": "", "stderr": "Rejected unsafe shell metacharacter for Windows .cmd shim."}
     eff_env = ({**os.environ, **{str(k): str(v) for k, v in env.items()}} if env else None)
+    cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
     try:
         proc = subprocess.run(
             argv,
@@ -115,6 +116,7 @@ def run_subprocess(
             timeout=timeout_sec,
             cwd=str(cwd) if cwd else None,
             env=eff_env,
+            creationflags=cflags,
             check=False,
         )
         return {

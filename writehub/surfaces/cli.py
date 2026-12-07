@@ -105,6 +105,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pm.add_argument("value", nargs="?", default="")
     pm.add_argument("--json", action="store_true", default=True)
 
+    pd = sub.add_parser("doctor"); pd.add_argument("--live", action="store_true"); pd.add_argument("--json", action="store_true", default=True)
+
     ps = sub.add_parser("serve"); ps.add_argument("--host", default="127.0.0.1"); ps.add_argument("--port", type=int, default=5292)
     sub.add_parser("mcp")
     sub.add_parser("tui")
@@ -144,16 +146,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
     if a.cmd == "hook":
         return emit_hook_cli(a.event)
-    if a.cmd == "arch-audit":
-        res = run_arch_audit(Path(a.path) if a.path else repo_root(), strict=a.strict)
-        _emit(res); return 0 if res["passed"] else 1
-    if a.cmd == "sanitize":
-        res = audit_repo_sanitization(Path(a.path), strict=a.strict)
-        _emit(res); return 0 if res["passed"] else 1
-    if a.cmd == "eval":
-        from evals.run_evals import run_all_evals
-        res = run_all_evals(strict=a.strict)
-        _emit(res); return 0 if res["passed"] else 1
+    if a.cmd in ("arch-audit", "sanitize", "eval"):
+        try:
+            if a.cmd == "arch-audit":
+                res = run_arch_audit(Path(a.path) if a.path else repo_root(), strict=a.strict)
+            elif a.cmd == "sanitize":
+                res = audit_repo_sanitization(Path(a.path), strict=a.strict)
+            else:
+                from evals.run_evals import run_all_evals
+                res = run_all_evals(strict=a.strict)
+            _emit(res); return 0 if res.get("passed") else 1
+        except (OSError, ValueError, KeyError, PermissionError, TypeError, AttributeError, ImportError) as exc:
+            _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+            return 1
 
     svc = WriteHubService(with_store=a.cmd not in ("bench", "manuscript"))
     try:
@@ -168,6 +173,8 @@ def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
         res = svc.bench(a.iterations, include_oss=a.oss); _emit(res); return 0 if res["passed"] else 1
     if a.cmd == "manuscript":
         res = svc.manuscript_audit(Path(a.path), a.domain, max_files=a.max_files); _emit(res); return 0 if res["passed"] else 1
+    if a.cmd == "doctor":
+        res = svc.doctor(check_live_http=a.live); _emit(res); return 0 if res["ok"] else 1
     if a.cmd == "module":
         if a.action == "list":
             res = verify_modules(emit_receipt=False)
@@ -199,21 +206,24 @@ def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
         res = svc.intake(a.action, topic=a.topic or txt, text=txt, source=txt or a.topic, domain_id=a.domain, intent=a.intent, audience=a.audience, recipe_id=a.recipe_id, assignment_prompt=_read_or_text(a.prompt), exemplars=[_read_or_text(x) for x in a.exemplar], allow_live=a.live, allow_live_tools=a.live, target_words=a.target_words)
         _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "fact":
+        if a.action == "load_retractions":
+            if not a.csv_path:
+                _emit({"ok": False, "error": "--csv-path is required for load_retractions"}); return 1
+            res = svc.fact(a.action, csv_path=a.csv_path)
+            _emit(res); return 0 if res.get("ok") else 1
         txt = _read_text(a.text, a.file)
-        if a.action == "load_retractions" and not a.csv_path:
-            _emit({"ok": False, "error": "--csv-path is required for load_retractions"}); return 1
         bindings = _load_json_arg(a.bindings) if a.bindings else ()
         summaries = _load_json_arg(a.summaries) if a.summaries else ()
         res = svc.fact(a.action, text=txt, bib_text=txt, source_text=txt, rendered_text=txt, evidence_text=_read_or_text(a.evidence), assignment_prompt=_read_or_text(a.prompt), domain_id=a.domain, base_dir=a.base_dir, verify_live=a.live_cite, use_local_llm=a.local_llm, csv_path=a.csv_path, bindings=bindings, summaries=summaries)
         _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
     if a.cmd == "editorial":
-        txt = _read_text(a.text, a.file)
+        txt = "" if (a.action in ("dfquad", "reader_check") and a.text is None and not a.file) else _read_text(a.text, a.file)
         nodes = _load_json_arg(a.nodes) if a.nodes else ()
         edges = _load_json_arg(a.edges) if a.edges else ()
         res = svc.editorial(a.action, text=txt, draft_a=txt, draft_b=_read_or_text(a.draft_b), evidence_text=_read_or_text(a.evidence), domain_id=a.domain, exemplars=[_read_or_text(x) for x in a.exemplar], model_family=a.model_family, playbook=a.playbook, persona=a.persona, nodes=nodes, edges=edges, iterations=a.iterations, target_words=a.target_words, use_local_llm=a.local_llm)
         _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
     if a.cmd == "narrative":
-        txt = _read_text(a.text, a.file)
+        txt = "" if (a.action in ("arc_plan", "char_card") and a.text is None and not a.file) else _read_text(a.text, a.file)
         chs = [c.strip() for c in txt.split("\n---\n") if c.strip()]
         rchanges = _load_json_arg(a.rule_changes) if a.rule_changes else ()
         secrets = _load_json_arg(a.secrets) if a.secrets else ()
@@ -226,7 +236,7 @@ def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
         res = svc.kb(a.action, kb_dir=a.kb_dir or None, repo_dir=a.repo_dir or None, query=a.query, title=a.title, content=txt, text=txt, anchors_markdown=txt, rel_paths=a.rel_path, use_qmd=a.use_qmd, stale_days=a.stale_days)
         _emit(res); return 0 if res.get("passed", res.get("ok", True)) else 1
     if a.cmd == "publish":
-        tpl = a.template or (a.theme if a.format.startswith("typst") and a.theme != "default" else "default")
+        tpl = a.template or (a.theme if (a.format in ("pdf", "svg") or a.format.startswith("typst")) and a.theme != "default" else "default")
         pub_kw = {
             "title": a.title, "out_path": a.out or None, "out_png": a.out_png or None,
             "markdown_file": a.markdown_file or a.file or "",
@@ -240,7 +250,8 @@ def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
             pub_kw["from_fmt"] = a.from_fmt
         if a.to_fmt:
             pub_kw["to_fmt"] = a.to_fmt
-        res = svc.publish(a.format, _read_text(a.text, a.file), **pub_kw)
+        pub_txt = "" if (a.format == "wenyan_publish" and a.text is None and not a.file) else _read_text(a.text, a.file)
+        res = svc.publish(a.format, pub_txt, **pub_kw)
         _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "draftbox":
         res = svc.draftbox(a.title, _read_text(a.text, a.file), target=a.target, out_dir=a.out_dir or None, execute_local=a.execute_local); _emit(res); return 0 if res.get("ok") else 1
@@ -248,9 +259,9 @@ def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
         res = svc.telemetry(a.action, doc_id=a.doc_id, platform=a.platform, metrics=_load_json_arg(a.metrics) or {}, comments=_load_json_arg(a.comments) or [])
         _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "gpu":
-        txt = _read_text(a.text, a.file)
+        txt = "" if (a.action == "pareto" and a.candidates and a.text is None and not a.file) else _read_text(a.text, a.file)
         cands = _load_json_arg(a.candidates) if a.candidates else ([c.strip() for c in txt.split("\n---\n") if c.strip()] if a.action == "pareto" else ())
-        res = svc.gpu(a.action, text=txt, domain_id=a.domain, candidates=cands, evidence_text=a.evidence, rounds=a.rounds, use_local_llm=a.local_llm, out_dir=a.out_dir or None, out_wav=a.out_wav or None, execute_ffmpeg=a.execute_ffmpeg, execute_tts=a.execute_tts)
+        res = svc.gpu(a.action, text=txt, domain_id=a.domain, candidates=cands, evidence_text=_read_or_text(a.evidence), rounds=a.rounds, use_local_llm=a.local_llm, out_dir=a.out_dir or None, out_wav=a.out_wav or None, execute_ffmpeg=a.execute_ffmpeg, execute_tts=a.execute_tts)
         _emit(res); return 0 if res.get("ok") else 1
     return 0
 

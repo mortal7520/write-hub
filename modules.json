@@ -1,7 +1,7 @@
 {
-  "schema_version": "7.0",
+  "schema_version": "8.0",
   "project": "write-hub",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "license": "MIT",
   "spec_vs_status_note": "Declarative spec only. Live probes, binary paths, and timestamps are emitted out-of-tree under WRITEHUB_HOME/data/status/.",
   "slots": {
@@ -21,10 +21,17 @@
     },
     "writing_lsp": {
       "default": "harper-ls",
-      "providers": ["harper-ls", "disabled"],
+      "providers": ["harper-ls", "tinymist", "disabled"],
       "upstream": "Automattic/harper",
       "license": "Apache-2.0",
       "env_override": "WRITEHUB_SLOT_WRITING_LSP"
+    },
+    "link_checker": {
+      "default": "lychee",
+      "providers": ["lychee", "disabled"],
+      "upstream": "lycheeverse/lychee",
+      "license": "MIT OR Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_LINK_CHECKER"
     },
     "cjk_formatter": {
       "default": "autocorrect",
@@ -32,6 +39,13 @@
       "upstream": "huacnlee/autocorrect",
       "license": "MIT",
       "env_override": "WRITEHUB_SLOT_CJK_FORMATTER"
+    },
+    "cjk_converter": {
+      "default": "zhconv",
+      "providers": ["zhconv", "disabled"],
+      "upstream": "Gowee/zhconv-rs",
+      "license": "Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_CJK_CONVERTER"
     },
     "markdown_linter": {
       "default": "rumdl",
@@ -47,12 +61,54 @@
       "license": "MIT OR Apache-2.0",
       "env_override": "WRITEHUB_SLOT_TYPO_CHECKER"
     },
+    "universal_converter": {
+      "default": "weavon",
+      "providers": ["weavon", "disabled"],
+      "upstream": "weavon/weavon",
+      "license": "MIT OR Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_UNIVERSAL_CONVERTER"
+    },
     "pdf_typesetter": {
       "default": "typst",
-      "providers": ["typst", "source-only"],
+      "providers": ["typst", "weavon", "source-only"],
       "upstream": "typst/typst",
       "license": "Apache-2.0",
       "env_override": "WRITEHUB_SLOT_PDF_TYPESETTER"
+    },
+    "typst_lsp": {
+      "default": "tinymist",
+      "providers": ["tinymist", "disabled"],
+      "upstream": "Myriad-Dreamin/tinymist",
+      "license": "Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_TYPST_LSP"
+    },
+    "typst_markdown": {
+      "default": "typlite",
+      "providers": ["typlite", "disabled"],
+      "upstream": "Myriad-Dreamin/tinymist",
+      "license": "Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_TYPST_MARKDOWN"
+    },
+    "typst_latex": {
+      "default": "tylax",
+      "providers": ["tylax", "disabled"],
+      "upstream": "scipenai/tylax",
+      "license": "Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_TYPST_LATEX"
+    },
+    "svg_rasterizer": {
+      "default": "resvg",
+      "providers": ["resvg", "svg-only"],
+      "upstream": "linebender/resvg",
+      "license": "MIT OR Apache-2.0",
+      "env_override": "WRITEHUB_SLOT_SVG_RASTERIZER"
+    },
+    "interactive_narrative": {
+      "default": "inklecate",
+      "providers": ["inklecate", "disabled"],
+      "upstream": "inkle/ink",
+      "license": "MIT",
+      "env_override": "WRITEHUB_SLOT_INTERACTIVE_NARRATIVE"
     },
     "slide_compiler": {
       "default": "marp",
@@ -76,8 +132,8 @@
       "env_override": "WRITEHUB_SLOT_SCREENPLAY_PDF"
     },
     "capture_extractor": {
-      "default": "markitdown+wsc",
-      "providers": ["markitdown+wsc", "stdlib-only"],
+      "default": "weavon+markitdown+wsc",
+      "providers": ["weavon+markitdown+wsc", "markitdown+wsc", "stdlib-only"],
       "upstream": "microsoft/markitdown",
       "license": "MIT",
       "env_override": "WRITEHUB_SLOT_CAPTURE_EXTRACTOR"
@@ -105,10 +161,11 @@
     "core.arch_audit": {"path": "writehub/core/arch_audit.py", "kind": "core", "enabled": true, "required": true},
     "core.profiles": {"path": "writehub/core/profiles.py", "kind": "core", "enabled": true, "required": true},
     "engines.registry": {"path": "writehub/engines/registry.py", "kind": "engine", "enabled": true, "required": true},
-    "engines.lint_oss": {"path": "writehub/engines/lint_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["english_grammar", "english_style", "writing_lsp", "cjk_formatter", "markdown_linter", "typo_checker"]},
+    "engines.lint_oss": {"path": "writehub/engines/lint_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["english_grammar", "english_style", "writing_lsp", "link_checker", "cjk_formatter", "markdown_linter", "typo_checker"]},
+    "engines.convert_oss": {"path": "writehub/engines/convert_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["universal_converter", "typst_lsp", "typst_markdown", "typst_latex", "cjk_converter", "svg_rasterizer", "interactive_narrative"]},
     "engines.publish_oss": {"path": "writehub/engines/publish_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "source_only", "slots": ["pdf_typesetter", "slide_compiler", "wechat_renderer", "screenplay_pdf"]},
     "engines.draftbox": {"path": "writehub/engines/draftbox.py", "kind": "engine", "enabled": true, "required": false, "fallback": "local_bundle", "slots": ["wechat_renderer"]},
-    "engines.capture_oss": {"path": "writehub/engines/capture_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "stdlib_only", "slots": ["capture_extractor"]},
+    "engines.capture_oss": {"path": "writehub/engines/capture_oss.py", "kind": "engine", "enabled": true, "required": false, "fallback": "stdlib_only", "slots": ["capture_extractor", "universal_converter"]},
     "engines.kb": {"path": "writehub/engines/kb.py", "kind": "engine", "enabled": true, "required": false, "fallback": "empty_kb"},
     "engines.media_gpu": {"path": "writehub/engines/media_gpu.py", "kind": "engine", "enabled": true, "required": false, "fallback": "unavailable", "slots": ["local_llm_gpu", "media_muxer"]},
     "craft.cn_lint": {"path": "writehub/craft/cn_lint.py", "kind": "craft", "enabled": true, "required": false, "fallback": "skip_cn_lint"},

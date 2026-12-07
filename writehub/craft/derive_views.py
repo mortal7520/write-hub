@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from ..core.doc import strip_frontmatter
+from ..core.doc import clean_xml_text, strip_frontmatter
 from ..core.manifest import is_module_enabled
 
 
@@ -59,12 +59,14 @@ def render_svg_card(
     title: str,
     body: str,
     *,
-    footer: str = "WriteHub v7.0",
+    footer: str = "WriteHub v8.0",
     ratio: str = "3:4",
     accent: str = "#B85A3A",
     out_path: Optional[Path] = None,
+    rasterize_png: bool = False,
+    out_png: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Render a crisp, zero-dependency editorial SVG card (3:4 portrait or 16:9 landscape, zero external fonts)."""
+    """Render an editorial SVG card & optionally rasterize crisp PNG via linebender/resvg."""
     w, h = (900, 1200) if ratio == "3:4" else (1280, 720)
     max_chars = 24 if ratio == "3:4" else 38
     wrapped: List[str] = []
@@ -80,24 +82,100 @@ def render_svg_card(
     y0 = 260 if ratio == "3:4" else 220
     line_h = 52 if ratio == "3:4" else 48
     body_svg = "\n".join(
-        f'  <text x="72" y="{y0 + i * line_h}" font-size="30" fill="#2B2824">{html.escape(ln)}</text>'
+        f'  <text x="72" y="{y0 + i * line_h}" font-size="30" fill="#2B2824">{html.escape(clean_xml_text(ln))}</text>'
         for i, ln in enumerate(wrapped)
     )
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">\n'
         f'  <rect width="{w}" height="{h}" fill="#FAF8F4"/>\n'
         f'  <rect x="44" y="44" width="{w - 88}" height="{h - 88}" rx="18" fill="#FFFFFF" stroke="#DFD9CD" stroke-width="2"/>\n'
-        f'  <rect x="72" y="88" width="64" height="6" rx="3" fill="{html.escape(accent, quote=True)}"/>\n'
-        f'  <text x="72" y="168" font-size="44" font-weight="700" fill="#1C1A17">{html.escape((title or "")[:36])}</text>\n'
+        f'  <rect x="72" y="88" width="64" height="6" rx="3" fill="{html.escape(clean_xml_text(accent), quote=True)}"/>\n'
+        f'  <text x="72" y="168" font-size="44" font-weight="700" fill="#1C1A17">{html.escape(clean_xml_text((title or "")[:36]))}</text>\n'
         f'{body_svg}\n'
         f'  <line x1="72" y1="{h - 118}" x2="{w - 72}" y2="{h - 118}" stroke="#E6E0D4" stroke-width="1"/>\n'
-        f'  <text x="72" y="{h - 78}" font-size="22" fill="#6B655C">{html.escape(footer[:48])}</text>\n'
+        f'  <text x="72" y="{h - 78}" font-size="22" fill="#6B655C">{html.escape(clean_xml_text(footer[:48]))}</text>\n'
         f'</svg>\n'
     )
     if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(svg, encoding="utf-8", newline="\n")
-    return {"ok": True, "ratio": ratio, "width": w, "height": h, "byte_length": len(svg.encode("utf-8")), "out_path": str(out_path) if out_path else "", "svg": svg}
+    res: Dict[str, Any] = {"ok": True, "ratio": ratio, "width": w, "height": h, "byte_length": len(svg.encode("utf-8")), "out_path": str(out_path) if out_path else "", "svg": svg}
+    if rasterize_png or out_png is not None:
+        from ..engines.convert_oss import rasterize_svg_resvg
+        png = rasterize_svg_resvg(svg, width=w, out_png=out_png)
+        res["png"] = {k: v for k, v in png.items() if k != "png_base64"}
+        if png.get("png_base64"):
+            res["png_base64"] = png["png_base64"]
+    return res
 
 
-__all__ = ["derive_markdown_views", "render_svg_card"]
+def build_storyboard_json(markdown_text: str, *, title: str = "Storyboard", fps: int = 30) -> Dict[str, Any]:
+    """Export HyperFrames-compatible Storyboard JSON + Podcast Chapters JSON (v1.2.0) from Markdown."""
+    clean = strip_frontmatter(markdown_text or "").strip()
+    scenes: List[Dict[str, Any]] = []
+    chapters: List[Dict[str, Any]] = []
+    cur_h, cur_t = title, 0.0
+    for blk in re.split(r"\n\s*\n+", clean):
+        st = blk.strip()
+        if not st or st.startswith("```"):
+            continue
+        if (hm := re.match(r"^#{1,3}\s+(.+)$", st)):
+            cur_h = hm.group(1).strip()
+            chapters.append({"startTime": round(cur_t, 2), "title": cur_h})
+            continue
+        nar = re.sub(r"[*_`#>]+", "", st).strip()
+        if not nar:
+            continue
+        hz = len(re.findall(r"[\u4e00-\u9fff]", nar))
+        en = len(re.findall(r"[A-Za-z0-9_'-]+", nar))
+        dur = max(2.0, round((hz / 220.0 + en / 150.0) * 60.0, 2))
+        scenes.append({"id": f"scene-{len(scenes) + 1:02d}", "heading": cur_h, "start_sec": round(cur_t, 2), "duration_sec": dur, "narration": nar, "visual_cue": cur_h})
+        cur_t += dur
+    if not chapters and scenes:
+        chapters.append({"startTime": 0.0, "title": title})
+    return {
+        "ok": True,
+        "schema": "writehub-storyboard/v1",
+        "target": "hyperframes",
+        "title": title,
+        "fps": int(fps),
+        "total_duration_sec": round(cur_t, 2),
+        "scenes": scenes,
+        "podcast_chapters": {"version": "1.2.0", "chapters": chapters},
+    }
+
+
+def build_syndication_feeds(
+    items: Sequence[Dict[str, Any]],
+    *,
+    site_title: str = "WriteHub Feed",
+    site_url: str = "https://example.com",
+) -> Dict[str, Any]:
+    """Emit zero-dependency RSS 2.0 XML, Atom 1.0 XML & JSON Feed 1.1 with XML/URL hygiene."""
+    import datetime as _dt
+    import json
+
+    now_iso = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    raw_base = (site_url or "https://example.com").strip().rstrip("/")
+    base = raw_base if raw_base.startswith(("https://", "http://")) else "https://example.com"
+    stitle = clean_xml_text(site_title or "WriteHub Feed")
+    rss_items: List[str] = []
+    atom_entries: List[str] = []
+    jf_items: List[Dict[str, Any]] = []
+    for idx, it in enumerate(items, 1):
+        t = clean_xml_text(str(it.get("title") or f"Post {idx}"))
+        cand_u = str(it.get("url") or f"{base}/post-{idx}").strip()
+        url = cand_u if cand_u.startswith(("https://", "http://")) else f"{base}/post-{idx}"
+        summary = clean_xml_text(str(it.get("summary") or it.get("content") or "")[:400])
+        dt = clean_xml_text(str(it.get("date") or now_iso))
+        rss_items.append(f"  <item><title>{html.escape(t)}</title><link>{html.escape(url)}</link><guid>{html.escape(url)}</guid><description>{html.escape(summary)}</description></item>")
+        atom_entries.append(f"  <entry><id>{html.escape(url)}</id><title>{html.escape(t)}</title><link href=\"{html.escape(url, quote=True)}\"/><updated>{html.escape(dt)}</updated><summary>{html.escape(summary)}</summary></entry>")
+        jf_items.append({"id": url, "url": url, "title": t, "content_text": summary, "date_published": dt})
+
+    rss = f'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>\n  <title>{html.escape(stitle)}</title><link>{html.escape(base)}</link><description>{html.escape(stitle)}</description>\n' + "\n".join(rss_items) + "\n</channel></rss>\n"
+    atom = f'<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n  <id>{html.escape(base)}/</id><title>{html.escape(stitle)}</title><updated>{now_iso}</updated>\n' + "\n".join(atom_entries) + "\n</feed>\n"
+    jf = json.dumps({"version": "https://jsonfeed.org/version/1.1", "title": stitle, "home_page_url": base, "items": jf_items}, ensure_ascii=False, indent=2)
+    return {"ok": True, "items_count": len(jf_items), "rss_xml": rss, "atom_xml": atom, "json_feed": jf}
+
+
+__all__ = ["build_storyboard_json", "build_syndication_feeds", "derive_markdown_views", "render_svg_card"]

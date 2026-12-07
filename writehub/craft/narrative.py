@@ -16,7 +16,7 @@ _HOOK_RE = re.compile(r"(?:退婚|追杀|危机|死|血|崩塌|背叛|赔|债|�
 _EXPO_RE = re.compile(r"(?:千年前|百年前|相传|据说|在这个世界上|大陆分为|修仙体系分为|历史可以追溯到|背景介绍|众所周知)")
 _CLIFF_RE = re.compile(r"(?:[？?!！…]$|(?:就在这时|忽然|下一秒|门开了|电话响了|转身一看|赫然是|竟然是|脸色骤变))")
 _STAKES_RE = re.compile(r"(?:死|命|杀|毁|灭|曝光|破产|退婚|通缉|围剿|背叛|赌注|底牌|失控|倒计时|威胁|危机)")
-_ZH_NAME_RE = re.compile(r"(?<![\u4e00-\u9fff])([赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜林陆顾苏叶沈萧谢白唐宋楚段][\u4e00-\u9fff]{1,2}?)(?=(?:冷哼|皱眉|转身|起身|抬眼|盯着|冲进|拿出|掏出|追至|说道|笑道|问道|死了|身亡|断气|道|说|问|笑|看|走|站))")
+_ZH_NAME_RE = re.compile(r"(?<![\u4e00-\u9fff])([赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜林陆顾苏叶沈萧谢白唐宋楚段][\u4e00-\u9fff]{1,2}?)(?=(?:冷哼|皱眉|转身|起身|抬眼|盯着|冲进|拿出|掏出|追至|说道|笑道|问道|已死|死了|身亡|断气|道|说|问|笑|看|走|站))")
 _EN_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,14})\s+(?:said|asked|whispered|shouted|turned|grabbed|stared|smiled|died|fell)\b")
 _ITEM_RE = re.compile(r"(?:拿出|掏出|握紧|举起|递过|亮出|取出|毁掉|摔碎)(?:一块|一把|一枚|一张|一本|一柄|那枚|那把)?([\u4e00-\u9fff]{2,6})")
 _DEATH_RE = re.compile(r"(?:已死|死了|身亡|断气|毙命|咽气|\b(?:died|was killed|is dead)\b)", re.I)
@@ -225,13 +225,89 @@ def build_revision_pages(before: str, after: str, *, color: str = "Blue") -> Dic
     return {"ok": True, "color": color, "changed_lines": len(changed), "changed_pages": sorted({(i // 52) + 1 for i in changed}), "marked_script": "\n".join(marked)}
 
 
+_TIME_MARKER_RE = re.compile(r"(?:第\s*(\d{1,3})\s*天|\bDay\s+(\d{1,3})\b|(19\d{2}|20\d{2})\s*年)", re.I)
+_LOC_ZH_RE = re.compile(r"(?:来到|抵达|身处|走进|留在)([\u4e00-\u9fff]{2,6})")
+_LOC_EN_RE = re.compile(r"\b(?:arrived\s+(?:at|in)|entered|stayed\s+in)\s+([A-Z][A-Za-z ]{2,20})")
+
+
+def verify_world_state(chapters: Sequence[str] | Mapping[str, str]) -> Dict[str, Any]:
+    """ConStory-Bench / NstAgent scene-transition ledger checking dead actors, destroyed items & timeline regressions."""
+    items = [(str(k), str(v or "")) for k, v in chapters.items()] if isinstance(chapters, Mapping) else [(f"ch_{i:02d}", str(v or "")) for i, v in enumerate(chapters, 1)]
+    lore = extract_lorebook(dict(items))
+    contradictions: List[Dict[str, Any]] = list(lore.get("contradictions") or ())
+    last_day: Optional[Tuple[int, str]] = None
+    last_year: Optional[Tuple[int, str]] = None
+    locations: List[Dict[str, str]] = []
+    for cid, text in items:
+        has_flashback = bool(_REVIVE_RE.search(text))
+        for m in _TIME_MARKER_RE.finditer(text):
+            if m.group(1) or m.group(2):
+                day = int(m.group(1) or m.group(2))
+                if not has_flashback:
+                    if last_day is not None and day < last_day[0]:
+                        contradictions.append({"code": "nst-timeline-regression", "severity": "review_required", "chapter": cid, "prior_chapter": last_day[1], "message": f"Timeline regressed from Day {last_day[0]} ({last_day[1]}) to Day {day} ({cid}) without flashback marker."})
+                    else:
+                        last_day = (day, cid)
+            elif m.group(3):
+                yr = int(m.group(3))
+                if not has_flashback:
+                    if last_year is not None and yr < last_year[0]:
+                        contradictions.append({"code": "nst-year-regression", "severity": "review_required", "chapter": cid, "prior_chapter": last_year[1], "message": f"Year regressed from {last_year[0]} ({last_year[1]}) to {yr} ({cid}) without flashback marker."})
+                    else:
+                        last_year = (yr, cid)
+        for lm in _LOC_ZH_RE.finditer(text):
+            locations.append({"chapter": cid, "location": lm.group(1)})
+        for lm in _LOC_EN_RE.finditer(text):
+            locations.append({"chapter": cid, "location": lm.group(1).strip()})
+    return {
+        "ok": True,
+        "passed": not any(c.get("severity") in ("blocking", "review_required") for c in contradictions),
+        "chapters_scanned": len(items),
+        "characters": lore["characters"],
+        "items": lore["items"],
+        "locations": locations[:40],
+        "contradictions": contradictions,
+    }
+
+
+def export_character_card_v3(
+    name: str,
+    *,
+    description: str = "",
+    personality: str = "",
+    scenario: str = "",
+    lorebook_entries: Sequence[Mapping[str, Any]] = (),
+    tags: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """Export MIT Character Card Spec v3 JSON (`chara_card_v3`) for interoperable fiction world-bibles."""
+    entries = [
+        {"keys": list(e.get("keys") or (e.get("name", ""),)), "content": str(e.get("content") or ""), "enabled": True, "insertion_order": i}
+        for i, e in enumerate(lorebook_entries, 1)
+    ]
+    card = {
+        "spec": "chara_card_v3",
+        "spec_version": "3.0",
+        "data": {
+            "name": name or "Character",
+            "description": description,
+            "personality": personality,
+            "scenario": scenario,
+            "tags": list(tags),
+            "character_book": {"name": f"{name} Lorebook", "entries": entries},
+        },
+    }
+    return {"ok": True, "spec": "chara_card_v3", "card": card}
+
+
 __all__ = [
     "audit_golden_three",
     "build_revision_pages",
     "build_rolling_arc_plan",
     "check_pov_firewall",
+    "export_character_card_v3",
     "extract_lorebook",
     "fdx_to_fountain",
     "fountain_to_fdx",
     "parse_fountain",
+    "verify_world_state",
 ]

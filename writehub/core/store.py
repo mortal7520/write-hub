@@ -69,6 +69,16 @@ CREATE TABLE IF NOT EXISTS wh_audit_runs (
     summary_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS wh_cite_cache (
+    doi TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    year INTEGER NOT NULL DEFAULT 0,
+    retracted INTEGER NOT NULL DEFAULT 0,
+    pulled INTEGER NOT NULL DEFAULT 0,
+    notice_doi TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'cache',
+    checked_at TEXT NOT NULL
+);
 """
 
 
@@ -168,7 +178,7 @@ class WriteHubStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def upsert_kb_note(self, rel_path: str, slug: str, title: str, content: str, *, source_url: str = "", sha256: str = "") -> None:
+    def upsert_kb_note(self, rel_path: str, slug: str, title: str, content: str, *, source_url: str = "", sha256: str = "", rebuild_fts: bool = True) -> None:
         now = _now_iso()
         with self._connect() as conn:
             row = conn.execute("SELECT id FROM kb_notes WHERE rel_path = ?", (rel_path,)).fetchone()
@@ -182,6 +192,11 @@ class WriteHubStore:
                     "INSERT INTO kb_notes(rel_path, slug, title, content, source_url, sha256, updated_at) VALUES (?,?,?,?,?,?,?)",
                     (rel_path, slug, title, content, source_url, sha256, now),
                 )
+            if rebuild_fts:
+                conn.execute("INSERT INTO kb_notes_fts(kb_notes_fts) VALUES ('rebuild')")
+
+    def rebuild_kb_fts(self) -> None:
+        with self._connect() as conn:
             conn.execute("INSERT INTO kb_notes_fts(kb_notes_fts) VALUES ('rebuild')")
 
     def search_kb_fts(self, query: str, *, limit: int = 5) -> List[Dict[str, Any]]:
@@ -276,6 +291,55 @@ class WriteHubStore:
             conn.execute(
                 "INSERT INTO wh_audit_runs(domain_id, passed, blocking_count, summary_json, created_at) VALUES (?,?,?,?,?)",
                 (domain, 1 if passed else 0, int(blocking_count), json.dumps(dict(summary), ensure_ascii=False)[:2000], _now_iso()),
+            )
+
+    def get_cached_doi(self, doi: str, *, max_age_days: int = 30) -> Optional[Dict[str, Any]]:
+        norm = (doi or "").strip().lower()
+        if not norm:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT doi, title, year, retracted, pulled, notice_doi, source, checked_at FROM wh_cite_cache WHERE doi = ?",
+                (norm,),
+            ).fetchone()
+            if not row:
+                return None
+            rec = dict(row)
+            rec["retracted"] = bool(rec["retracted"])
+            rec["pulled"] = bool(rec["pulled"])
+            if not (rec["retracted"] or rec["pulled"]) and max_age_days > 0:
+                try:
+                    ts = _dt.datetime.strptime(str(rec["checked_at"]), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_dt.timezone.utc)
+                    if (_dt.datetime.now(_dt.timezone.utc) - ts).days > max_age_days:
+                        return None
+                except ValueError:
+                    pass
+            return rec
+
+    def upsert_cached_doi(
+        self,
+        doi: str,
+        *,
+        title: str = "",
+        year: int = 0,
+        retracted: bool = False,
+        pulled: bool = False,
+        notice_doi: str = "",
+        source: str = "live",
+    ) -> None:
+        norm = (doi or "").strip().lower()
+        if not norm:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO wh_cite_cache(doi, title, year, retracted, pulled, notice_doi, source, checked_at) "
+                "VALUES (?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(doi) DO UPDATE SET title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE title END, "
+                "year=CASE WHEN excluded.year>0 THEN excluded.year ELSE year END, "
+                "retracted=MAX(retracted, excluded.retracted), pulled=MAX(pulled, excluded.pulled), "
+                "notice_doi=CASE WHEN excluded.notice_doi<>'' THEN excluded.notice_doi ELSE notice_doi END, "
+                "source=excluded.source, checked_at=excluded.checked_at",
+                (norm, title, int(year or 0), 1 if retracted else 0, 1 if pulled else 0, notice_doi, source, _now_iso()),
             )
 
 

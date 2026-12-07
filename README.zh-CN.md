@@ -1,8 +1,8 @@
 <div align="center">
 
-# WriteHub v7.0
+# WriteHub v8.0
 
-**极简、零运行时依赖的 Python 写作编排薄壳（全仓 `< 8,000` 行），直接串联 10 个 MIT / Apache-2.0 顶级开源写作引擎，并只为上游开源覆盖不到的场景保留自研差异化内核。**
+**极简、零运行时依赖的 Python 写作编排薄壳（全仓 `< 10,000` 行），直接编排 25 个 MIT / Apache-2.0 顶级开源引擎，并补齐实时学术撤稿核验、文体学反 AI 味、SARIF/CriticMarkup 审校与本地实时预览工作台（`:5292`）。**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [在线静态工作台](https://mortal7520.github.io/write-hub/) | [版本发布](https://github.com/mortal7520/write-hub/releases)
 
@@ -17,50 +17,49 @@
 
 ---
 
-## 为什么做 WriteHub v7.0
+## 为什么做 WriteHub v8.0
 
-大多数写作工具要么只是套一层 Prompt，要么用脆弱正则重复造语法检查、Markdown 格式化和 PDF 排版的轮子。WriteHub v7.0 反过来做：
+大多数写作工具要么只是套一层 Prompt，要么用脆弱正则重复造语法检查、格式转换和 PDF 排版的轮子。WriteHub v8.0 反过来做：
 
-1. **成熟开源能干的，全部交给真开源引擎**：直接调度预编译的 **Rust / Go / Node（MIT / Apache-2.0）** 顶级引擎（`Harper`、`Vale`、`AutoCorrect`、`rumdl`、`typos`、`Typst`、`Marp`、`Wenyan`、`Afterwriting`、`MarkItDown`、`llama.cpp`），统一挂在可热插拔、失败诚实回报的声明式槽位总线上。
-2. **自研代码只留给开源生态真正的空白**：中文合规与 PUA 安全幂等润色、5 态原子事实核验、`{{csv/json/kv}}` 数据绑定活文档、人类编辑部剧本、DF-QuAD 渐进论证数值传播、Novelcrafter 视角知识防火墙，以及绕开受限协议的零依赖原生 Word 修订追踪（`.docx`）与 EPUB 3 编译器。
-3. **体量克制、高速可审计**：28 个 Python 模块（单文件严格 `<= 400` 行）、全仓 `7,670` 行、零第三方运行时依赖（`dependencies = []`）、核心质检 `0.66 ms/篇`、12 个紧凑 MCP 工具。
+1. **成熟开源能干的，全部交给 25 个真开源引擎**：直接调度预编译的 **Rust / Go / Node（MIT / Apache-2.0）** 单二进制与工具链（`Weavon`、`Harper`、`Vale` 8 大规则包、`Lychee`、`Typst`、`Tinymist`、`Typlite`、`Tylax`、`AutoCorrect`、`zhconv-rs`、`rumdl`、`typos`、`resvg`、`Ink`、`Marp`、`Wenyan`、`Afterwriting`、`MarkItDown`、`Defuddle`、`llama.cpp`），统一挂在可热插拔、失败诚实回报的声明式总线（[modules.json](modules.json)）上。
+2. **自研代码只留给开源生态真正的空白与 2026 前沿写作科学**：中文合规与 PUA 安全幂等润色、带原文引证行号的 5 态事实核验、`{{csv/json/kv}}` 数据绑定、三层实时学术引文与撤稿核验（Retraction Watch + OpenAlex + Crossref）、`arXiv:2608.27855` 改写扁平化检测、中文粒度 CriticMarkup 追踪修订、STORM/WriteHERE 预写规划、EQ-Bench v3 反 AI 味与 Arena-Hard 风格控制对比、ConStory/NST 叙事状态账本、HyperFrames 分镜与 RSS/Atom/JSON Feed，以及零依赖原生 Word 红线与 EPUB 3。
+3. **体量克制、高速可审计**：29 个声明式模块（单 `.py` 文件严格 `<= 400` 行）、全仓严格 `< 10,000` 行、零第三方运行时依赖（`dependencies = []`）、核心质检 `0.41 ms/篇`、12 个紧凑 MCP 工具。
 
 ```mermaid
 flowchart LR
-    Input["草稿 / 本地知识库 / 证据 / BibTeX"] --> Core["writehub/core\nIR 行号映射 | SQLite FTS5 | 12 原型 | Manifest"]
-    Core --> OSS["writehub/engines（真 MIT/Apache-2.0 开源引擎）\nHarper | Vale | AutoCorrect | rumdl | typos\nTypst | Marp | Wenyan | Afterwriting | llama.cpp"]
-    Core --> Craft["writehub/craft（仅做开源空白）\n中文质检润色 | 5态事实 | 引文 | 编辑部剧本\n长篇叙事/POV | 声纹/锁 | Word红线 | EPUB3"]
-    OSS --> App["writehub/app\nCLI (wh) | 本地工作台 (:5292) | 12 MCP 工具 | LSP"]
+    Input["草稿 / 本地知识库 / 证据 / BibTeX / DOI"] --> Core["writehub/core\nIR 行号映射 | SARIF/rdjsonl | SQLite FTS5 + 引文缓存 | 12 原型"]
+    Core --> OSS["writehub/engines（25 个真 MIT/Apache-2.0 开源引擎）\nWeavon | Harper | Vale 8包 | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
+    Core --> Craft["writehub/craft（仅做开源空白与前沿核验）\n中文质检润色 | 5态事实 | 实时撤稿 | 编辑部/EQ-Bench\n叙事/NST/POV | 文体漂移/CriticMarkup | 分镜/Feed | Word/EPUB3"]
+    OSS --> App["writehub/app\nCLI (wh) | 实时预览工作台 (:5292) | 12 MCP 工具 | Harper/Tinymist LSP"]
     Craft --> App
 ```
 
-## 深度编排的真开源引擎
+## 深度编排的 25 个真开源引擎
 
-所有外部引擎均在 [modules.json](modules.json) 中声明（SPDX 元数据见 [docs/provenance.json](docs/provenance.json)）。某引擎未安装或被禁用时，系统诚实返回 `status: "unavailable"` 或优雅降级，不会崩溃。
+所有外部引擎均在 [modules.json](modules.json) 中声明（SPDX 与 SHA-256 指纹见 [docs/provenance.json](docs/provenance.json)）。某引擎未安装或被禁用时，系统诚实返回 `status: "unavailable"` 或优雅降级。
 
-| 引擎 | 上游仓库 | 语言 | 协议 | 在 WriteHub 中的职责 |
+| 引擎 | 上游仓库 | 语言 | 协议 | 在 WriteHub v8.0 中的职责 |
 | --- | --- | --- | --- | --- |
-| **Harper** | [Automattic/harper](https://github.com/Automattic/harper) | Rust | Apache-2.0 | 英文语法与拼写检查（`harper-cli`）及原生 LSP（`wh lsp` 直连 `harper-ls`） |
-| **Vale** | [errata-ai/vale](https://github.com/errata-ai/vale) | Go | MIT | 按写作领域动态切换 AST 文风包（`Google`/`write-good`/`proselint`/`alex` + 自定义 `WriteHub` 词表） |
-| **AutoCorrect** | [huacnlee/autocorrect](https://github.com/huacnlee/autocorrect) | Rust | MIT | AST 级中英文混排空格与全半角标点自动规范（`--stdin` 零磁盘 IO） |
-| **rumdl** | [rvben/rumdl](https://github.com/rvben/rumdl) | Rust | MIT | 60+ 规则 Markdown AST 结构检查与 `rumdl fmt` 自动修复 |
-| **typos** | [crate-ci/typos](https://github.com/crate-ci/typos) | Rust | MIT / Apache-2.0 | 零误报代码与正文拼写检查与自动纠错 |
-| **Typst** | [typst/typst](https://github.com/typst/typst) | Rust | Apache-2.0 | 4 套出版模板（`default`/`academic`/`zh_report`/`memo`）+ 中文防豆腐块字体栈 + 原生 BibTeX |
-| **Marp CLI** | [marp-team/marp-cli](https://github.com/marp-team/marp-cli) | Node | MIT | Markdown 幻灯片编译（`html`、`pptx`、`pdf`、讲者备注 `notes`、`png`） |
-| **Wenyan CLI** | [caol64/wenyan-cli](https://github.com/caol64/wenyan-cli) | Node | Apache-2.0 | 微信公众号 8 套主题渲染与人工门控草稿箱发布 |
-| **Afterwriting** | [ifrost/afterwriting-labs](https://github.com/ifrost/afterwriting-labs) | Node | MIT | 好莱坞标准 Fountain 剧本编译 PDF |
-| **采集与本地 GPU** | `markitdown`、`defuddle`、`yt-dlp`、`llama.cpp`、`ffmpeg` | 混合 | MIT / Unlicense / 外部 CLI | 文档/网页/字幕采集、Vulkan GPU 困惑度计算、本地音视频字幕合成 |
+| **Weavon** | [weavon/weavon](https://github.com/weavon/weavon) | Rust | MIT / Apache-2.0 | 沙箱化 Pandoc 3.14 替代品（56 进 / 83 出、内置免 TeX PDF、语义 `diff` 红线 DOCX、`audit` 损毁报告） |
+| **Harper** | [Automattic/harper](https://github.com/Automattic/harper) | Rust | Apache-2.0 | 英文语法与拼写检查、精确偏移自动修复（接入 `wh polish`）及原生 LSP（`wh lsp`） |
+| **Vale（8 大规则包）** | [errata-ai/vale](https://github.com/errata-ai/vale) | Go | MIT | 按领域切换 AST 文风包（`Google`、`Microsoft`、`Readability`、`RedHat`、`tbhb/vale-ai-tells`、`alex`、`proselint`、`write-good` + 词表） |
+| **Lychee** | [lycheeverse/lychee](https://github.com/lycheeverse/lychee) | Rust | MIT / Apache-2.0 | 异步断链、锚点与本地文件引用检查（带私网 SSRF 与 `file://` 隔离防护） |
+| **AutoCorrect & zhconv-rs** | [huacnlee/autocorrect](https://github.com/huacnlee/autocorrect), [Gowee/zhconv-rs](https://github.com/Gowee/zhconv-rs) | Rust | MIT / Apache-2.0 | 中英文混排空格与标点修复（`--stdin`）+ 简繁及陆台港地区词转换 |
+| **rumdl & typos** | [rvben/rumdl](https://github.com/rvben/rumdl), [crate-ci/typos](https://github.com/crate-ci/typos) | Rust | MIT / Apache-2.0 | 60+ 规则 Markdown AST 检查/格式化（`--no-cache`）+ 零误报代码与正文拼写纠错 |
+| **Typst + Tinymist + Typlite + Tylax** | [typst/typst](https://github.com/typst/typst), [Myriad-Dreamin/tinymist](https://github.com/Myriad-Dreamin/tinymist), [scipenai/tylax](https://github.com/scipenai/tylax) | Rust | Apache-2.0 | 6 套模板排版（含表格、Hayagriva GB/T 7714 国标引文、`json()` 数据绑定）、Typst LSP、Typst 转 MD 与 Typst↔LaTeX 互转 |
+| **resvg & Ink** | [linebender/resvg](https://github.com/linebender/resvg), [inkle/ink](https://github.com/inkle/ink) | Rust / C# | MIT / Apache-2.0 | 50ms 级 SVG 转 PNG 社媒视觉卡光栅化与分支互动叙事脚本编译（`inklecate`） |
+| **Marp、Wenyan 与 Afterwriting** | `marp-cli`、`wenyan-cli`、`afterwriting` | Node | MIT / Apache-2.0 | 幻灯片（`html`/`pptx`/`pdf`/`notes`/`png`）、微信公众号 8 主题渲染与好莱坞 Fountain 剧本 PDF |
+| **采集、本地 GPU 与语音** | `markitdown`、`defuddle`、`wsc`、`yt-dlp`、`llama.cpp`、`ffmpeg` | 混合 | MIT / Unlicense / 外部 CLI | 多源采集、环回本地 LLM（`/v1/chat/completions`）与困惑度、朗读审校节奏检测、音视频合成 |
 
-## 自研差异化内核（`writehub/craft/`）
+## 自研差异化内核与前沿写作科学（`writehub/craft/`）
 
 | 模块 | 解决上游开源覆盖不到的真问题 |
 | --- | --- |
-| [cn_lint.py](writehub/craft/cn_lint.py) / [cn_polish.py](writehub/craft/cn_polish.py) | 源码精确行号映射、带否定语境保护的中文广告法与医疗 ISMP 检查、本机私有覆盖层执行、PUA 安全且严格幂等的润色（`polish(polish(x)) == polish(x)`）、纯英文段跳过、4 层纯文本词典、可编辑 CIPHER 差分学习规则、6 信号 AIGC 防误杀审计与原创证明 ZIP。 |
-| [fact_verify.py](writehub/craft/fact_verify.py) / [cite_check.py](writehub/craft/cite_check.py) | 5 态原子事实核验（`SUPPORTED` / `PARTIALLY_SUPPORTED` / `CONTRADICTED` / `UNVERIFIED` / `ABSTAINED`）、带符号数值变化、SI/中文/货币换算、主宾互换识别、`{{csv/json/kv}}` 数据绑定与 SHA-256 漂移检测、多摘要分歧审计、BibTeX/DOI 防伪。 |
-| [editorial.py](writehub/craft/editorial.py) | 5 套人类编辑部剧本（Amazon PR/FAQ、McKinsey Ghost Deck、PM 范围锁、发前可控引爆、带否定语境保护的法务绿黄红）、反向防忽悠阅读、DF-QuAD 渐进论证数值传播、结构化敌意审稿人。 |
-| [narrative.py](writehub/craft/narrative.py) | 黄金三章节奏审计、双语 Lorebook 跨章死亡/损毁连贯性检查、Novelcrafter 视角知识防火墙（POV Firewall）、两弧滚动大纲、Fountain 与 Final Draft（`.fdx`）互转。 |
-| [voice_span.py](writehub/craft/voice_span.py) / [derive_views.py](writehub/craft/derive_views.py) | 作者声纹 Voice DNA 漂移检测、多代理并行 Span 冲突锁（`<!-- lock:start -->`）、防过度改写 Revision Guard、一源多视图衍生（X Thread / 小红书 / TL;DR / Release Notes）与零依赖 SVG 视觉卡。 |
-| [redline_docx.py](writehub/craft/redline_docx.py) / [epub3.py](writehub/craft/epub3.py) | 零依赖原生 Word `.docx`（GB/T 9704 公文 / 学术 / 备忘录）含修订追踪（`w:ins` / `w:del` / `comments.xml`）与规范 EPUB 3 电子书编译。 |
+| [cn_lint.py](writehub/craft/cn_lint.py) / [cn_polish.py](writehub/craft/cn_polish.py) | 源码精确行号映射、带否定语境保护的中文广告法与医疗 ISMP 检查、本机私有覆盖层、PUA 安全且严格幂等的润色（`Harper + AutoCorrect + typos + rumdl`）、CIPHER 差分学习、6 信号 AIGC 防误杀与原创证明 ZIP。 |
+| [fact_verify.py](writehub/craft/fact_verify.py) / [cite_check.py](writehub/craft/cite_check.py) | 5 态原子事实核验（附带精确 `evidence_quote`/`evidence_line` 与可选环回本地 LLM NLI）、`{{csv/json/kv}}` 数据绑定漂移检测，以及三层 BibTeX/DOI 撤稿核验（Retraction Watch CSV + SQLite 缓存 + 实时 OpenAlex/Crossref HTTPS）。 |
+| [editorial.py](writehub/craft/editorial.py) / [voice_span.py](writehub/craft/voice_span.py) | 5 套人类编辑部剧本、反向防忽悠阅读、DF-QuAD 渐进论证求解、STORM/WriteHERE 预写规划器、EQ-Bench v3 反 AI 味与 Arena-Hard-v2.0 风格控制对比、`arXiv:2608.27855` 改写扁平化检测、中文粒度 CriticMarkup、Voice DNA 与多代理 Span 锁。 |
+| [narrative.py](writehub/craft/narrative.py) / [derive_views.py](writehub/craft/derive_views.py) | 黄金三章节奏审计、ConStory-Bench/NST 跨章时间线与角色状态账本、Novelcrafter 视角知识防火墙、MIT Character Card v3、Fountain 与 `.fdx` 互转、HyperFrames 视频分镜 JSON + Podcast 章节 + RSS/Atom/JSON Feed 与 SVG/PNG 卡片。 |
+| [redline_docx.py](writehub/craft/redline_docx.py) / [epub3.py](writehub/craft/epub3.py) | 零依赖原生 Word `.docx`（GB/T 9704 / 学术 / 备忘录，支持表格与列表）含修订追踪（`w:ins` / `w:del` / `comments.xml` 或 `weavon diff`）与规范 EPUB 3（含表格与列表）。 |
 
 ## 快速开始
 
@@ -70,20 +69,21 @@ flowchart LR
 git clone https://github.com/mortal7520/write-hub.git
 cd write-hub
 
-# 1. 检查 28 个模块与本机已安装的外部开源引擎状态
+# 1. 检查 29 个模块与本机 25 个外部开源引擎状态
 python -m writehub.cli module doctor --json
 
-# 2. 一键质检（Harper + Vale + AutoCorrect + rumdl + typos + 中文/行业合规）
-python -m writehub.cli lint --file draft.md --domain technical_doc
+# 2. 一键质检（Harper + Vale 8包 + AutoCorrect + rumdl + typos + Lychee 断链 + SARIF 2.1.0）
+python -m writehub.cli lint --file draft.md --domain technical_doc --links --sarif
 
-# 3. 幂等润色（保留代码/公式/URL/PUA + 调用 AutoCorrect/typos/rumdl）
-python -m writehub.cli polish --file draft.md --mode balanced
+# 3. 实时学术引文与撤稿核验（OpenAlex + Crossref + SQLite 缓存）
+python -m writehub.cli fact cite --file refs.bib --live-cite
 
-# 4. 出版编译（Typst PDF / Marp PPTX / Wenyan 微信 / Word 修订追踪 / EPUB 3）
+# 4. 万能格式转换与出版（Weavon / Typst GB/T 7714 / Tylax / resvg PNG / 红线 DOCX / EPUB 3）
+python -m writehub.cli publish weavon_docx --file draft.md --out draft.docx
 python -m writehub.cli publish typst_pdf --file draft.md --out draft.pdf
-python -m writehub.cli publish redline_docx --file draft.md --revised revised.md --out redline.docx
+python -m writehub.cli publish svg_png --file draft.md --title "发布卡片" --out card.svg
 
-# 5. 启动本地写作工作台（Draft 静默 / Spar 切磋 / Polish 出版三模式）
+# 5. 启动本地实时预览工作台（Draft 静默 / Spar 切磋 / Polish 出版三模式）
 python -m writehub.cli serve --host 127.0.0.1 --port 5292
 ```
 
@@ -104,28 +104,20 @@ python -m writehub.cli serve --host 127.0.0.1 --port 5292
 }
 ```
 
-<details>
-<summary><strong>12 个 MCP 工具与核心 CLI 动词一览</strong></summary>
-
-- **MCP 工具**：`wh_lint`、`wh_polish`、`wh_audit`、`wh_fact`、`wh_editorial`、`wh_narrative`、`wh_capture`、`wh_kb`、`wh_publish`、`wh_draftbox`、`wh_gpu`、`wh_admin`
-- **CLI 命令**：`lint`、`polish`、`audit`、`fact`、`editorial`、`narrative`、`capture`、`kb`、`publish`、`draftbox`、`gpu`、`module`、`serve`、`mcp`、`lsp`、`hud`、`hook`、`arch-audit`、`sanitize`、`eval`、`bench`、`manuscript`
-
-</details>
-
-## 工程门禁与质量验证
+## 工程门禁与安全加固
 
 每次提交均在 **Ubuntu 与 Windows** 的 **Python 3.10 / 3.12** 矩阵上运行全套门禁：
 
 ```bash
 python -m writehub.cli arch-audit --strict --json   # 单文件<=400行、全仓<1万行、纯标准库AST、零循环、UI安全
-python -m writehub.cli module verify --json         # 28/28 声明式模块完整性与 SHA-256 指纹
+python -m writehub.cli module verify --json         # 29/29 声明式模块完整性与 SHA-256 指纹
 python -m writehub.cli eval --strict --json         # 1.0000 平均 F1、0.00 正式文体误报、100% 不变量与幂等
 python -m writehub.cli sanitize . --strict --json   # 零私密路径、零密钥、零受限协议、零中点符
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-- **本地安全加固（`127.0.0.1:5292`）**：强制校验环回 `Host`、`Origin`、`Sec-Fetch-Site` 与 `application/json` 防 CSRF，禁止 HTTP 接口越界读写本地路径，并防护 Windows `.cmd` 命令注入；详见 [SECURITY.md](SECURITY.md)。
-- **重构前归档**：v1-v6 历史版本完整保留在不可变标签 [`archive/v6-monolith`](https://github.com/mortal7520/write-hub/tree/archive/v6-monolith)。
+- **本地安全加固（`127.0.0.1:5292`）**：环回 `Host`、`Origin`、`Sec-Fetch-Site`、`application/json` CSRF 校验、CSP + `X-Frame-Options: DENY`、`<iframe sandbox="">` 零脚本预览、`/mcp` 与 `/api/*` 等价权限隔离，以及 `weavon`/`lychee`/`resvg`/`inklecate` 沙箱边界防护；详见 [SECURITY.md](SECURITY.md)。
+- **重构前归档**：v1-v6 历史版本完整保留在 [`archive/v6-monolith`](https://github.com/mortal7520/write-hub/tree/archive/v6-monolith)。
 
 ## 许可证
 

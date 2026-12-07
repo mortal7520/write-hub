@@ -20,6 +20,31 @@ from .registry import find_binary, run_subprocess
 _NUM_RE = re.compile(r"\b\d+(?:[.,]\d+)?(?:\s*(?:%|ms|s|x|倍|万|亿|MB|GB|元))?")
 _HANZI_RE = re.compile(r"[\u4e00-\u9fff]")
 _LATIN_RE = re.compile(r"[A-Za-z0-9_'-]+")
+_MAX_HTTP_READ = 2 * 1024 * 1024
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        raise urllib.error.HTTPError(newurl, code, "Redirects blocked by SSRF guard", headers, fp)
+
+
+def _loopback_endpoint(server_url: str, suffix: str) -> str:
+    p = urllib.parse.urlparse(server_url)
+    host = (p.hostname or "").lower()
+    if p.scheme != "http" or host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("server_url must be loopback http:// only (SSRF guard).")
+    if p.query or p.fragment or p.username or p.password or (p.path not in ("", "/")):
+        raise ValueError("server_url must not contain path, query, fragment, or credentials (SSRF guard).")
+    host_fmt = f"[{host}]" if ":" in host else host
+    port_s = f":{p.port}" if p.port else ""
+    return f"http://{host_fmt}{port_s}{suffix}"
+
+
+def _post_loopback_json(endpoint: str, body_obj: Mapping[str, Any], timeout_sec: float) -> Dict[str, Any]:
+    opener = urllib.request.build_opener(_NoRedirect())
+    req = urllib.request.Request(endpoint, data=json.dumps(dict(body_obj)).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+    with opener.open(req, timeout=timeout_sec) as resp:
+        return json.loads(resp.read(_MAX_HTTP_READ).decode("utf-8"))
 
 
 def score_gpu_perplexity(
@@ -43,15 +68,12 @@ def score_gpu_perplexity(
     ppl_bin = find_binary("llama-perplexity")
 
     if url:
-        parsed_u = urllib.parse.urlparse(url)
-        if parsed_u.scheme != "http" or (parsed_u.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
-            return {"ok": False, "status": "error", "engine": "llama-server", "error": "server_url must be loopback http:// only (SSRF guard)."}
-        endpoint = url.rstrip("/") + "/completion"
-        payload = json.dumps({"prompt": (text or "")[:12000], "n_predict": 0, "n_probs": 1, "echo": True}).encode("utf-8")
-        req = urllib.request.Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            endpoint = _loopback_endpoint(url, "/completion")
+        except ValueError as exc:
+            return {"ok": False, "status": "error", "engine": "llama-server", "error": str(exc)}
+        try:
+            data = _post_loopback_json(endpoint, {"prompt": (text or "")[:12000], "n_predict": 0, "n_probs": 1, "echo": True}, timeout_sec)
             probs = data.get("completion_probabilities") or data.get("probs") or []
             lps = [float(p["logprob"]) for p in probs if isinstance(p, Mapping) and p.get("logprob") is not None]
             if lps:
@@ -278,4 +300,66 @@ def build_av_timeline(
     }
 
 
-__all__ = ["build_av_timeline", "pareto_rank_candidates", "score_gpu_perplexity"]
+def call_local_llm(
+    prompt: str,
+    *,
+    system: str = "You are a precise technical editor.",
+    server_url: str = "",
+    model: str = "local",
+    max_tokens: int = 512,
+    timeout_sec: float = 25.0,
+) -> Dict[str, Any]:
+    """Call loopback-only OpenAI-compatible local llama-server (/v1/chat/completions) for semantic NLI/review."""
+    if not is_module_enabled("engines.media_gpu") or get_slot_provider("local_llm_gpu") == "disabled":
+        return {"ok": False, "status": "detached", "mode": "deterministic"}
+    hints = load_local_resources()
+    url = (server_url or os.environ.get("WRITEHUB_LLAMA_SERVER_URL", "") or str(hints.get("llama_server_url") or "")).strip()
+    if not url:
+        return {"ok": False, "status": "unavailable", "mode": "deterministic", "error": "No WRITEHUB_LLAMA_SERVER_URL configured."}
+    try:
+        endpoint = _loopback_endpoint(url, "/v1/chat/completions")
+    except ValueError as exc:
+        return {"ok": False, "status": "error", "mode": "deterministic", "error": str(exc)}
+    try:
+        data = _post_loopback_json(endpoint, {
+            "model": model or "local",
+            "temperature": 0.1,
+            "max_tokens": max(32, min(2048, int(max_tokens))),
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": (prompt or "")[:14000]}],
+        }, timeout_sec)
+        choices = data.get("choices") or []
+        content = str(((choices[0].get("message") or {}).get("content") or "") if choices else "").strip()
+        return {"ok": bool(content), "status": "ok" if content else "empty", "mode": "local_llm", "model": str(data.get("model") or model), "content": content}
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        return {"ok": False, "status": "error", "mode": "deterministic", "error": str(exc)}
+
+
+def read_aloud_proof(
+    text: str,
+    *,
+    out_wav: Optional[Path] = None,
+    execute_tts: bool = False,
+) -> Dict[str, Any]:
+    """Ear-proofing cadence audit: flag breathless run-on sentences & optionally synthesize local SAPI WAV."""
+    clean = strip_frontmatter(text or "").strip()
+    breath_flags: List[Dict[str, Any]] = []
+    for idx, ln in enumerate(clean.splitlines(), 1):
+        for sent in re.split(r"(?<=[。！？!?])|(?<=\.)\s+", ln.strip()):
+            s = sent.strip()
+            if not s or s.startswith(("```", "#")):
+                continue
+            hz = len(_HANZI_RE.findall(s))
+            en = len(_LATIN_RE.findall(s))
+            if hz > 65 or en > 38:
+                breath_flags.append({"line": idx, "hanzi": hz, "words": en, "excerpt": s[:90], "message": f"Run-on sentence ({hz} Hanzi / {en} words) strains breath when read aloud."})
+    tts_generated = False
+    wav_path = str(out_wav) if out_wav else ""
+    if execute_tts and out_wav is not None and os.name == "nt" and clean:
+        out_wav.parent.mkdir(parents=True, exist_ok=True)
+        ps = "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:WH_TTS_OUT); $s.Speak($env:WH_TTS_TXT); $s.Dispose()"
+        r = run_subprocess(["powershell", "-NoProfile", "-Command", ps], env={"WH_TTS_OUT": str(out_wav), "WH_TTS_TXT": clean[:2400]}, timeout_sec=35.0)
+        tts_generated = r["status"] == "ok" and out_wav.is_file() and out_wav.stat().st_size > 100
+    return {"ok": True, "passed": len(breath_flags) == 0, "breath_flags_count": len(breath_flags), "breath_flags": breath_flags[:40], "tts_generated": tts_generated, "wav_path": wav_path if tts_generated else ""}
+
+
+__all__ = ["build_av_timeline", "call_local_llm", "pareto_rank_candidates", "read_aloud_proof", "score_gpu_perplexity"]

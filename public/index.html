@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>WriteHub v7.0 Studio</title>
+  <title>WriteHub v8.0 Studio</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-mode="spar">
   <header class="topbar">
     <div class="brand">
       <strong>WriteHub</strong>
-      <span class="ver">v7.0</span>
+      <span class="ver">v8.0</span>
       <span id="connBadge" class="badge">Connecting...</span>
     </div>
     <div class="silence-knob" role="group" aria-label="Writing Mode">
@@ -47,6 +47,7 @@
       <section class="rail-box">
         <div class="rail-head">
           <h2>Local KB</h2>
+          <button type="button" id="kbGraphBtn" class="mini-btn">Graph</button>
         </div>
         <div class="inline-form">
           <input id="kbQueryInput" type="search" placeholder="Search local KB...">
@@ -61,13 +62,17 @@
         <input id="docTitle" type="text" value="Untitled Draft" aria-label="Document Title">
         <span id="wordStats" class="muted">0 chars</span>
       </div>
-      <textarea id="editor" spellcheck="false" placeholder="Start writing... Switch to Draft mode for zero distractions, Spar mode for surgical diff &amp; CIPHER learning, or Polish mode for Harper / Vale / Typst / Marp / Wenyan / Redline DOCX / EPUB 3."></textarea>
+      <textarea id="editor" spellcheck="false" placeholder="Start writing... Click any finding card to jump to its exact line. Use Polish mode for live Typst SVG / Wenyan WeChat / Marp / Weavon / resvg PNG preview."></textarea>
       <div id="diffDrawer" class="diff-drawer hidden">
         <div class="diff-head">
-          <strong>Selection Surgery</strong>
+          <div>
+            <strong>Selection Surgery</strong>
+            <span id="driftTelemetry" class="muted"></span>
+          </div>
           <div class="diff-actions">
             <button type="button" id="acceptDiffBtn" class="btn-primary">Accept</button>
             <button type="button" id="learnDiffBtn" class="btn-accent">Accept &amp; Learn Rule</button>
+            <button type="button" id="criticDiffBtn" class="mini-btn">CriticMarkup</button>
             <button type="button" id="rejectDiffBtn" class="mini-btn">Reject</button>
           </div>
         </div>
@@ -82,26 +87,37 @@
       <div class="tool-grid">
         <button type="button" data-action="lint" class="tool-btn">Lint (Harper+Vale+CN)</button>
         <button type="button" data-action="polish" class="tool-btn">Polish Selection</button>
+        <button type="button" data-action="links" class="tool-btn">Link Check (Lychee)</button>
+        <button type="button" data-action="cite" class="tool-btn">Cite / Retraction</button>
         <button type="button" data-action="fact" class="tool-btn">5-State Fact Check</button>
+        <button type="button" data-action="eq_slop" class="tool-btn">EQ-Bench Anti-Slop</button>
         <button type="button" data-action="playbook" class="tool-btn">Playbook Audit</button>
+        <button type="button" data-action="read_aloud" class="tool-btn">Read-Aloud Cadence</button>
         <button type="button" data-action="despin" class="tool-btn">Reverse De-Spin</button>
-        <button type="button" data-action="doctor" class="tool-btn">OSS Engine Status</button>
+        <button type="button" data-action="doctor" class="tool-btn">25 OSS Engines</button>
       </div>
       <div class="evidence-box">
-        <label for="evidenceInput">Evidence / Reference (for 5-State Fact Check)</label>
-        <textarea id="evidenceInput" rows="3" placeholder="Paste ground-truth facts or leave blank to query local KB..."></textarea>
+        <label for="evidenceInput">Evidence / BibTeX / DOIs (for Fact &amp; Live OpenAlex/Crossref Checks)</label>
+        <textarea id="evidenceInput" rows="3" placeholder="Paste ground-truth facts, BibTeX, or DOIs (10.xxxx/...) — or leave blank to query local KB..."></textarea>
       </div>
       <div class="publish-strip" id="publishStrip">
-        <h3>Publish &amp; Draftbox (Real OSS)</h3>
+        <h3>Publish, Convert &amp; Live Preview (Real OSS)</h3>
         <div class="pub-btns">
+          <button type="button" data-pub="typst_svg" class="mini-btn">Preview Typst</button>
+          <button type="button" data-pub="wenyan" class="mini-btn">Preview WeChat</button>
+          <button type="button" data-pub="marp_html" class="mini-btn">Preview Marp</button>
+          <button type="button" data-pub="svg_png" class="mini-btn">PNG Card (resvg)</button>
           <button type="button" data-pub="typst_pdf" class="mini-btn">Typst PDF</button>
+          <button type="button" data-pub="weavon_docx" class="mini-btn">Weavon DOCX</button>
+          <button type="button" data-pub="weavon_pdf" class="mini-btn">Weavon PDF</button>
           <button type="button" data-pub="marp_pptx" class="mini-btn">Marp PPTX</button>
-          <button type="button" data-pub="wenyan" class="mini-btn">Wenyan WeChat</button>
-          <button type="button" data-pub="afterwriting" class="mini-btn">Afterwriting PDF</button>
           <button type="button" data-pub="redline_docx" class="mini-btn">Redline DOCX</button>
           <button type="button" data-pub="epub3" class="mini-btn">EPUB 3</button>
+          <button type="button" data-pub="zhconv" class="mini-btn">S↔T (zhconv)</button>
+          <button type="button" data-action="sarif" class="mini-btn">SARIF 2.1</button>
         </div>
       </div>
+      <section id="previewHost" class="preview-box hidden"></section>
       <section class="results-section">
         <div class="rail-head">
           <h3>Findings &amp; Cards</h3>

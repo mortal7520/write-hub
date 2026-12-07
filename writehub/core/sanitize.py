@@ -26,7 +26,7 @@ _STRICT_BAD = frozenset({
 
 
 def _build_rules() -> List[Tuple[str, re.Pattern[str], bool]]:
-    wu = r"[A-Za-z]:\\Users\\(?!(?:example|user|runner|runneradmin|username)\b)[A-Za-z0-9_.-]+"
+    wu = r"[A-Za-z]:(?:\\\\|\\)Users(?:\\\\|\\)(?!(?:example|user|runner|runneradmin|username)\b)[A-Za-z0-9_.-]+"
     uh = r"/(?:home|Users)/(?!(?:example|user|runner|runneradmin|username)\b)[A-Za-z0-9_.-]+"
     lm = r"D:(?:\\\\|\\|/)(?:m" + r"oney|Apps(?:\\\\|\\|/)(?:WriteHub|CollabHub|WebSearchCrawl))\b"
     sk = r"\bsk" + r"-[A-Za-z0-9]{16,}\b"

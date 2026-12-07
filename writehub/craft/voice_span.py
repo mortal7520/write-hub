@@ -1,7 +1,9 @@
-"""Absorbed local craft gems: Author Voice DNA, Parallel Span Lock & Anti-Over-Editing Revision Guard."""
+"""Author Voice DNA, 2026 Stylometric AI-Edit Flattening (arXiv:2608.27855), CriticMarkup Diff, Span Lock & Revision Guard."""
 
 from __future__ import annotations
 
+import difflib
+import math
 import re
 from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -15,7 +17,16 @@ _POV_ZH = (re.compile(r"(?:我|我们|笔者|本人)"), re.compile(r"(?:你|你�
 _POV_EN = (re.compile(r"\b(?:i|we|our|my)\b", re.I), re.compile(r"\b(?:you|your)\b", re.I), re.compile(r"\b(?:he|she|it|they|their)\b", re.I))
 _TOK_ZH = re.compile(r"[\u4e00-\u9fff]{2,4}")
 _TOK_EN = re.compile(r"\b[a-z]{4,}\b", re.I)
+_WORD_ALL = re.compile(r"[A-Za-z]+|[\u4e00-\u9fff]")
+_FUNC_WORDS = frozenset({
+    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by", "is", "are", "was", "were",
+    "be", "been", "being", "that", "this", "it", "as", "from", "have", "has", "had", "not", "which", "who",
+    "的", "了", "在", "是", "和", "与", "就", "都", "而", "及", "着", "或", "也", "把", "被",
+})
 _STOP = frozenset({"that", "this", "with", "from", "have", "were", "their", "about", "which", "我们", "这个", "那个", "可以", "进行"})
+_CRITIC_RE = re.compile(r"\{\+\+([\s\S]*?)\+\+\}|\{--([\s\S]*?)--\}|\{~~([\s\S]*?)~>([\s\S]*?)~~\}|\{==([\s\S]*?)==\}|\{>>[\s\S]*?<<\}")
+_CRITIC_TOK_RE = re.compile(r"\s+|[\u4e00-\u9fff]|[A-Za-z0-9_]+|[^\s\u4e00-\u9fffA-Za-z0-9_]+")
+_CRITIC_COLLIDE_RE = re.compile(r"(?:\+\+\}|--\}|~~\}|==\}|<<\}|~>)")
 
 
 def extract_voice_dna(samples: Sequence[str] | str, *, profile_name: str = "custom") -> Dict[str, Any]:
@@ -152,4 +163,100 @@ def audit_revision_integrity(before_text: str, after_text: str, *, max_bloat_rat
     return {"ok": True, "passed": not any(f["severity"] == "blocking" for f in findings), "length_ratio": ratio, "dropped_numbers": dropped, "findings": findings}
 
 
-__all__ = ["audit_revision_integrity", "audit_voice_drift", "extract_voice_dna", "reconcile_span_edits"]
+def compute_stylometrics(text: str) -> Dict[str, Any]:
+    """Pure-stdlib stylometric fingerprint: Shannon word entropy, windowed TTR & lexical density (arXiv:2608.27855)."""
+    body = strip_frontmatter(text or "").strip()
+    ir = parse_document(body)
+    toks = [t.lower() for t in _WORD_ALL.findall(ir.masked_raw[ir.body_start :])]
+    n = len(toks)
+    if n == 0:
+        return {"tokens": 0, "shannon_entropy": 0.0, "lexical_diversity": 0.0, "lexical_density": 0.0, "sentence_cv": 0.0}
+    cnt = Counter(toks)
+    ent = -sum((c / n) * math.log2(c / n) for c in cnt.values())
+    win = 50
+    if n <= win:
+        div = len(cnt) / n
+    else:
+        divs = [len(set(toks[i : i + win])) / win for i in range(0, n - win + 1, 25)]
+        div = sum(divs) / len(divs)
+    content_n = sum(1 for t in toks if t not in _FUNC_WORDS)
+    dens = content_n / n
+    return {
+        "tokens": n,
+        "shannon_entropy": round(ent, 3),
+        "lexical_diversity": round(div, 3),
+        "lexical_density": round(dens, 3),
+        "sentence_cv": float(ir.metrics["sentence_cv"]),
+    }
+
+
+def detect_ai_edit_drift(before_text: str, after_text: str) -> Dict[str, Any]:
+    """Detect AI-Edit Flattening (entropy drop + density spike) vs AI-Gen Slop Spike (arXiv:2608.27855)."""
+    b = compute_stylometrics(before_text)
+    a = compute_stylometrics(after_text)
+    d_ent = round(a["shannon_entropy"] - b["shannon_entropy"], 3)
+    d_div = round(a["lexical_diversity"] - b["lexical_diversity"], 3)
+    d_den = round(a["lexical_density"] - b["lexical_density"], 3)
+    flags: List[Dict[str, Any]] = []
+    if b["tokens"] >= 16 and a["tokens"] >= 16:
+        if d_ent <= -0.35 and d_den >= 0.04:
+            flags.append({"code": "AI_EDIT_FLATTENING", "severity": "review_required", "message": f"AI edit flattened prose: entropy {d_ent:+.3f} while lexical density spiked {d_den:+.3f}."})
+        elif d_ent >= 0.45 and d_div >= 0.08:
+            flags.append({"code": "AI_GEN_SLOP_SPIKE", "severity": "advisory", "message": f"Joint entropy ({d_ent:+.3f}) + diversity ({d_div:+.3f}) spike resembles AI rewrite drift."})
+    return {"ok": True, "passed": not any(f["severity"] == "review_required" for f in flags), "before": b, "after": a, "delta": {"entropy": d_ent, "diversity": d_div, "density": d_den}, "flags": flags}
+
+
+def build_criticmarkup_diff(before_text: str, after_text: str) -> Dict[str, Any]:
+    """Emit plaintext CriticMarkup track-changes with CJK-granular tokens & delimiter collision guard."""
+    b_s, a_s = before_text or "", after_text or ""
+    if _CRITIC_COLLIDE_RE.search(b_s) or _CRITIC_COLLIDE_RE.search(a_s):
+        return {"ok": False, "status": "delimiter_collision", "changes_count": 0, "criticmarkup": "", "error": "Input contains literal CriticMarkup closing tokens."}
+    a_toks = _CRITIC_TOK_RE.findall(b_s)
+    b_toks = _CRITIC_TOK_RE.findall(a_s)
+    sm = difflib.SequenceMatcher(None, a_toks, b_toks)
+    parts: List[str] = []
+    changes = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        old_s, new_s = "".join(a_toks[i1:i2]), "".join(b_toks[j1:j2])
+        if tag == "equal":
+            parts.append(old_s)
+        elif tag == "insert":
+            parts.append(f"{{++{new_s}++}}")
+            changes += 1
+        elif tag == "delete":
+            parts.append(f"{{--{old_s}--}}")
+            changes += 1
+        elif tag == "replace":
+            parts.append(f"{{~~{old_s}~>{new_s}~~}}")
+            changes += 1
+    return {"ok": True, "changes_count": changes, "criticmarkup": "".join(parts)}
+
+
+def apply_criticmarkup(critic_text: str, *, accept: bool = True) -> Dict[str, Any]:
+    """Accept or reject all CriticMarkup hunks (add/del/sub/highlight/comment) cleanly into plain Markdown."""
+    def _sub(m: re.Match[str]) -> str:
+        ins, dele, old_s, new_s, hi = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)
+        if ins is not None:
+            return ins if accept else ""
+        if dele is not None:
+            return "" if accept else dele
+        if old_s is not None:
+            return (new_s or "") if accept else old_s
+        if hi is not None:
+            return hi
+        return ""
+
+    out = _CRITIC_RE.sub(_sub, critic_text or "")
+    return {"ok": True, "accepted": accept, "text": out}
+
+
+__all__ = [
+    "apply_criticmarkup",
+    "audit_revision_integrity",
+    "audit_voice_drift",
+    "build_criticmarkup_diff",
+    "compute_stylometrics",
+    "detect_ai_edit_drift",
+    "extract_voice_dna",
+    "reconcile_span_edits",
+]

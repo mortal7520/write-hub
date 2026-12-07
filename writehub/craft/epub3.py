@@ -19,6 +19,7 @@ _CSS = (
     "body{font-family:Georgia,'Songti SC','Noto Serif CJK SC',serif;line-height:1.75;margin:1.2em;color:#1c1b18;}"
     "h1,h2,h3{line-height:1.3;margin:1.4em 0 .6em;}p{margin:0 0 .95em;}"
     "blockquote{margin:1em 0;padding:.4em 1em;border-left:3px solid #888;color:#444;}"
+    "table{border-collapse:collapse;width:100%;margin:1em 0;}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;}"
     "pre,code{font-family:monospace;font-size:.9em;}"
 )
 
@@ -54,6 +55,17 @@ def _md_to_xhtml(md: str) -> str:
             out.append(f"<h2>{_inline(blk[3:].strip())}</h2>")
         elif blk.startswith("# "):
             out.append(f"<h1>{_inline(blk[2:].strip())}</h1>")
+        elif blk.startswith("|") and len(blk.splitlines()) >= 2:
+            rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in blk.splitlines() if ln.strip().startswith("|")]
+            rows = [r for r in rows if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in r)]
+            if rows:
+                head = "<tr>" + "".join(f"<th>{_inline(c)}</th>" for c in rows[0]) + "</tr>"
+                body_r = "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in r) + "</tr>" for r in rows[1:])
+                out.append(f"<table><thead>{head}</thead><tbody>{body_r}</tbody></table>")
+        elif all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in blk.splitlines() if ln.strip()):
+            tag = "ol" if re.match(r"^\d+\.\s+", blk.splitlines()[0].strip()) else "ul"
+            items = "".join(f"<li>{_inline(re.sub(r'^(?:[-*]|\\d+\\.)\\s+', '', ln.strip()))}</li>" for ln in blk.splitlines() if ln.strip())
+            out.append(f"<{tag}>{items}</{tag}>")
         elif blk.startswith(">"):
             out.append(f"<blockquote><p>{_inline(' '.join(ln.lstrip('> ').strip() for ln in blk.splitlines()))}</p></blockquote>")
         else:

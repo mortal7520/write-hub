@@ -1,19 +1,20 @@
-/* WriteHub v7.0 Studio controller: Silence Knob, persistent scenes, local authorship, surgical diff & static-mode guard. */
+/* WriteHub v8.0 Studio: Silence Knob, clickable jump-to-line, sandboxed live preview, stylometric drift & static-mode guard. */
 (function () {
   "use strict";
-  var STORAGE_KEY = "writehub_v7_scenes";
+  var STORAGE_KEY = "writehub_v8_scenes";
   var state = { live: false, scenes: [], activeId: "", humanChars: 0, pastedChars: 0, pendingDiff: null };
 
   var $ = function (id) { return document.getElementById(id); };
   var editor = $("editor");
   var titleInput = $("docTitle");
   var resultsHost = $("resultsHost");
+  var previewHost = $("previewHost");
   var cipherDrawer = $("cipherDrawer");
   var diffDrawer = $("diffDrawer");
 
   function loadScenes() {
     try {
-      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem("writehub_v7_scenes") || "[]");
       if (Array.isArray(saved) && saved.length) {
         state.scenes = saved;
         state.activeId = saved[0].id;
@@ -30,6 +31,17 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scenes)); } catch (_e) { /* noop */ }
   }
 
+  function jumpToLine(lineNum) {
+    var ln = Math.max(1, Number(lineNum) || 1);
+    var lines = editor.value.split("\n");
+    var start = 0;
+    for (var i = 0; i < Math.min(ln - 1, lines.length); i++) start += lines[i].length + 1;
+    var end = start + (lines[ln - 1] ? lines[ln - 1].length : 0);
+    editor.focus();
+    editor.setSelectionRange(start, end);
+    editor.scrollTop = Math.max(0, (ln - 3) * 28);
+  }
+
   function renderScenes() {
     var ul = $("sceneList");
     window.WHPanels.clear(ul);
@@ -43,11 +55,7 @@
       cnt.textContent = String((s.text || "").length);
       li.appendChild(sp);
       li.appendChild(cnt);
-      li.addEventListener("click", function () {
-        saveScenes();
-        state.activeId = s.id;
-        syncEditor();
-      });
+      li.addEventListener("click", function () { saveScenes(); state.activeId = s.id; syncEditor(); });
       ul.appendChild(li);
     });
   }
@@ -70,18 +78,24 @@
   async function api(path, payload) {
     if (!state.live) {
       window.WHPanels.clear(resultsHost);
-      resultsHost.appendChild(window.WHPanels.makeCard("warn", "Static Demo Mode (GitHub Pages)", "Local OSS engines (Harper, Vale, Typst, Marp, Wenyan, KB) require running `wh serve` on http://127.0.0.1:5292."));
+      resultsHost.appendChild(window.WHPanels.makeCard("warn", "Static Demo Mode (GitHub Pages)", "25 local OSS engines (Weavon, Harper, Vale, Lychee, Typst, Marp, Wenyan, resvg, zhconv) require running `wh serve` on http://127.0.0.1:5292."));
       return null;
     }
-    var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
-    var resp = await fetch(path, opts);
-    var data = await resp.json();
-    if (!resp.ok || (data && data.ok === false && data.error)) {
+    try {
+      var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
+      var resp = await fetch(path, opts);
+      var data = await resp.json();
+      if (!resp.ok || (data && data.ok === false && data.error)) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("err", "Error (" + resp.status + ")", (data && data.error) || resp.statusText));
+        return null;
+      }
+      return data;
+    } catch (err) {
       window.WHPanels.clear(resultsHost);
-      resultsHost.appendChild(window.WHPanels.makeCard("err", "Error (" + resp.status + ")", (data && data.error) || resp.statusText));
+      resultsHost.appendChild(window.WHPanels.makeCard("err", "Request Failed", String(err && err.message ? err.message : err)));
       return null;
     }
-    return data;
   }
 
   async function probeBackend() {
@@ -92,7 +106,7 @@
         var j = await r.json();
         if (j && j.ok && j.service === "writehub") {
           state.live = true;
-          badge.textContent = "Local :5292 Live";
+          badge.textContent = "Local :5292 Live (v" + (j.version || "8.0.0") + ")";
           badge.className = "badge live";
           var pr = await fetch("/api/profiles", { cache: "no-store" });
           if (pr.ok) {
@@ -117,16 +131,40 @@
     badge.className = "badge static";
   }
 
-  function showDiff(start, end, before, after) {
+  function safeFileName(name) {
+    return String(name || "draft").replace(/[\\/:*?"<>|\r\n]+/g, "_").trim() || "draft";
+  }
+
+  function showDiff(start, end, before, after, drift, allowLearn) {
     state.pendingDiff = { start: start, end: end, before: before, after: after };
     $("diffBefore").textContent = before;
     $("diffAfter").textContent = after;
+    $("learnDiffBtn").disabled = allowLearn === false;
+    var tel = "";
+    if (drift && drift.delta) {
+      tel = "  [Entropy " + drift.delta.entropy + ", Density " + drift.delta.density + (drift.flags && drift.flags.length ? " | " + drift.flags[0].code : "") + "]";
+    }
+    $("driftTelemetry").textContent = tel;
     diffDrawer.classList.remove("hidden");
   }
 
-  function closeDiff() {
-    state.pendingDiff = null;
-    diffDrawer.classList.add("hidden");
+  function closeDiff() { state.pendingDiff = null; diffDrawer.classList.add("hidden"); }
+
+  function downloadText(text, filename, mime) {
+    var url = URL.createObjectURL(new Blob([text], { type: mime }));
+    var a = document.createElement("a");
+    a.href = url; a.download = safeFileName(filename); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function downloadBase64(b64, filename, mime) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    var a = document.createElement("a");
+    a.href = url; a.download = safeFileName(filename); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
   async function refreshCipherRules() {
@@ -145,18 +183,46 @@
     var text = editor.value;
     if (act === "lint") {
       var lr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true });
-      if (lr) window.WHPanels.renderLint(resultsHost, lr);
+      if (lr) window.WHPanels.renderLint(resultsHost, lr, jumpToLine);
+    } else if (act === "links") {
+      var lkr = await api("/api/lint", { text: text, domain_id: dom, use_oss: false, check_links: true });
+      if (lkr) window.WHPanels.renderLint(resultsHost, lkr, jumpToLine);
+    } else if (act === "sarif") {
+      var sr = await api("/api/lint", { text: text, domain_id: dom, use_oss: true, check_links: true, sarif: true });
+      if (sr && sr.sarif) {
+        downloadText(JSON.stringify(sr.sarif, null, 2), (titleInput.value || "draft") + ".sarif.json", "application/json");
+        window.WHPanels.renderLint(resultsHost, sr, jumpToLine);
+      }
     } else if (act === "polish") {
       var s = editor.selectionStart, e = editor.selectionEnd;
       var target = e > s ? text.slice(s, e) : text;
       var pr = await api("/api/polish", { text: target, domain_id: dom, mode: "balanced" });
       if (pr && pr.ok) {
-        if (pr.changed) showDiff(e > s ? s : 0, e > s ? e : text.length, target, pr.polished_text);
+        if (pr.changed) showDiff(e > s ? s : 0, e > s ? e : text.length, target, pr.polished_text, pr.stylometric_drift);
         else { window.WHPanels.clear(resultsHost); resultsHost.appendChild(window.WHPanels.makeCard("ok", "Already Clean", "No polish edits needed (idempotent).")); }
       }
     } else if (act === "fact") {
       var fr = await api("/api/fact", { action: "verify", text: text, evidence_text: $("evidenceInput").value });
-      if (fr) window.WHPanels.renderFact(resultsHost, fr);
+      if (fr) window.WHPanels.renderFact(resultsHost, fr, jumpToLine);
+    } else if (act === "cite") {
+      var srcBib = $("evidenceInput").value.trim() || text;
+      var cr = await api("/api/fact", { action: "cite", bib_text: srcBib, verify_live: true });
+      if (cr) window.WHPanels.renderCite(resultsHost, cr);
+    } else if (act === "eq_slop") {
+      var eq = await api("/api/editorial", { action: "eq_slop", text: text });
+      if (eq) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard(eq.passed ? "ok" : "warn", "EQ-Bench v3 Anti-Slop", eq.passed ? "No AI-slop closer/purple-prose tells found." : (eq.findings || []).map(function (f) { return "- [" + f.code + "] " + f.message; }).join("\n")));
+      }
+    } else if (act === "read_aloud") {
+      var ra = await api("/api/gpu", { action: "read_aloud", text: text });
+      if (ra) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard(ra.passed ? "ok" : "warn", "Read-Aloud Cadence Proof", ra.passed ? "Breath cadence is crisp across all sentences." : (ra.breath_flags_count + " run-on sentence(s) detected (click to jump).")));
+        (ra.breath_flags || []).forEach(function (bf) {
+          resultsHost.appendChild(window.WHPanels.makeCard("warn", "Line " + bf.line, bf.message + "\n" + bf.excerpt, null, function () { jumpToLine(bf.line); }));
+        });
+      }
     } else if (act === "playbook") {
       var pb = dom === "legal_patent" ? "legal_playbook" : (dom === "business_memo" ? "amazon_prfaq" : "controlled_explosion");
       var er = await api("/api/editorial", { action: "playbook", playbook: pb, text: text });
@@ -176,18 +242,6 @@
     }
   }
 
-  function downloadBase64(b64, filename, mime) {
-    var bin = atob(b64);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-
   async function handlePublish(fmt) {
     var payload = { format: fmt, text: editor.value, title: titleInput.value || "Document" };
     if (fmt === "redline_docx") {
@@ -197,16 +251,29 @@
     var res = await api("/api/publish", payload);
     if (!res) return;
     window.WHPanels.clear(resultsHost);
-    var b64 = res.content_base64 || res.docx_base64 || res.epub_base64 || res.pdf_base64 || "";
-    var extMap = { typst_pdf: [".pdf", "application/pdf"], marp_pptx: [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"], afterwriting: [".pdf", "application/pdf"], redline_docx: ["-redline.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], epub3: [".epub", "application/epub+zip"] };
-    var actions = [];
-    if (b64 && extMap[fmt]) {
-      actions.push({ label: "Download File", onClick: function () { downloadBase64(b64, (titleInput.value || "draft") + extMap[fmt][0], extMap[fmt][1]); } });
-    } else if (res.html) {
-      actions.push({ label: "Copy HTML", onClick: function () { if (navigator.clipboard) navigator.clipboard.writeText(res.html); } });
+    if (fmt === "zhconv" && res.text) {
+      showDiff(0, editor.value.length, editor.value, res.text, null, false);
+      return;
     }
-    var body = "Engine: " + (res.engine || fmt) + " | Bytes: " + (res.byte_length || 0);
-    resultsHost.appendChild(window.WHPanels.makeCard("ok", "Publish Ready: " + fmt, body, actions));
+    if ((fmt === "wenyan" || fmt === "marp_html") && res.html) {
+      window.WHPanels.renderPreview(previewHost, "Live Preview: " + fmt, "html", res.html);
+    } else if (fmt === "typst_svg" && res.pages_base64 && res.pages_base64.length) {
+      window.WHPanels.renderPreview(previewHost, "Typst Live SVG (" + res.pages_count + "p)", "img_list", res.pages_base64.map(function (p) { return "data:image/svg+xml;base64," + p; }));
+    } else if (fmt === "svg_png" && res.png_base64) {
+      window.WHPanels.renderPreview(previewHost, "resvg PNG Social Card", "img_list", ["data:image/png;base64," + res.png_base64]);
+    }
+    var b64 = res.content_base64 || res.docx_base64 || res.epub_base64 || res.pdf_base64 || res.png_base64 || "";
+    var extMap = {
+      typst_pdf: [".pdf", "application/pdf"], weavon_pdf: [".pdf", "application/pdf"],
+      weavon_docx: [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      marp_pptx: [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+      redline_docx: ["-redline.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      epub3: [".epub", "application/epub+zip"], svg_png: ["-card.png", "image/png"]
+    };
+    var actions = [];
+    if (b64 && extMap[fmt]) actions.push({ label: "Download File", onClick: function () { downloadBase64(b64, (titleInput.value || "draft") + extMap[fmt][0], extMap[fmt][1]); } });
+    if (res.html) actions.push({ label: "Copy HTML", onClick: function () { if (navigator.clipboard) navigator.clipboard.writeText(res.html); } });
+    resultsHost.appendChild(window.WHPanels.makeCard("ok", "Publish Ready: " + fmt, "Engine: " + (res.engine || fmt) + " | Bytes: " + (res.byte_length || 0), actions));
   }
 
   document.querySelectorAll("[data-set-mode]").forEach(function (btn) {
@@ -239,6 +306,14 @@
       });
     }
   });
+  $("kbGraphBtn").addEventListener("click", async function () {
+    var g = await api("/api/kb", { action: "graph" });
+    if (g) {
+      window.WHPanels.clear(resultsHost);
+      var msg = "Notes: " + g.notes_count + " | Hubs: " + (g.hubs || []).length + " | Orphans: " + (g.orphans || []).length + " | Stale: " + (g.stale_notes || []).length;
+      resultsHost.appendChild(window.WHPanels.makeCard("ok", "Karpathy LLM-Wiki Graph", msg));
+    }
+  });
   $("toggleRulesBtn").addEventListener("click", function () {
     cipherDrawer.classList.toggle("hidden");
     if (!cipherDrawer.classList.contains("hidden")) refreshCipherRules();
@@ -258,6 +333,12 @@
     await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value });
     closeDiff();
     if (!cipherDrawer.classList.contains("hidden")) refreshCipherRules();
+  });
+  $("criticDiffBtn").addEventListener("click", async function () {
+    if (!state.pendingDiff) return;
+    var d = state.pendingDiff;
+    var r = await api("/api/publish", { format: "critic_diff", text: d.before, revised_text: d.after });
+    if (r && r.criticmarkup) downloadText(r.criticmarkup, (titleInput.value || "draft") + ".critic.md", "text/markdown");
   });
   $("rejectDiffBtn").addEventListener("click", closeDiff);
 

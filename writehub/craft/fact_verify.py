@@ -156,8 +156,9 @@ def verify_claims(
     kb_dir: Optional[Path] = None,
     store: Optional[WriteHubStore] = None,
     scope_keywords: Sequence[str] = (),
+    use_local_llm: bool = False,
 ) -> Dict[str, Any]:
-    """5-state atomic claim verifier (SUPPORTED / PARTIALLY_SUPPORTED / CONTRADICTED / UNVERIFIED / ABSTAINED)."""
+    """5-state atomic claim verifier with evidence quote attribution & optional loopback local-LLM NLI."""
     if not is_module_enabled("craft.fact_verify"):
         return {"ok": True, "status": "detached", "passed": True, "counts": {}, "claims": []}
 
@@ -250,13 +251,30 @@ def verify_claims(
                     if best["caveat"] and not _CAVEAT_RE.search(seg):
                         caveat_warnings.append({"line": ln_no, "card_id": best["card_id"], "missing_caveat": best["caveat"]})
 
+        used_llm = False
+        if use_local_llm and verdict == "UNVERIFIED" and combined_ev.strip():
+            from ..engines.media_gpu import call_local_llm
+            nli = call_local_llm(f"Evidence:\n{combined_ev[:3500]}\n\nClaim: {seg}\nRespond ONLY with SUPPORTED, CONTRADICTED, or UNVERIFIED.", system="Strict factual NLI judge.")
+            tok_v = str(nli.get("content") or "").strip().upper().split()[0] if nli.get("ok") and nli.get("content") else ""
+            if tok_v in ("SUPPORTED", "CONTRADICTED"):
+                verdict, reason, used_llm = tok_v, f"Verified via loopback local LLM NLI ({tok_v}).", True
         counts[verdict] += 1
-        claims.append({"line": ln_no, "claim": seg[:160], "verdict": verdict, "reason": reason, "evidence_card_id": best["card_id"] if best else ""})
+        claims.append({
+            "line": ln_no,
+            "claim": seg[:160],
+            "verdict": verdict,
+            "reason": reason,
+            "evidence_card_id": best["card_id"] if best else "",
+            "evidence_line": best["line"] if best else 0,
+            "evidence_quote": best["text"][:160] if best else "",
+            "via_local_llm": used_llm,
+        })
 
     passed = counts["CONTRADICTED"] == 0 and counts["UNVERIFIED"] == 0
     return {
         "ok": True,
         "passed": passed,
+        "verification_mode": "local_llm+deterministic" if any(c["via_local_llm"] for c in claims) else "deterministic",
         "cards_count": len(ev_cards),
         "counts": counts,
         "caveat_warnings": caveat_warnings,

@@ -1,7 +1,4 @@
-"""WriteHub v7.0: thin, zero-dependency Python shell orchestrating real MIT/Apache-2.0 writing engines."""
+"""WriteHub v8.0.0: Thin, zero-dependency Python writing orchestrator connecting 25 real MIT/Apache-2.0 OSS engines."""
 
-from __future__ import annotations
-
-__version__ = "7.0.0"
-
+__version__ = "8.0.0"
 __all__ = ["__version__"]

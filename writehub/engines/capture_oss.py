@@ -95,11 +95,16 @@ def _extract_file(fp: Path, *, allow_live_tools: bool) -> Dict[str, Any]:
                         return {"text": res["stdout"].strip(), "extractor": f"{cli}_cli"}
         raw = fp.read_text(encoding="utf-8", errors="replace")
         return {"text": re.sub(r"\n{3,}", "\n\n", html.unescape(_HTML_STRIP_RE.sub("\n", raw))).strip(), "extractor": "stdlib_html_fallback"}
+    if use_oss and ext in (".docx", ".epub", ".pdf", ".odt", ".rtf", ".tex", ".typ", ".org", ".pptx"):
+        if (wv := find_binary("weavon")):
+            res = run_subprocess([wv, str(fp), "-t", "markdown"], timeout_sec=40.0)
+            if res["status"] == "ok" and res["stdout"].strip():
+                return {"text": res["stdout"].strip(), "extractor": "weavon_cli"}
     if use_oss and (mk := find_binary("markitdown")):
         res = run_subprocess([mk, str(fp)], timeout_sec=45.0)
         if res["status"] == "ok" and res["stdout"].strip():
             return {"text": res["stdout"].strip(), "extractor": "markitdown_cli"}
-    return {"text": "", "extractor": "unavailable", "warning": f"No active extractor for {ext}; install markitdown and pass allow_live_tools=True."}
+    return {"text": "", "extractor": "unavailable", "warning": f"No active extractor for {ext}; install weavon/markitdown and pass allow_live_tools=True."}
 
 
 def _extract_url(url: str) -> Dict[str, Any]:

@@ -1,4 +1,4 @@
-"""12 KV-cache-friendly MCP tools (JSON-RPC 2.0 stdio + HTTP /mcp) & SEP-1865 Studio resource."""
+"""12 KV-cache-friendly MCP tools (JSON-RPC 2.0 stdio + confined HTTP /mcp) & SEP-1865 Studio resource."""
 
 from __future__ import annotations
 
@@ -7,40 +7,46 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .. import __version__
 from ..core.arch_audit import run_arch_audit
 from ..core.manifest import asset_path, load_manifest, set_module_state, swap_slot_provider, verify_modules
 from ..core.profiles import list_profiles
 from ..core.sanitize import audit_repo_sanitization
 from .service import WriteHubService
 
+_HTTP_FORBIDDEN_ARGS = frozenset({
+    "out_path", "out_dir", "out_png", "out_wav", "out_json", "csv_path", "kb_dir", "base_dir", "repo_dir", "markdown_file",
+    "execute_local", "execute_ffmpeg", "execute_tts", "confirm_draftbox", "allow_live_tools", "online_links", "use_qmd",
+    "cover", "server_url", "model_path",
+})
+
 _TOOL_SPECS: Tuple[Tuple[str, str, Dict[str, Any]], ...] = (
-    ("wh_lint", "Run real Harper + Vale English lint plus Chinese/vertical compliance gates.", {"text": "string", "domain_id": "string", "use_oss": "boolean"}),
-    ("wh_polish", "PUA-safe idempotent CJK/bilingual polisher & CIPHER diff learner.", {"text": "string", "domain_id": "string", "mode": "string", "learn_before": "string", "learn_after": "string"}),
-    ("wh_audit", "Unified document audit (lint + 5-state fact verification + BibTeX check + AIGC FP risk).", {"text": "string", "domain_id": "string", "evidence_text": "string", "bib_text": "string", "use_oss": "boolean"}),
-    ("wh_fact", "Fact engine: verify (5-state), cite (BibTeX), bind ({{csv/json/kv}}), drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "bib_text": "string", "base_dir": "string"}),
-    ("wh_editorial", "Editorial playbooks (amazon_prfaq/mckinsey_ghost_deck/pm_scope_lock/controlled_explosion/legal_playbook), de_spin, dfquad, hostile.", {"action": "string", "text": "string", "playbook": "string", "persona": "string"}),
-    ("wh_narrative", "Narrative craft: golden3, lorebook, pov_firewall, arc_plan, fountain_to_fdx, fdx_to_fountain, revision_pages.", {"action": "string", "text": "string", "chapters": "array", "pov_character": "string", "chapter_num": "integer"}),
-    ("wh_capture", "Capture note, voice dictation, highlights, file (MarkItDown/Defuddle), URL (wsc/crawl), or video subtitles into local KB.", {"source": "string", "kind": "string", "title": "string", "kb_dir": "string", "allow_live_tools": "boolean"}),
-    ("wh_kb", "Living Obsidian KB: query (FTS5), ingest, reindex, lint (wikilinks/orphans/conflicts), expand, anchors, bundle, drift.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string"}),
-    ("wh_publish", "Compile via real Typst (PDF/SVG), Marp (HTML/PPTX/PDF), Wenyan (WeChat), Afterwriting (PDF), native Redline DOCX, EPUB 3, or Origin Proof.", {"format": "string", "text": "string", "title": "string", "out_path": "string", "theme": "string"}),
+    ("wh_lint", "Run Harper + Vale (8 packs incl. ai-tells/Readability/Microsoft/RedHat) + AutoCorrect + rumdl + typos + Lychee links + SARIF/rdjsonl.", {"text": "string", "domain_id": "string", "use_oss": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean"}),
+    ("wh_polish", "PUA-safe idempotent polisher (Harper+AutoCorrect+typos+rumdl), stylometric drift guard, span lock & CIPHER diff learner.", {"text": "string", "domain_id": "string", "mode": "string", "use_oss": "boolean", "learn_before": "string", "learn_after": "string"}),
+    ("wh_audit", "Unified document audit (lint + Lychee links + 5-state fact verify + OpenAlex/Crossref citation check + AIGC FP + SARIF/rdjsonl).", {"text": "string", "domain_id": "string", "evidence_text": "string", "bib_text": "string", "verify_live_cite": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean", "use_oss": "boolean"}),
+    ("wh_fact", "Fact & citation engine: verify (5-state), cite (BibTeX/DOI + opt-in live OpenAlex/Crossref retraction), bind, drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "bib_text": "string", "verify_live": "boolean", "base_dir": "string"}),
+    ("wh_editorial", "Editorial playbooks, de_spin, dfquad, hostile (+optional local LLM), eq_slop (EQ-Bench v3) & prewrite (STORM/WriteHERE).", {"action": "string", "text": "string", "playbook": "string", "persona": "string", "target_words": "integer"}),
+    ("wh_narrative", "Narrative craft: golden3, lorebook, world_state (ConStory/NST), char_card (CCv3), ink (inklecate), pov_firewall, arc_plan, Fountain<->FDX.", {"action": "string", "text": "string", "chapters": "array", "pov_character": "string", "chapter_num": "integer"}),
+    ("wh_capture", "Capture note, voice dictation, highlights, file (Weavon/MarkItDown/Defuddle), URL (wsc/crawl) or video subtitles into KB.", {"source": "string", "kind": "string", "title": "string", "kb_dir": "string", "allow_live_tools": "boolean"}),
+    ("wh_kb", "Living Obsidian KB: query (FTS5/qmd), ingest, reindex, lint, graph (backlinks/hubs/orphans/stale), expand, anchors, bundle, drift.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string"}),
+    ("wh_publish", "Compile/convert via Weavon (Pandoc 3.14 drop-in), Typst, Tylax (Typst<->LaTeX), Typlite, zhconv, resvg PNG, Marp, Wenyan, Afterwriting, Redline DOCX, EPUB 3, Storyboard JSON, RSS/Atom/JSON Feed & CriticMarkup.", {"format": "string", "text": "string", "title": "string", "out_path": "string", "theme": "string", "variant": "string"}),
     ("wh_draftbox", "Human-gated Draftbox: wechat_clipboard (CF_HTML), gmail_draft, feishu_tsv, cf_pages_bundle, notebooklm_pack, substack_ghost_md.", {"title": "string", "text": "string", "target": "string", "out_dir": "string", "execute_local": "boolean"}),
-    ("wh_gpu", "Local Vulkan GPU perplexity (llama-server/llama-perplexity), FCP-gated Pareto ranker & ffmpeg/SAPI AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "execute_ffmpeg": "boolean"}),
-    ("wh_admin", "Doctor, module verify/enable/disable/swap, profiles, memories search/upsert, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string"}),
+    ("wh_gpu", "Local Vulkan GPU perplexity, loopback local_llm (/v1/chat/completions), read_aloud ear-proofing, Pareto ranker & ffmpeg AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "execute_ffmpeg": "boolean"}),
+    ("wh_admin", "Doctor (25 OSS engines), module verify/enable/disable/swap, profiles, memories search/upsert, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string"}),
 )
 
 
 def _build_tools() -> List[Dict[str, Any]]:
-    tools: List[Dict[str, Any]] = []
-    for name, desc, props in _TOOL_SPECS:
-        schema_props = {k: {"type": v} for k, v in props.items()}
-        tools.append({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": schema_props, "additionalProperties": True}})
-    return tools
+    return [
+        {"name": name, "description": desc, "inputSchema": {"type": "object", "properties": {k: {"type": v} for k, v in props.items()}, "additionalProperties": True}}
+        for name, desc, props in _TOOL_SPECS
+    ]
 
 
-def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService) -> Dict[str, Any]:
-    a = dict(args or {})
+def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, http_confined: bool = False) -> Dict[str, Any]:
+    a = {k: v for k, v in (args or {}).items() if not (http_confined and k in _HTTP_FORBIDDEN_ARGS)}
     if name == "wh_lint":
-        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=bool(a.get("use_oss", True)))
+        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=bool(a.get("use_oss", True)), check_links=bool(a.get("check_links", False)), sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)))
     if name == "wh_polish":
         if a.get("learn_before") and a.get("learn_after"):
             return svc.learn_diff(a["learn_before"], a["learn_after"], domain_id=a.get("domain_id", "general"), rationale=a.get("rationale", ""))
@@ -50,28 +56,42 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService) -> 
             return svc.voice_dna(a["voice_samples"], profile_name=a.get("profile_name", "custom"), draft_text=a.get("text", ""))
         if a.get("before_text") and a.get("after_text"):
             return svc.revision_guard(a["before_text"], a["after_text"])
-        return svc.polish(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), mode=a.get("mode", "balanced"))
+        return svc.polish(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), mode=a.get("mode", "balanced"), use_oss=bool(a.get("use_oss", True)))
     if name == "wh_audit":
-        return svc.audit(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), evidence_text=a.get("evidence_text", ""), bib_text=a.get("bib_text", ""), custom_bib_index=a.get("custom_bib_index"), use_oss=bool(a.get("use_oss", False)))
+        return svc.audit(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), evidence_text=a.get("evidence_text", ""), bib_text=a.get("bib_text", ""), custom_bib_index=a.get("custom_bib_index"), verify_live_cite=bool(a.get("verify_live_cite", False)), check_links=bool(a.get("check_links", False)), sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)), use_oss=bool(a.get("use_oss", False)))
     if name == "wh_fact":
-        return svc.fact(a.pop("action", "verify"), **a)
+        act = str(a.pop("action", "verify")).strip().lower()
+        if http_confined and act in ("bind", "drift", "load_retractions"):
+            raise PermissionError("Filesystem fact operations are CLI/stdio MCP only.")
+        return svc.fact(act, **a)
     if name == "wh_editorial":
         return svc.editorial(a.pop("action", "playbook"), **a)
     if name == "wh_narrative":
         return svc.narrative(a.pop("action", "golden3"), **a)
     if name == "wh_capture":
+        kind = str(a.get("kind", "auto")).strip().lower()
+        if http_confined and kind in ("file", "auto"):
+            kind = "note"
         kb_p = Path(a["kb_dir"]) if a.get("kb_dir") else None
-        return svc.capture(a.get("source", ""), kb_dir=kb_p, kind=a.get("kind", "auto"), title=a.get("title", ""), tags=a.get("tags") or (), source_url=a.get("source_url", ""), allow_live_tools=bool(a.get("allow_live_tools", False)))
+        return svc.capture(a.get("source", ""), kb_dir=kb_p, kind=kind, title=a.get("title", ""), tags=a.get("tags") or (), source_url=a.get("source_url", ""), allow_live_tools=bool(a.get("allow_live_tools", False)) and not http_confined)
     if name == "wh_kb":
-        return svc.kb(a.pop("action", "query"), **a)
+        act = str(a.pop("action", "query")).strip().lower()
+        if http_confined and act == "drift":
+            raise PermissionError("Repo drift scan is CLI/stdio MCP only.")
+        return svc.kb(act, **a)
     if name == "wh_publish":
-        return svc.publish(a.pop("format", "typst_pdf"), a.pop("text", ""), **a)
+        fmt = str(a.pop("format", "typst_pdf")).strip().lower()
+        if http_confined and fmt == "wenyan_publish":
+            raise PermissionError("WeChat publish requires CLI/stdio confirmation.")
+        return svc.publish(fmt, a.pop("text", ""), **a)
     if name == "wh_draftbox":
         return svc.draftbox(a.pop("title", "Draft"), a.pop("text", ""), **a)
     if name == "wh_gpu":
         return svc.gpu(a.pop("action", "perplexity"), **a)
     if name == "wh_admin":
         act = str(a.get("action") or "doctor").strip().lower()
+        if http_confined and act in ("enable", "disable", "swap"):
+            raise PermissionError("Module/slot mutation is CLI/stdio MCP only.")
         if act == "doctor":
             return svc.doctor()
         if act == "verify":
@@ -98,8 +118,8 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService) -> 
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
-def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHubService] = None) -> Dict[str, Any]:
-    """Handle one MCP JSON-RPC 2.0 request."""
+def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHubService] = None, http_confined: bool = False) -> Dict[str, Any]:
+    """Handle one MCP JSON-RPC 2.0 request (enforces confinement when invoked over HTTP)."""
     rid = req.get("id")
     method = str(req.get("method") or "")
     params = req.get("params") if isinstance(req.get("params"), Mapping) else {}
@@ -112,7 +132,7 @@ def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHub
             "id": rid,
             "result": {
                 "protocolVersion": "2025-11-25",
-                "serverInfo": {"name": "write-hub", "version": str(man.get("version", "7.0.0"))},
+                "serverInfo": {"name": "write-hub", "version": str(man.get("version", __version__))},
                 "capabilities": {"tools": {}, "resources": {}},
             },
         }
@@ -124,25 +144,28 @@ def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHub
         return {
             "jsonrpc": "2.0",
             "id": rid,
-            "result": {"resources": [{"uri": "ui://writehub/studio.html", "name": "WriteHub v7 Studio", "mimeType": "text/html;profile=mcp-app"}]},
+            "result": {"resources": [{"uri": "ui://writehub/studio.html", "name": "WriteHub v8 Studio", "mimeType": "text/html;profile=mcp-app"}]},
         }
     if method == "resources/read":
+        uri = str(params.get("uri") or "ui://writehub/studio.html")
+        if uri != "ui://writehub/studio.html":
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32002, "message": f"Unknown resource URI: {uri}"}}
         pub = asset_path("public")
         html_p = pub / "index.html"
         txt = html_p.read_text(encoding="utf-8", errors="replace") if html_p.is_file() else "<h1>WriteHub Studio</h1>"
         css_p, pjs_p, ajs_p = pub / "styles.css", pub / "panels.js", pub / "app.js"
         if css_p.is_file():
-            txt = txt.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_p.read_text(encoding='utf-8')}\n</style>")
+            txt = txt.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_p.read_text(encoding='utf-8').replace('</style>', '<\\/style>')}\n</style>")
         if pjs_p.is_file():
-            txt = txt.replace('<script src="panels.js"></script>', f"<script>\n{pjs_p.read_text(encoding='utf-8')}\n</script>")
+            txt = txt.replace('<script src="panels.js"></script>', f"<script>\n{pjs_p.read_text(encoding='utf-8').replace('</script>', '<\\/script>')}\n</script>")
         if ajs_p.is_file():
-            txt = txt.replace('<script src="app.js"></script>', f"<script>\n{ajs_p.read_text(encoding='utf-8')}\n</script>")
-        return {"jsonrpc": "2.0", "id": rid, "result": {"contents": [{"uri": "ui://writehub/studio.html", "mimeType": "text/html;profile=mcp-app", "text": txt}]}}
+            txt = txt.replace('<script src="app.js"></script>', f"<script>\n{ajs_p.read_text(encoding='utf-8').replace('</script>', '<\\/script>')}\n</script>")
+        return {"jsonrpc": "2.0", "id": rid, "result": {"contents": [{"uri": uri, "mimeType": "text/html;profile=mcp-app", "text": txt}]}}
     if method == "tools/call":
         tname = str(params.get("name") or "")
         targs = params.get("arguments") if isinstance(params.get("arguments"), Mapping) else {}
         try:
-            payload = _dispatch_tool(tname, targs, svc)
+            payload = _dispatch_tool(tname, targs, svc, http_confined=http_confined)
             return {
                 "jsonrpc": "2.0",
                 "id": rid,
@@ -167,7 +190,9 @@ def run_mcp_stdio() -> int:
             req = json.loads(s)
         except ValueError:
             continue
-        resp = handle_jsonrpc_request(req, service=svc)
+        if not isinstance(req, Mapping):
+            continue
+        resp = handle_jsonrpc_request(req, service=svc, http_confined=False)
         if req.get("id") is not None:
             sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
             sys.stdout.flush()

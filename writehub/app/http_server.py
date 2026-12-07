@@ -20,8 +20,9 @@ _ALLOWED_HOST_RE = re.compile(r"^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", 
 _ALLOWED_ORIGIN_RE = re.compile(r"^https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", re.I)
 _MAX_BODY_BYTES = 4 * 1024 * 1024
 _FORBIDDEN_HTTP_KEYS = frozenset({
-    "out_path", "out_dir", "kb_dir", "base_dir", "repo_dir", "markdown_file",
-    "execute_local", "execute_ffmpeg", "confirm_draftbox", "allow_live_tools", "server_url", "model_path",
+    "out_path", "out_dir", "out_png", "out_wav", "out_json", "csv_path", "kb_dir", "base_dir", "repo_dir", "markdown_file",
+    "execute_local", "execute_ffmpeg", "execute_tts", "confirm_draftbox", "allow_live_tools", "online_links", "use_qmd",
+    "cover", "server_url", "model_path",
 })
 
 
@@ -30,7 +31,7 @@ def _strip_unconfined(body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store: bool = True) -> ThreadingHTTPServer:
-    """Create a hardened loopback WriteHub v7 HTTP server preserving /health, /api/health, Host/CSRF 403 & /mcp."""
+    """Create a hardened loopback WriteHub v8 HTTP server preserving /health, /api/health, Host/CSRF 403 & confined /mcp."""
     svc = WriteHubService(with_store=with_store)
     pub_root = asset_path("public").resolve()
 
@@ -45,17 +46,28 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 return False
             return True
 
+        def _drain_small_body(self) -> None:
+            try:
+                clen = int(self.headers.get("Content-Length") or "0")
+                if 0 < clen <= 8192:
+                    self.rfile.read(clen)
+            except (ValueError, OSError):
+                pass
+
         def _check_post_csrf(self) -> bool:
             origin = (self.headers.get("Origin") or "").strip()
             if origin and not _ALLOWED_ORIGIN_RE.match(origin):
+                self._drain_small_body()
                 self._send_json(403, {"ok": False, "error": "Forbidden Origin header (CSRF guard)."})
                 return False
             sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
             if sfs and sfs not in ("same-origin", "none"):
+                self._drain_small_body()
                 self._send_json(403, {"ok": False, "error": "Forbidden cross-site request (CSRF guard)."})
                 return False
             ctype = (self.headers.get("Content-Type") or "").strip().lower()
             if not ctype.startswith("application/json"):
+                self._drain_small_body()
                 self._send_json(415, {"ok": False, "error": "POST requests require Content-Type: application/json."})
                 return False
             return True
@@ -65,6 +77,8 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             if data:
@@ -130,19 +144,19 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                     if body.get("id") is None and str(body.get("method") or "").startswith("notifications/"):
                         self._send_bytes(202, b"", "application/json; charset=utf-8")
                     else:
-                        self._send_json(200, handle_jsonrpc_request(body, service=svc))
+                        self._send_json(200, handle_jsonrpc_request(body, service=svc, http_confined=True))
                 elif path == "/api/hook":
                     self._send_json(200, run_hook(str(safe.get("event") or "session-start"), stdin_text=str(safe.get("stdin") or "")))
                 elif path == "/api/lint":
-                    self._send_json(200, svc.lint(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), use_oss=bool(safe.get("use_oss", True))))
+                    self._send_json(200, svc.lint(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), use_oss=bool(safe.get("use_oss", True)), check_links=bool(safe.get("check_links", False)), sarif=bool(safe.get("sarif", False)), rdjsonl=bool(safe.get("rdjsonl", False))))
                 elif path == "/api/polish":
                     self._send_json(200, svc.polish(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), mode=safe.get("mode", "balanced"), use_oss=bool(safe.get("use_oss", True))))
                 elif path == "/api/audit":
-                    self._send_json(200, svc.audit(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), evidence_text=safe.get("evidence_text", ""), bib_text=safe.get("bib_text", ""), custom_bib_index=safe.get("custom_bib_index"), use_oss=bool(safe.get("use_oss", True))))
+                    self._send_json(200, svc.audit(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), evidence_text=safe.get("evidence_text", ""), bib_text=safe.get("bib_text", ""), custom_bib_index=safe.get("custom_bib_index"), verify_live_cite=bool(safe.get("verify_live_cite", False)), check_links=bool(safe.get("check_links", False)), sarif=bool(safe.get("sarif", False)), rdjsonl=bool(safe.get("rdjsonl", False)), use_oss=bool(safe.get("use_oss", True))))
                 elif path == "/api/fact":
                     act = str(safe.pop("action", "verify")).lower()
-                    if act in ("bind", "drift"):
-                        self._send_json(403, {"ok": False, "error": "Filesystem data-binding is CLI/MCP only."})
+                    if act in ("bind", "drift", "load_retractions"):
+                        self._send_json(403, {"ok": False, "error": "Filesystem data-binding/import is CLI/MCP only."})
                     else:
                         self._send_json(200, svc.fact(act, **safe))
                 elif path == "/api/editorial":
@@ -178,7 +192,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                     self._send_json(200, svc.store.delete_diff_rule(str(safe["rule_key"])))
                 else:
                     self._send_json(404, {"ok": False, "error": f"Unknown API endpoint: {path}"})
-            except (ValueError, KeyError, json.JSONDecodeError) as exc:
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
             except Exception as exc:
                 self._send_json(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})

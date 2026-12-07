@@ -72,19 +72,49 @@ def _pack_docx(doc_xml: str, comments_xml: str = "") -> bytes:
     return buf.getvalue()
 
 
+def _docx_table(blk: str, cfg: Mapping[str, str]) -> Optional[str]:
+    rows = [ln.strip() for ln in blk.splitlines() if ln.strip().startswith("|") and ln.strip().endswith("|")]
+    if len(rows) < 2:
+        return None
+    parsed = [[c.strip() for c in r.strip("|").split("|")] for r in rows]
+    parsed = [r for r in parsed if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in r)]
+    if not parsed:
+        return None
+    ncols = max(len(r) for r in parsed)
+    trs: List[str] = []
+    for ridx, r in enumerate(parsed):
+        tcs = []
+        for c in (r + [""] * (ncols - len(r))):
+            shd = '<w:tcPr><w:shd w:val="clear" w:fill="F2EEE6"/></w:tcPr>' if ridx == 0 else ""
+            tcs.append(f'<w:tc>{shd}<w:p>{_run("w:t", c, cfg["ea"], cfg["asc"], cfg["sz"], bold=(ridx == 0))}</w:p></w:tc>')
+        trs.append(f"<w:tr>{''.join(tcs)}</w:tr>")
+    bdr = '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="CCCCCC"/><w:bottom w:val="single" w:sz="4" w:color="CCCCCC"/><w:insideH w:val="single" w:sz="4" w:color="DDDDDD"/></w:tblBorders>'
+    return f"<w:tbl><w:tblPr>{bdr}</w:tblPr>{''.join(trs)}</w:tbl>"
+
+
 def build_docx(markdown_text: str, *, title: str = "Document", style: str = "memo", out_path: Optional[Path] = None) -> Dict[str, Any]:
-    """Compile Markdown into a clean native .docx archive (GB/T 9704, academic, or memo)."""
+    """Compile Markdown (H1/H2/H3, tables & bullet lists) into a native .docx archive (GB/T 9704, academic, memo)."""
     cfg = _STYLES.get((style or "memo").strip().lower(), _STYLES["memo"])
     paras = [f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{_run("w:t", title, cfg["ea"], cfg["asc"], str(int(cfg["sz"]) + 8), bold=True)}</w:p>']
     for blk in re.split(r"\n\s*\n+", strip_frontmatter(markdown_text or "").strip()):
         st = blk.strip()
         if not st:
             continue
+        if st.startswith("|") and (tbl := _docx_table(st, cfg)):
+            paras.append(tbl)
+            continue
+        if all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in st.splitlines() if ln.strip()):
+            for ln in st.splitlines():
+                txt = re.sub(r"^(?:[-*]|\d+\.)\s+", "", ln.strip())
+                paras.append(f'<w:p><w:pPr><w:ind w:left="360"/></w:pPr>{_run("w:t", "• " + txt, cfg["ea"], cfg["asc"], cfg["sz"])}</w:p>')
+            continue
         is_h = st.startswith("#")
+        hlvl = len(st) - len(st.lstrip("#")) if is_h else 0
         txt = st.lstrip("#").strip() if is_h else st
+        sz = str(int(cfg["sz"]) + max(0, (4 - hlvl) * 2)) if is_h else cfg["sz"]
         ind = f'<w:ind w:firstLine="{cfg["ind"]}"/>' if cfg["ind"] != "0" and not is_h else ""
         ppr = f'<w:pPr><w:spacing w:line="{cfg["line"]}" w:lineRule="exact"/>{ind}</w:pPr>'
-        paras.append(f'<w:p>{ppr}{_run("w:t", txt, cfg["ea"], cfg["asc"], cfg["sz"], bold=is_h)}</w:p>')
+        paras.append(f'<w:p>{ppr}{_run("w:t", txt, cfg["ea"], cfg["asc"], sz, bold=is_h)}</w:p>')
     sect = f'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="{cfg["top"]}" w:right="{cfg["right"]}" w:bottom="{cfg["bot"]}" w:left="{cfg["left"]}"/></w:sectPr>'
     doc_xml = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{_W_NS}" xmlns:r="{_R_NS}"><w:body>{"".join(paras)}{sect}</w:body></w:document>'
     raw = _pack_docx(doc_xml)
@@ -102,8 +132,14 @@ def build_redline_docx(
     comments: Sequence[Mapping[str, Any]] = (),
     author: str = "WriteHub Editor",
     out_path: Optional[Path] = None,
+    use_weavon: bool = False,
 ) -> Dict[str, Any]:
-    """Compile native Word Track Changes .docx with w:ins, w:del & word/comments.xml."""
+    """Compile Word Track Changes .docx (optional Weavon semantic diff with zero-dep OOXML w:ins/w:del/comments fallback)."""
+    if use_weavon and revised_text is not None and not comments and not edits:
+        from ..engines.convert_oss import diff_weavon
+        wv = diff_weavon(original_text, revised_text, to_fmt="docx", author=author, out_path=out_path)
+        if wv.get("ok") and wv.get("content_base64"):
+            return {"ok": True, "engine": "weavon_diff", "revisions_count": 1, "comments_count": 0, "byte_length": wv["byte_length"], "out_path": wv["out_path"], "docx_base64": wv["content_base64"]}
     iso_ts = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     auto_cm: List[Dict[str, str]] = []
     if revised_text is None:

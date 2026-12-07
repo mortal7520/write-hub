@@ -28,7 +28,8 @@ class TestCoreLayer(unittest.TestCase):
     def test_manifest_verify_and_detachment(self) -> None:
         rep = verify_modules()
         self.assertTrue(rep["passed"], rep.get("errors"))
-        self.assertEqual(rep["version"], "7.0.0")
+        from writehub import __version__
+        self.assertEqual(rep["version"], __version__)
         with temporary_disabled_modules(("craft.editorial",)):
             self.assertFalse(is_module_enabled("craft.editorial"))
             self.assertTrue(is_module_enabled("core.manifest"))

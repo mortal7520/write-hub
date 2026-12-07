@@ -1,22 +1,31 @@
-"""Deep OSS linting & autofix pipeline: Harper v3.3.0, Vale v3.30.0 (profile styles + Vocab), AutoCorrect v2.16.3, rumdl v0.3.11 & typos v1.53.0."""
+"""Deep OSS linting & autofix: Harper v3.3 (+autofix), Vale v3.30 (8 packs incl. ai-tells/Readability/Microsoft/RedHat), Lychee v0.24, AutoCorrect, rumdl & typos."""
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ..core.manifest import get_slot_provider, is_module_enabled, load_local_resources, resolve_home_dir
+from .convert_oss import run_lychee_check
 from .registry import find_binary, run_subprocess, validate_safe_token
 
-_VALE_PROFILE_STYLES: Dict[str, str] = {
-    "academic": "Vale, proselint, Google",
-    "technical_doc": "Vale, Google, proselint",
-    "launch_marketing": "Vale, Google, write-good, alex",
-    "business_memo": "Vale, Google, write-good",
-    "editorial_wechat": "Vale, proselint, write-good",
+_HARPER_REPL_RE = re.compile(r'^Replace with:\s*[“"](.+)[”"]$')
+_SAFE_EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,10}$")
+
+
+def _safe_ext(ext: str, default: str = ".md") -> str:
+    s = (ext or default).strip()
+    return s if _SAFE_EXT_RE.match(s) else default
+_VALE_PROFILE_STYLES: Dict[str, Tuple[str, ...]] = {
+    "academic": ("Vale", "proselint", "Google", "Readability", "ai-tells"),
+    "technical_doc": ("Vale", "Google", "Microsoft", "RedHat", "Readability", "ai-tells"),
+    "launch_marketing": ("Vale", "Google", "write-good", "alex", "Readability", "ai-tells"),
+    "business_memo": ("Vale", "Google", "Microsoft", "write-good", "ai-tells"),
+    "editorial_wechat": ("Vale", "proselint", "write-good", "Readability", "ai-tells"),
 }
 
 
@@ -55,10 +64,10 @@ def run_harper_lint(
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "harper-cli", "available": False, "findings_count": 0, "findings": [], "error": "harper-cli not installed"}
 
-    suffix = ext if ext.startswith(".") else ".md"
+    suffix = _safe_ext(ext)
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / f"doc{suffix}"
-        fp.write_text(text or "", encoding="utf-8")
+        fp.write_text(text or "", encoding="utf-8", newline="")
         safe_dialect = validate_safe_token(dialect, default="us")
         cmd = [exe, "lint", "--format", "json", "--dialect", safe_dialect, "--quiet"]
         if (ud := _resolve_harper_dict(project_dir)):
@@ -85,12 +94,15 @@ def run_harper_lint(
                     if isinstance(it, Mapping) and isinstance(it.get("lints"), list):
                         for lnt in it["lints"]:
                             if isinstance(lnt, Mapping):
+                                sp = lnt.get("span") if isinstance(lnt.get("span"), Mapping) else {}
                                 findings.append({
                                     "engine": "harper",
                                     "rule": str(lnt.get("rule") or lnt.get("kind") or lnt.get("lint_kind") or "Grammar"),
                                     "severity": "review_required",
-                                    "line": int(lnt.get("line") or (lnt.get("span") or {}).get("start_line") or 1),
+                                    "line": int(lnt.get("line") or sp.get("start_line") or 1),
                                     "column": int(lnt.get("column") or 1),
+                                    "char_start": sp.get("char_start"),
+                                    "char_end": sp.get("char_end"),
                                     "match": str(lnt.get("matched_text") or "")[:80],
                                     "message": str(lnt.get("message") or ""),
                                     "suggestions": list(lnt.get("suggestions") or ())[:4],
@@ -115,19 +127,27 @@ def run_vale_lint(
         return {"ok": False, "status": "unavailable", "engine": "vale", "available": False, "findings_count": 0, "findings": [], "error": "vale not installed"}
 
     base_cfg, styles_dir = _resolve_vale_styles_dir(config_path)
-    suffix = ext if ext.startswith(".") else ".md"
+    suffix = _safe_ext(ext)
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / f"doc{suffix}"
-        fp.write_text(text or "", encoding="utf-8")
+        fp.write_text(text or "", encoding="utf-8", newline="")
         eff_cfg = base_cfg
+        active_styles = "default"
         if styles_dir is not None and profile_id in _VALE_PROFILE_STYLES:
+            avail_names = {p.name for p in styles_dir.iterdir() if p.is_dir()} | {"Vale"}
+            chosen = [s for s in _VALE_PROFILE_STYLES[profile_id] if s in avail_names] or ["Vale"]
+            active_styles = ", ".join(chosen)
             dyn = Path(tmp) / ".vale.ini"
             vocab_ok = (styles_dir / "config" / "vocabularies" / "WriteHub").is_dir()
             lines = [f"StylesPath = {styles_dir.as_posix()}", "MinAlertLevel = suggestion"]
             if vocab_ok:
                 lines.append("Vocab = WriteHub")
-            lines.extend(["", f"[*{suffix}]", f"BasedOnStyles = {_VALE_PROFILE_STYLES[profile_id]}"])
+            lines.extend(["", f"[*{suffix}]", f"BasedOnStyles = {active_styles}"])
             dyn.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            eff_cfg = dyn
+        elif eff_cfg is None:
+            dyn = Path(tmp) / ".vale.ini"
+            dyn.write_text(f"MinAlertLevel = suggestion\n\n[*{suffix}]\nBasedOnStyles = Vale\n", encoding="utf-8")
             eff_cfg = dyn
         cmd = [exe, "--output=JSON", "--no-exit"]
         if eff_cfg is not None:
@@ -153,7 +173,7 @@ def run_vale_lint(
                             findings.append({"engine": "vale", "rule": str(it.get("Check") or ""), "severity": sev, "line": int(it.get("Line") or 1), "match": str(it.get("Match") or ""), "message": str(it.get("Message") or "")})
             except ValueError:
                 return {"ok": False, "status": "error", "engine": "vale", "available": True, "findings_count": 0, "findings": [], "error": (res["stderr"] or raw)[:300]}
-        return {"ok": True, "status": "ok", "engine": "vale", "upstream": "errata-ai/vale", "license": "MIT", "available": True, "profile_styles": _VALE_PROFILE_STYLES.get(profile_id, "default"), "findings_count": len(findings), "findings": findings[:80]}
+        return {"ok": True, "status": "ok", "engine": "vale", "upstream": "errata-ai/vale", "license": "MIT", "available": True, "profile_styles": active_styles, "findings_count": len(findings), "findings": findings[:80]}
 
 
 def run_autocorrect_lint(text: str, *, ext: str = ".md") -> Dict[str, Any]:
@@ -163,7 +183,7 @@ def run_autocorrect_lint(text: str, *, ext: str = ".md") -> Dict[str, Any]:
     exe = find_binary("autocorrect")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "autocorrect", "available": False, "findings_count": 0, "findings": [], "error": "autocorrect not installed"}
-    ftype = (ext or ".md").lstrip(".") or "md"
+    ftype = validate_safe_token(_safe_ext(ext).lstrip("."), default="md")
     res = run_subprocess([exe, "--lint", "--stdin", "--type", ftype, "--format", "json"], stdin_text=text or "", timeout_sec=15.0)
     findings: List[Dict[str, Any]] = []
     raw = res["stdout"].strip()
@@ -185,7 +205,7 @@ def run_autocorrect_fix(text: str, *, file_type: str = "md") -> Dict[str, Any]:
     exe = find_binary("autocorrect")
     if not exe:
         return {"ok": False, "status": "unavailable", "text": text}
-    res = run_subprocess([exe, "--stdin", "--type", file_type], stdin_text=text or "", timeout_sec=15.0)
+    res = run_subprocess([exe, "--stdin", "--type", validate_safe_token(file_type, default="md")], stdin_text=text or "", timeout_sec=15.0)
     if res["status"] != "ok":
         return {"ok": False, "status": res["status"], "text": text, "error": res["stderr"][:200]}
     fixed = res["stdout"].lstrip("\ufeff")
@@ -203,8 +223,8 @@ def run_rumdl_lint(text: str) -> Dict[str, Any]:
         return {"ok": False, "status": "unavailable", "engine": "rumdl", "available": False, "findings_count": 0, "findings": [], "error": "rumdl not installed"}
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / "doc.md"
-        fp.write_text(text or "", encoding="utf-8")
-        res = run_subprocess([exe, "check", "--output-format", "json", str(fp)], timeout_sec=15.0)
+        fp.write_text(text or "", encoding="utf-8", newline="")
+        res = run_subprocess([exe, "check", "--no-cache", "--output-format", "json", str(fp)], cwd=Path(tmp), timeout_sec=15.0)
         findings: List[Dict[str, Any]] = []
         raw = res["stdout"].strip()
         if raw:
@@ -227,8 +247,8 @@ def run_rumdl_fix(text: str) -> Dict[str, Any]:
         return {"ok": False, "status": "unavailable", "text": text}
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / "doc.md"
-        fp.write_text(text or "", encoding="utf-8")
-        run_subprocess([exe, "fmt", str(fp)], timeout_sec=15.0)
+        fp.write_text(text or "", encoding="utf-8", newline="")
+        run_subprocess([exe, "fmt", "--no-cache", str(fp)], cwd=Path(tmp), timeout_sec=15.0)
         fixed = fp.read_text(encoding="utf-8")
         if not (text or "").endswith("\n") and fixed.endswith("\n"):
             fixed = fixed[:-1]
@@ -243,8 +263,8 @@ def run_typos_lint(text: str, *, ext: str = ".md") -> Dict[str, Any]:
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "typos", "available": False, "findings_count": 0, "findings": [], "error": "typos not installed"}
     with tempfile.TemporaryDirectory() as tmp:
-        fp = Path(tmp) / f"doc{ext if ext.startswith('.') else '.md'}"
-        fp.write_text(text or "", encoding="utf-8")
+        fp = Path(tmp) / f"doc{_safe_ext(ext)}"
+        fp.write_text(text or "", encoding="utf-8", newline="")
         res = run_subprocess([exe, "--format", "json", str(fp)], timeout_sec=15.0)
         findings: List[Dict[str, Any]] = []
         for ln in res["stdout"].splitlines():
@@ -269,8 +289,8 @@ def run_typos_fix(text: str, *, ext: str = ".md") -> Dict[str, Any]:
     if not exe:
         return {"ok": False, "status": "unavailable", "text": text}
     with tempfile.TemporaryDirectory() as tmp:
-        fp = Path(tmp) / f"doc{ext if ext.startswith('.') else '.md'}"
-        fp.write_text(text or "", encoding="utf-8")
+        fp = Path(tmp) / f"doc{_safe_ext(ext)}"
+        fp.write_text(text or "", encoding="utf-8", newline="")
         run_subprocess([exe, "--write-changes", str(fp)], timeout_sec=15.0)
         fixed = fp.read_text(encoding="utf-8")
         return {"ok": True, "status": "ok", "engine": "typos", "text": fixed, "changed": fixed != (text or "")}
@@ -309,6 +329,38 @@ def run_english_oss_lint(
     return {"ok": True, "status": "ok" if any_avail else "unavailable", "available": any_avail, "engines": engines, "findings_count": len(findings), "findings": findings}
 
 
+def run_harper_fix(text: str, *, dialect: str = "us", ext: str = ".md", project_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Apply unambiguous single-suggestion Harper grammar fixes with exact matched_text verification."""
+    rep = run_harper_lint(text, dialect=dialect, ext=ext, project_dir=project_dir)
+    if not rep.get("ok") or not rep.get("available"):
+        return {"ok": False, "status": rep.get("status", "unavailable"), "text": text, "applied": 0}
+    src = text or ""
+    edits: List[Tuple[int, int, str]] = []
+    for f in rep.get("findings") or ():
+        s, e, sugs = f.get("char_start"), f.get("char_end"), f.get("suggestions") or []
+        if not (isinstance(s, int) and isinstance(e, int) and 0 <= s < e <= len(src) and len(sugs) == 1):
+            continue
+        mt = str(f.get("match") or "")
+        if mt and not src[s:e].startswith(mt):
+            continue
+        sg = str(sugs[0]).strip()
+        if sg.lower() == "remove":
+            edits.append((s, e, ""))
+        elif (m := _HARPER_REPL_RE.match(sg)):
+            edits.append((s, e, m.group(1)))
+    edits.sort(key=lambda x: (x[0], x[1]))
+    clean_edits: List[Tuple[int, int, str]] = []
+    last_end = -1
+    for ed in edits:
+        if ed[0] >= last_end:
+            clean_edits.append(ed)
+            last_end = ed[1]
+    out = src
+    for s, e, repl in reversed(clean_edits):
+        out = out[:s] + repl + out[e:]
+    return {"ok": True, "status": "ok", "engine": "harper-cli", "text": out, "changed": out != src, "applied": len(clean_edits)}
+
+
 def spawn_harper_ls(extra_args: Optional[List[str]] = None) -> int:
     """Delegate `wh lsp` directly to native Rust Automattic/harper-ls (Apache-2.0)."""
     if get_slot_provider("writing_lsp") == "disabled":
@@ -321,7 +373,9 @@ __all__ = [
     "run_autocorrect_fix",
     "run_autocorrect_lint",
     "run_english_oss_lint",
+    "run_harper_fix",
     "run_harper_lint",
+    "run_lychee_check",
     "run_rumdl_fix",
     "run_rumdl_lint",
     "run_typos_fix",

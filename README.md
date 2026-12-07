@@ -1,8 +1,8 @@
 <div align="center">
 
-# WriteHub v7.0
+# WriteHub v8.0
 
-**A thin, zero-dependency Python writing orchestrator (`< 8,000` LOC) that wires real MIT / Apache-2.0 open-source engines together with focused CJK, fact-checking, editorial, narrative, and Word/EPUB craft kernels.**
+**A thin, zero-dependency Python writing orchestrator (`< 10,000` LOC) wiring 25 real MIT / Apache-2.0 open-source engines together with live scholarly retraction checks, stylometric anti-slop science, SARIF/CriticMarkup CI, and a live-preview local Studio (`:5292`).**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [Live Static Studio](https://mortal7520.github.io/write-hub/) | [Releases](https://github.com/mortal7520/write-hub/releases)
 
@@ -17,50 +17,49 @@
 
 ---
 
-## Why WriteHub v7.0
+## Why WriteHub v8.0
 
-Most AI writing tools either wrap an LLM prompt in thin glue or reimplement fragile regex copies of grammar checkers, Markdown linters, and PDF exporters. WriteHub v7.0 takes the opposite approach:
+Most AI writing tools either wrap a prompt in thin glue or reimplement fragile regex copies of grammar checkers, document converters, and PDF exporters. WriteHub v8.0 takes the opposite approach:
 
-1. **Delegate everything mature OSS already solves** to real, prebuilt **Rust / Go / Node MIT & Apache-2.0 binaries** (`Harper`, `Vale`, `AutoCorrect`, `rumdl`, `typos`, `Typst`, `Marp`, `Wenyan`, `Afterwriting`, `MarkItDown`, `llama.cpp`) behind a fail-honest, detachable slot registry.
-2. **Keep custom Python strictly for genuine gaps** that upstream permissive-licensed tools do not cover: Chinese compliance & PUA-safe idempotent polishing, 5-state atomic claim verification, data-bound prose (`{{csv/json/kv}}`), human editorial playbooks, Neuro-Symbolic DF-QuAD argumentation, Novelcrafter-style POV epistemic firewalls, and zero-dep Word Track Changes (`.docx`) + EPUB 3 compilers (keeping copyleft tools out of buyer deliverables).
-3. **Stay small, fast, and auditable**: `28` Python modules (`<= 400` LOC each), `7,670` total repository LOC, `0` runtime PyPI dependencies, `0.66 ms/doc` core lint speed, and `12` compact MCP tools.
+1. **Orchestrate 25 real MIT / Apache-2.0 OSS binaries** (`Weavon`, `Harper`, `Vale` 8-pack, `Lychee`, `Typst`, `Tinymist`, `Typlite`, `Tylax`, `AutoCorrect`, `zhconv-rs`, `rumdl`, `typos`, `resvg`, `Ink`, `Marp`, `Wenyan`, `Afterwriting`, `MarkItDown`, `Defuddle`, `llama.cpp`) behind a fail-honest, hot-swappable declarative slot registry ([modules.json](modules.json)).
+2. **Focus custom Python strictly on genuine gaps**: Chinese compliance & PUA-safe idempotent polishing, 5-state atomic claim verification with evidence quotes + `{{csv/json/kv}}` data-bound prose, 3-tier live OpenAlex/Crossref citation & retraction checking, `arXiv:2608.27855` stylometric edit-flattening alarms, CriticMarkup diffing, STORM/WriteHERE pre-write planning, EQ-Bench v3 anti-slop & Arena-Hard style-controlled comparison, ConStory/NST world-state ledgers, HyperFrames storyboard + RSS/Atom/JSON Feed emitters, and zero-dep OOXML Track Changes + EPUB 3.
+3. **Stay disciplined, fast, and auditable**: `29` declarative modules (`<= 400` LOC per `.py` file), `< 10,000` total repo LOC, `0` runtime PyPI dependencies (`dependencies = []`), `0.41 ms/doc` core lint speed, and `12` KV-cache-friendly MCP tools.
 
 ```mermaid
 flowchart LR
-    Input["Draft / KB / Evidence / BibTeX"] --> Core["writehub/core\nIR, Store FTS5, Profiles, Manifest"]
-    Core --> OSS["writehub/engines (Real MIT/Apache-2.0 OSS)\nHarper | Vale | AutoCorrect | rumdl | typos\nTypst | Marp | Wenyan | Afterwriting | llama.cpp"]
-    Core --> Craft["writehub/craft (Genuine Gaps Only)\nCN Lint/Polish | 5-State Fact | Cite | Editorial\nNarrative/POV | Voice/Span | Redline DOCX | EPUB3"]
-    OSS --> App["writehub/app\nCLI (wh) | Local Studio (:5292) | 12 MCP Tools | LSP"]
+    Input["Draft / KB / Evidence / BibTeX / DOIs"] --> Core["writehub/core\nIR, SARIF/rdjsonl, SQLite FTS5 + Cite Cache, 12 Profiles"]
+    Core --> OSS["writehub/engines (25 Real MIT/Apache-2.0 OSS)\nWeavon | Harper | Vale 8-Pack | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
+    Core --> Craft["writehub/craft (Genuine Gaps Only)\nCN Lint/Polish | 5-State Fact | Live Retraction | Editorial/EQ-Bench\nNarrative/NST/POV | Stylometrics/CriticMarkup | Storyboard/Feeds | DOCX/EPUB3"]
+    OSS --> App["writehub/app\nCLI (wh) | Live-Preview Studio (:5292) | 12 MCP Tools | Harper & Tinymist LSP"]
     Craft --> App
 ```
 
-## Real Upstream OSS Engines Orchestrated
+## 25 Real Upstream OSS Engines Orchestrated
 
-All external engines are optional and declared in [modules.json](modules.json) (see [docs/provenance.json](docs/provenance.json) for SPDX metadata). When a binary is absent or detached, WriteHub reports `status: "unavailable"` or falls back cleanly instead of crashing.
+All external engines are optional and declared in [modules.json](modules.json) (SPDX & SHA-256 metadata in [docs/provenance.json](docs/provenance.json)). Absent or detached binaries report `status: "unavailable"` or degrade cleanly.
 
-| Engine | Upstream | Lang | License | Role in WriteHub |
+| Engine | Upstream | Lang | License | Role in WriteHub v8.0 |
 | --- | --- | --- | --- | --- |
-| **Harper** | [Automattic/harper](https://github.com/Automattic/harper) | Rust | Apache-2.0 | English grammar/spelling (`harper-cli`) & native LSP (`wh lsp` -> `harper-ls`) |
-| **Vale** | [errata-ai/vale](https://github.com/errata-ai/vale) | Go | MIT | Profile-scoped AST prose style (`Google`, `write-good`, `proselint`, `alex` + `WriteHub` Vocab) |
-| **AutoCorrect** | [huacnlee/autocorrect](https://github.com/huacnlee/autocorrect) | Rust | MIT | AST-safe CJK-English spacing & fullwidth/halfwidth punctuation (`--stdin`) |
-| **rumdl** | [rvben/rumdl](https://github.com/rvben/rumdl) | Rust | MIT | 60+ rule Markdown AST linter & `rumdl fmt` auto-formatter |
-| **typos** | [crate-ci/typos](https://github.com/crate-ci/typos) | Rust | MIT / Apache-2.0 | Zero-false-positive code & prose spell checker and fixer |
-| **Typst** | [typst/typst](https://github.com/typst/typst) | Rust | Apache-2.0 | Multi-template PDF/SVG typesetter (`default`/`academic`/`zh_report`/`memo` + CJK fonts + BibTeX) |
-| **Marp CLI** | [marp-team/marp-cli](https://github.com/marp-team/marp-cli) | Node | MIT | Markdown slide compiler (`html`, `pptx`, `pdf`, presenter `notes`, `png`) |
-| **Wenyan CLI** | [caol64/wenyan-cli](https://github.com/caol64/wenyan-cli) | Node | Apache-2.0 | WeChat Official Account HTML renderer (8 themes) & human-gated draftbox publish |
-| **Afterwriting** | [ifrost/afterwriting-labs](https://github.com/ifrost/afterwriting-labs) | Node | MIT | Industry Fountain screenplay to Hollywood PDF compiler |
-| **Capture & GPU** | `markitdown`, `defuddle`, `yt-dlp`, `llama.cpp`, `ffmpeg` | Mixed | MIT / Unlicense / External CLI | Document/web/subtitle capture, Vulkan GPU perplexity, and local AV muxing |
+| **Weavon** | [weavon/weavon](https://github.com/weavon/weavon) | Rust | MIT / Apache-2.0 | Sandboxed Pandoc 3.14 drop-in (56 in / 83 out, built-in no-TeX PDF, semantic `diff` DOCX redlines, `audit` loss reports) |
+| **Harper** | [Automattic/harper](https://github.com/Automattic/harper) | Rust | Apache-2.0 | English grammar/spelling lint, exact-span autofix (`wh polish`) & native LSP (`wh lsp`) |
+| **Vale (8 Packs)** | [errata-ai/vale](https://github.com/errata-ai/vale) | Go | MIT | Profile-scoped AST style (`Google`, `Microsoft`, `Readability`, `RedHat`, `tbhb/vale-ai-tells`, `alex`, `proselint`, `write-good` + Vocab) |
+| **Lychee** | [lycheeverse/lychee](https://github.com/lycheeverse/lychee) | Rust | MIT / Apache-2.0 | Async broken-link, anchor fragment & local-ref checker with private-IP SSRF & `file://` guards |
+| **AutoCorrect & zhconv-rs** | [huacnlee/autocorrect](https://github.com/huacnlee/autocorrect), [Gowee/zhconv-rs](https://github.com/Gowee/zhconv-rs) | Rust | MIT / Apache-2.0 | CJK-English typography formatter (`--stdin`) + Simplified <-> Traditional & CN/TW/HK regional converter |
+| **rumdl & typos** | [rvben/rumdl](https://github.com/rvben/rumdl), [crate-ci/typos](https://github.com/crate-ci/typos) | Rust | MIT / Apache-2.0 | 60+ rule Markdown AST linter/formatter (`--no-cache`) + zero-FP code/prose typo fixer |
+| **Typst + Tinymist + Typlite + Tylax** | [typst/typst](https://github.com/typst/typst), [Myriad-Dreamin/tinymist](https://github.com/Myriad-Dreamin/tinymist), [scipenai/tylax](https://github.com/scipenai/tylax) | Rust | Apache-2.0 | 6-template PDF/SVG typesetter (tables, Hayagriva GB/T 7714 CSL, `json()` data binding), Typst LSP, Typst -> MD & Typst <-> LaTeX |
+| **resvg & Ink** | [linebender/resvg](https://github.com/linebender/resvg), [inkle/ink](https://github.com/inkle/ink) | Rust / C# | MIT / Apache-2.0 | Sub-50ms SVG -> PNG social card rasterizer & interactive branching narrative compiler (`inklecate`) |
+| **Marp, Wenyan & Afterwriting** | `marp-cli`, `wenyan-cli`, `afterwriting` | Node | MIT / Apache-2.0 | Slides (`html`/`pptx`/`pdf`/`notes`/`png`), WeChat MP (8 themes + draftbox) & Fountain screenplay PDF |
+| **Capture, GPU & Audio** | `markitdown`, `defuddle`, `wsc`, `yt-dlp`, `llama.cpp`, `ffmpeg` | Mixed | MIT / Unlicense / External CLI | Multi-source capture, loopback local-LLM (`/v1/chat/completions`) & perplexity, read-aloud proofing & AV muxing |
 
-## Genuine Custom Craft Kernels (`writehub/craft/`)
+## Genuine Craft & 2026 Science Kernels (`writehub/craft/`)
 
 | Module | What It Solves Beyond Upstream OSS |
 | --- | --- |
-| [cn_lint.py](writehub/craft/cn_lint.py) & [cn_polish.py](writehub/craft/cn_polish.py) | Canonical source-line coordinate mapping, negation-aware CN ad-law & medical ISMP guards, machine-local overlay enforcement, PUA-safe idempotent polishing (`polish(polish(x)) == polish(x)`), pure-English paragraph skip, 4-layer user dictionary, CIPHER diff-rule learning, 6-signal AIGC false-positive audit, and Origin Proof ZIP. |
-| [fact_verify.py](writehub/craft/fact_verify.py) & [cite_check.py](writehub/craft/cite_check.py) | 5-state atomic claim verification (`SUPPORTED`, `PARTIALLY_SUPPORTED`, `CONTRADICTED`, `UNVERIFIED`, `ABSTAINED`), signed numeric deltas, SI/CJK/currency normalization, entity-swap checks, `{{csv/json/kv}}` data-bound living prose with SHA-256 drift detection, multi-compressor summary disagreement audit, and fail-honest BibTeX/DOI verification. |
-| [editorial.py](writehub/craft/editorial.py) | 5 human editorial playbooks (Amazon PR/FAQ, McKinsey Ghost Deck, PM Scope Lock, Controlled Explosion, negation-aware Legal Red/Amber/Green), Reverse De-Spin forensic reader, Neuro-Symbolic DF-QuAD acceptability propagation, and calibrated structural Hostile Review. |
-| [narrative.py](writehub/craft/narrative.py) | Golden Three Chapters pacing audit, bilingual Lorebook with cross-chapter dead-character/destroyed-item detection, Novelcrafter Epistemic POV Firewall (`known_by`, `revealed_in_chapter`, 4-level injection visibility), 2-arc rolling outline, and Fountain <-> Final Draft (`.fdx`) XML. |
-| [voice_span.py](writehub/craft/voice_span.py) & [derive_views.py](writehub/craft/derive_views.py) | Statistical Author Voice DNA drift auditing, parallel multi-agent Span Edit Lock (`<!-- lock:start -->`), anti-over-editing Revision Guard, one-source multi-view derivation (X thread, Xiaohongshu, TL;DR, Release notes), and zero-dep editorial SVG cards. |
-| [redline_docx.py](writehub/craft/redline_docx.py) & [epub3.py](writehub/craft/epub3.py) | Zero-dependency native Word `.docx` (GB/T 9704-2012, academic, memo) with Track Changes (`w:ins`, `w:del`, `comments.xml`), and spec-valid EPUB 3 (uncompressed `mimetype` first entry). |
+| [cn_lint.py](writehub/craft/cn_lint.py) & [cn_polish.py](writehub/craft/cn_polish.py) | Canonical source-line mapping, negation-aware CN ad-law & medical guards, local overlay enforcement, PUA-safe idempotent polishing (`Harper + AutoCorrect + typos + rumdl`), CIPHER diff-rule learning, 6-signal AIGC FP audit & Origin Proof ZIP. |
+| [fact_verify.py](writehub/craft/fact_verify.py) & [cite_check.py](writehub/craft/cite_check.py) | 5-state atomic claim verifier with exact `evidence_quote`/`evidence_line` attribution & optional loopback local-LLM NLI, `{{csv/json/kv}}` data-bound prose with SHA-256 drift detection, and 3-tier BibTeX/DOI verifier (Retraction Watch CSV + SQLite cache + live HTTPS OpenAlex/Crossref). |
+| [editorial.py](writehub/craft/editorial.py) & [voice_span.py](writehub/craft/voice_span.py) | 5 human playbooks, Reverse De-Spin, DF-QuAD math, STORM/WriteHERE pre-write planner, EQ-Bench v3 anti-slop audit, Arena-Hard-v2.0 style-controlled comparator, `arXiv:2608.27855` `AI_EDIT_FLATTENING` stylometric drift detector, CJK-granular CriticMarkup diff, Voice DNA & Span Lock. |
+| [narrative.py](writehub/craft/narrative.py) & [derive_views.py](writehub/craft/derive_views.py) | Golden-3 pacing, ConStory-Bench / NstAgent `verify_world_state` ledger, Novelcrafter POV Firewall, MIT Character Card v3, Fountain <-> `.fdx`, HyperFrames Storyboard JSON + Podcast Chapters JSON, RSS 2.0 / Atom 1.0 / JSON Feed 1.1 & SVG/PNG cards. |
+| [redline_docx.py](writehub/craft/redline_docx.py) & [epub3.py](writehub/craft/epub3.py) | Zero-dep Word `.docx` (GB/T 9704, academic, memo with tables & lists) + Track Changes (`w:ins`/`w:del`/`comments.xml` or `weavon diff`), and spec-valid EPUB 3 with tables/lists. |
 
 ## Quick Start
 
@@ -70,20 +69,21 @@ Requires **Python 3.10+** only (zero pip dependencies).
 git clone https://github.com/mortal7520/write-hub.git
 cd write-hub
 
-# 1. Inspect modular health & detected local OSS binaries
+# 1. Inspect 29 declarative modules & 25 local OSS engines
 python -m writehub.cli module doctor --json
 
-# 2. Lint with Harper + Vale + AutoCorrect + rumdl + typos + CN/vertical gates
-python -m writehub.cli lint --file draft.md --domain technical_doc
+# 2. Lint with Harper + Vale 8-Pack + AutoCorrect + rumdl + typos + Lychee links + SARIF 2.1.0
+python -m writehub.cli lint --file draft.md --domain technical_doc --links --sarif
 
-# 3. Polish with PUA-safe idempotency + Rust AutoCorrect/typos/rumdl
-python -m writehub.cli polish --file draft.md --mode balanced
+# 3. Live scholarly citation & retraction check (OpenAlex + Crossref + SQLite cache)
+python -m writehub.cli fact cite --file refs.bib --live-cite
 
-# 4. Publish via Typst PDF, Marp PPTX, Wenyan WeChat, Redline DOCX, or EPUB 3
+# 4. Universal conversion & publishing (Weavon, Typst GB/T 7714, Tylax, resvg PNG, Redline DOCX, EPUB 3)
+python -m writehub.cli publish weavon_docx --file draft.md --out draft.docx
 python -m writehub.cli publish typst_pdf --file draft.md --out draft.pdf
-python -m writehub.cli publish redline_docx --file draft.md --revised revised.md --out redline.docx
+python -m writehub.cli publish svg_png --file draft.md --title "Launch" --out card.svg
 
-# 5. Start the local-only Studio UI (Draft / Spar / Polish silence knob)
+# 5. Start the live-preview local Studio UI (Draft / Spar / Polish)
 python -m writehub.cli serve --host 127.0.0.1 --port 5292
 ```
 
@@ -104,28 +104,20 @@ python -m writehub.cli serve --host 127.0.0.1 --port 5292
 }
 ```
 
-<details>
-<summary><strong>12 MCP Tools &amp; Core CLI Verbs</strong></summary>
+## Architecture & Security Gates
 
-- **MCP Tools**: `wh_lint`, `wh_polish`, `wh_audit`, `wh_fact`, `wh_editorial`, `wh_narrative`, `wh_capture`, `wh_kb`, `wh_publish`, `wh_draftbox`, `wh_gpu`, `wh_admin`
-- **CLI Verbs**: `lint`, `polish`, `audit`, `fact`, `editorial`, `narrative`, `capture`, `kb`, `publish`, `draftbox`, `gpu`, `module`, `serve`, `mcp`, `lsp`, `hud`, `hook`, `arch-audit`, `sanitize`, `eval`, `bench`, `manuscript`
-
-</details>
-
-## Architecture & Governance Gates
-
-Every commit is verified across **Ubuntu & Windows** on **Python 3.10 & 3.12**:
+Verified on **Ubuntu & Windows** across **Python 3.10 & 3.12**:
 
 ```bash
 python -m writehub.cli arch-audit --strict --json   # <=400 LOC/file, <10k repo LOC, stdlib AST, 0 cycles, UI safety
-python -m writehub.cli module verify --json         # 28/28 declarative modules verified + SHA-256 spec receipt
+python -m writehub.cli module verify --json         # 29/29 declarative modules verified + SHA-256 spec receipt
 python -m writehub.cli eval --strict --json         # 1.0000 mean F1, 0.00 Formal FPR, 1.00 invariant+idempotency
 python -m writehub.cli sanitize . --strict --json   # 0 personal paths, secrets, copyleft markers, or middle dots
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-- **Hardened Local HTTP (`127.0.0.1:5292`)**: Enforces loopback `Host`, `Origin`, `Sec-Fetch-Site`, and `Content-Type: application/json` CSRF guards, plus path confinement and Windows `.cmd` metacharacter protection. See [SECURITY.md](SECURITY.md).
-- **Pre-Refactor Archive**: The earlier v1-v6 monolith is preserved immutably at git tag [`archive/v6-monolith`](https://github.com/mortal7520/write-hub/tree/archive/v6-monolith).
+- **Hardened Local HTTP (`127.0.0.1:5292`)**: Loopback `Host`, `Origin`, `Sec-Fetch-Site`, `application/json` CSRF guards, CSP + `X-Frame-Options: DENY`, sandboxed `<iframe sandbox="">` live preview, confined `/mcp` parity, and sandboxed `weavon`/`lychee`/`resvg`/`inklecate` invocations. See [SECURITY.md](SECURITY.md).
+- **Pre-Refactor Archive**: The earlier v1-v6 monolith is preserved immutably at [`archive/v6-monolith`](https://github.com/mortal7520/write-hub/tree/archive/v6-monolith).
 
 ## License
 

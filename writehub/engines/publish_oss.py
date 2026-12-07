@@ -39,7 +39,17 @@ _TYPST_PREAMBLES: Dict[str, str] = {
         '#set text(font: ("Calibri", "Microsoft YaHei", "Noto Sans SC"), size: 10.5pt)\n'
         '#set par(justify: false, leading: 0.72em)\n'
     ),
+    "book": (
+        '#set page(paper: "a5", margin: (inside: 2.2cm, outside: 1.8cm, y: 2.2cm), numbering: "1")\n'
+        '#set text(font: ("Georgia", "Songti SC", "SimSun", "Noto Serif CJK SC"), size: 10.5pt, lang: "zh", region: "CN")\n'
+        '#set par(justify: true, leading: 0.9em, first-line-indent: 2em)\n'
+    ),
+    "slides": (
+        '#set page(width: 25.4cm, height: 14.29cm, margin: 1.6cm, fill: rgb("#FAF8F4"))\n'
+        '#set text(font: ("Segoe UI", "Microsoft YaHei", "Noto Sans SC"), size: 18pt, fill: rgb("#1C1A17"))\n'
+    ),
 }
+_TYPST_CSL_STYLES = frozenset({"ieee", "apa", "chicago-author-date", "gb-7714-2015-numeric", "gb-7714-2015-author-date", "gb-7714-2015-note"})
 
 
 def _esc_typst(raw: str) -> str:
@@ -54,17 +64,51 @@ def _esc_typst(raw: str) -> str:
     return "".join(out)
 
 
+def _md_inline_to_typst(raw: str) -> str:
+    parts = re.split(r"(`[^`\n]+`)", raw or "")
+    out: List[str] = []
+    for p in parts:
+        if p.startswith("`") and p.endswith("`") and len(p) >= 2:
+            out.append(f"`{p[1:-1].replace('`', '')}`")
+        else:
+            b_parts = re.split(r"(\*\*[^*\n]+\*\*)", p)
+            for bp in b_parts:
+                if bp.startswith("**") and bp.endswith("**") and len(bp) > 4:
+                    out.append(f"*{_esc_typst(bp[2:-2])}*")
+                else:
+                    out.append(_esc_typst(bp))
+    return "".join(out)
+
+
+def _md_table_to_typst(blk: str) -> Optional[str]:
+    rows = [ln.strip() for ln in blk.splitlines() if ln.strip().startswith("|") and ln.strip().endswith("|")]
+    if len(rows) < 2:
+        return None
+    parsed = [[c.strip() for c in r.strip("|").split("|")] for r in rows]
+    parsed = [r for r in parsed if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in r)]
+    if not parsed:
+        return None
+    ncols = max(len(r) for r in parsed)
+    cells = [f"[{_md_inline_to_typst(c)}]" for r in parsed for c in (r + [""] * (ncols - len(r)))]
+    return f"#table(columns: {ncols}, inset: 6pt, stroke: 0.5pt + rgb(\"#DFD9CD\"), {', '.join(cells)})\n"
+
+
 def markdown_to_typst(
     markdown_text: str,
     *,
     title: str = "Document",
     template: str = "default",
     bib_filename: str = "",
+    bib_style: str = "gb-7714-2015-numeric",
+    data_filename: str = "",
 ) -> str:
-    """Compile Markdown into publication-grade Typst source with CJK font fallback stack & optional BibTeX."""
+    """Compile Markdown (tables, lists, inline code/bold, math, data.json & Hayagriva CSL) into Typst."""
     preamble = _TYPST_PREAMBLES.get((template or "default").strip().lower(), _TYPST_PREAMBLES["default"])
+    lines = [preamble.rstrip()]
+    if data_filename:
+        lines.append(f'#let data = json("{data_filename}")')
+    lines.extend(["", f"= {_esc_typst(title)}", ""])
     body = strip_frontmatter(markdown_text or "").strip()
-    lines = [preamble.rstrip(), "", f"= {_esc_typst(title)}", ""]
     for blk in re.split(r"\n\s*\n+", body):
         s = blk.strip()
         if not s:
@@ -77,14 +121,24 @@ def markdown_to_typst(
             continue
         elif s.startswith("```"):
             lines.append(s + "\n")
+        elif s.startswith("|") and (tbl := _md_table_to_typst(s)):
+            lines.append(tbl)
+        elif all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in s.splitlines() if ln.strip()):
+            for ln in s.splitlines():
+                st = ln.strip()
+                if re.match(r"^\d+\.\s+", st):
+                    lines.append(f"+ {_md_inline_to_typst(re.sub(r'^\\d+\\.\\s+', '', st))}")
+                else:
+                    lines.append(f"- {_md_inline_to_typst(st[2:].strip())}")
+            lines.append("")
         elif s.startswith(">"):
             q = " ".join(ln.lstrip("> ").strip() for ln in s.splitlines())
-            lines.append(f'#block(inset: 10pt, stroke: (left: 2pt + rgb("#B85A3A")), fill: rgb("#FAF8F4"))[{_esc_typst(q)}]\n')
+            lines.append(f'#block(inset: 10pt, stroke: (left: 2pt + rgb("#B85A3A")), fill: rgb("#FAF8F4"))[{_md_inline_to_typst(q)}]\n')
         else:
-            plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
-            lines.append(_esc_typst(plain) + "\n")
+            lines.append(_md_inline_to_typst(s) + "\n")
     if bib_filename:
-        lines.append(f'\n#bibliography("{bib_filename}", style: "ieee")\n')
+        csl = bib_style if bib_style in _TYPST_CSL_STYLES else "ieee"
+        lines.append(f'\n#bibliography("{bib_filename}", style: "{csl}")\n')
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -95,12 +149,15 @@ def compile_typst(
     fmt: str = "pdf",
     template: str = "default",
     bib_text: str = "",
+    bib_style: str = "gb-7714-2015-numeric",
+    data_json: str = "",
     out_path: Optional[Path] = None,
     raw_typst: bool = False,
 ) -> Dict[str, Any]:
-    """Compile Markdown or Typst via real typst/typst (Apache-2.0) with CJK font stacks & native BibTeX."""
+    """Compile Markdown or Typst via typst/typst v0.15 (CJK stacks, tables, Hayagriva GB/T 7714 CSL & json() data)."""
     has_bib = bool((bib_text or "").strip())
-    typ_src = (markdown_text or "") if raw_typst else markdown_to_typst(markdown_text, title=title, template=template, bib_filename="refs.bib" if has_bib else "")
+    has_data = bool((data_json or "").strip())
+    typ_src = (markdown_text or "") if raw_typst else markdown_to_typst(markdown_text, title=title, template=template, bib_filename="refs.bib" if has_bib else "", bib_style=bib_style, data_filename="data.json" if has_data else "")
     norm_fmt = (fmt or "pdf").strip().lower()
     if norm_fmt not in ("pdf", "svg"):
         raise ValueError("Typst format must be 'pdf' or 'svg'.")
@@ -113,7 +170,9 @@ def compile_typst(
     with tempfile.TemporaryDirectory() as tmp:
         in_f = Path(tmp) / "doc.typ"
         if has_bib:
-            (Path(tmp) / "refs.bib").write_text(bib_text, encoding="utf-8")
+            (Path(tmp) / "refs.bib").write_text(bib_text, encoding="utf-8", newline="")
+        if has_data:
+            (Path(tmp) / "data.json").write_text(data_json, encoding="utf-8", newline="")
         out_f = out_path if out_path is not None else (Path(tmp) / ("doc-{p}.svg" if norm_fmt == "svg" else "doc.pdf"))
         if norm_fmt == "svg" and "{p}" not in out_f.name and "{0p}" not in out_f.name:
             out_f = out_f.with_name(f"{out_f.stem}-{{p}}{out_f.suffix}")
@@ -177,9 +236,9 @@ def compile_marp(
         if allow_local_files:
             cmd.append("--allow-local-files")
         if title:
-            cmd.extend(["--title", title])
+            cmd.append(f"--title={title}")
         if author:
-            cmd.extend(["--author", author])
+            cmd.append(f"--author={author}")
         if norm_fmt == "pptx":
             cmd.append("--pptx")
         elif norm_fmt == "pdf":
@@ -247,7 +306,9 @@ def render_wenyan(
         if title:
             fm_lines.append(f'title: "{title.replace(chr(34), chr(39))}"')
         if cover:
-            fm_lines.append(f'cover: "{cover}"')
+            c = re.sub(r"[\r\n\"']", "", cover).strip()
+            if c.startswith(("https://", "http://")):
+                fm_lines.append(f'cover: "{c}"')
         src = "\n".join(fm_lines + ["---", "", src])
     with tempfile.TemporaryDirectory() as tmp:
         in_md = Path(tmp) / "article.md"

@@ -247,10 +247,70 @@ def load_user_dictionary(
     return terms
 
 
+def format_diagnostics_sarif(
+    findings: Sequence[Dict[str, object]],
+    *,
+    uri: str = "draft.md",
+    tool_version: str = "8.0.0",
+) -> Dict[str, object]:
+    """Export unified WriteHub findings as OASIS SARIF 2.1.0 for GitHub Code Scanning & IDE panels."""
+    sev_map = {"blocking": "error", "review_required": "warning", "advisory": "note"}
+    results: List[Dict[str, object]] = []
+    rules_seen: Dict[str, Dict[str, object]] = {}
+    for f in findings:
+        rid = str(f.get("rule") or f.get("code") or "writehub.rule")
+        eng = str(f.get("engine") or "writehub")
+        full_id = f"{eng}/{rid}" if "/" not in rid else rid
+        lvl = sev_map.get(str(f.get("severity") or "advisory").lower(), "note")
+        ln = max(1, int(f.get("line") or 1))
+        col = max(1, int(f.get("column") or 1))
+        if full_id not in rules_seen:
+            rules_seen[full_id] = {"id": full_id, "shortDescription": {"text": f"{eng}: {rid}"}}
+        results.append({
+            "ruleId": full_id,
+            "level": lvl,
+            "message": {"text": str(f.get("message") or rid)},
+            "locations": [{
+                "physicalLocation": {
+                    "artifactLocation": {"uri": uri},
+                    "region": {"startLine": ln, "startColumn": col},
+                }
+            }],
+        })
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "WriteHub", "version": tool_version, "rules": list(rules_seen.values())}},
+            "results": results,
+        }],
+    }
+
+
+def format_diagnostics_rdjsonl(findings: Sequence[Dict[str, object]], *, path: str = "draft.md") -> str:
+    """Export unified findings as Reviewdog JSON Lines (rdjsonl) for inline PR prose review."""
+    import json
+
+    sev_map = {"blocking": "ERROR", "review_required": "WARNING", "advisory": "INFO"}
+    lines: List[str] = []
+    for f in findings:
+        ln = max(1, int(f.get("line") or 1))
+        col = max(1, int(f.get("column") or 1))
+        rec = {
+            "message": f"[{f.get('engine') or 'writehub'}/{f.get('rule') or f.get('code') or 'rule'}] {f.get('message') or ''}".strip(),
+            "location": {"path": path, "range": {"start": {"line": ln, "column": col}}},
+            "severity": sev_map.get(str(f.get("severity") or "advisory").lower(), "INFO"),
+        }
+        lines.append(json.dumps(rec, ensure_ascii=False))
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
 __all__ = [
     "DocumentIR",
     "ProtectedSpan",
     "clean_xml_text",
+    "format_diagnostics_rdjsonl",
+    "format_diagnostics_sarif",
     "is_pure_english_paragraph",
     "load_user_dictionary",
     "parse_document",

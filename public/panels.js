@@ -1,4 +1,4 @@
-/* Pure-DOM visual card renderers (zero innerHTML, zero JSON walls). */
+/* Pure-DOM visual card & sandboxed live preview renderers (zero innerHTML, zero JSON walls). */
 (function (global) {
   "use strict";
 
@@ -13,16 +13,17 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function makeCard(tone, title, body, actions) {
-    var c = el("div", "card " + (tone || ""));
+  function makeCard(tone, title, body, actions, onClick) {
+    var c = el("div", "card " + (tone || "") + (onClick ? " clickable" : ""));
     c.appendChild(el("div", "card-title", title));
     if (body) c.appendChild(el("div", "card-body", body));
+    if (onClick) c.addEventListener("click", onClick);
     if (actions && actions.length) {
       var bar = el("div", "pub-btns");
       actions.forEach(function (act) {
         var b = el("button", "mini-btn", act.label);
         b.type = "button";
-        b.addEventListener("click", act.onClick);
+        b.addEventListener("click", function (ev) { ev.stopPropagation(); act.onClick(); });
         bar.appendChild(b);
       });
       c.appendChild(bar);
@@ -30,35 +31,45 @@
     return c;
   }
 
-  function renderLint(host, data) {
+  function renderLint(host, data, onJumpLine) {
     clear(host);
     var tone = data.passed ? "ok" : (data.blocking_count > 0 ? "err" : "warn");
     var oss = data.oss_english || {};
-    var summary = "Blocking: " + (data.blocking_count || 0) + " | Review: " + (data.review_count || 0) + " | OSS English: " + (oss.status || "skipped");
-    host.appendChild(makeCard(tone, data.passed ? "Lint Passed" : "Lint Findings", summary));
-    (data.findings || []).slice(0, 30).forEach(function (f) {
+    var lk = data.link_check ? (" | Links: " + (data.link_check.errors_count || 0) + " broken") : "";
+    var summary = "Blocking: " + (data.blocking_count || 0) + " | Review: " + (data.review_count || 0) + " | OSS: " + (oss.status || "skipped") + lk;
+    host.appendChild(makeCard(tone, data.passed ? "Lint Passed" : "Lint Findings (click to jump)", summary));
+    (data.findings || []).slice(0, 40).forEach(function (f) {
       var sev = f.severity === "blocking" ? "err" : (f.severity === "review_required" ? "warn" : "");
       var head = "[" + (f.engine || "rule") + "] " + (f.rule || "") + (f.line ? " (L" + f.line + ")" : "");
       var msg = (f.message || "") + (f.match ? "\nMatch: " + f.match : "");
-      host.appendChild(makeCard(sev, head, msg));
+      host.appendChild(makeCard(sev, head, msg, null, (f.line && onJumpLine) ? function () { onJumpLine(f.line); } : null));
     });
   }
 
-  function renderFact(host, data) {
+  function renderFact(host, data, onJumpLine) {
     clear(host);
     var c = data.counts || {};
     var sum = "SUPPORTED: " + (c.SUPPORTED || 0) + " | PARTIAL: " + (c.PARTIALLY_SUPPORTED || 0) + " | CONTRADICTED: " + (c.CONTRADICTED || 0) + " | UNVERIFIED: " + (c.UNVERIFIED || 0) + " | ABSTAINED: " + (c.ABSTAINED || 0);
     host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Claims Verified" : "Fact Conflicts Found", sum));
     (data.claims || []).slice(0, 25).forEach(function (cl) {
       var tone = cl.verdict === "SUPPORTED" ? "ok" : (cl.verdict === "CONTRADICTED" ? "err" : "warn");
-      host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason));
+      host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason, null, (cl.line && onJumpLine) ? function () { onJumpLine(cl.line); } : null));
+    });
+  }
+
+  function renderCite(host, data) {
+    clear(host);
+    host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Citations Verified" : "Citation / Retraction Alerts", "Checked: " + (data.entries_count || 0) + " | Verified: " + (data.verified_count || 0) + " | Live: " + (data.verify_live ? "OpenAlex+Crossref" : "offline")));
+    (data.entries || []).slice(0, 25).forEach(function (ent) {
+      var tone = ent.verdict === "verified" ? "ok" : (ent.verdict === "retracted" || ent.verdict === "pulled" || ent.verdict === "hijacked_doi" ? "err" : "warn");
+      host.appendChild(makeCard(tone, ent.verdict.toUpperCase() + " [" + (ent.source || "index") + "] " + (ent.doi || ent.cite_key), (ent.title ? ent.title + "\n" : "") + ent.reason));
     });
   }
 
   function renderDoctor(host, data) {
     clear(host);
     var oss = data.oss_engines || {};
-    host.appendChild(makeCard(data.ok ? "ok" : "warn", "WriteHub v" + (data.version || "7.0.0"), "OSS Ready: " + (oss.ready_count || 0) + "/" + (oss.total || 0)));
+    host.appendChild(makeCard(data.ok ? "ok" : "warn", "WriteHub v" + (data.version || "8.0.0"), "OSS Ready: " + (oss.ready_count || 0) + "/" + (oss.total || 0)));
     var engines = oss.engines || {};
     Object.keys(engines).forEach(function (k) {
       var e = engines[k];
@@ -79,6 +90,34 @@
     });
   }
 
+  function renderPreview(host, title, kind, payload) {
+    clear(host);
+    host.classList.remove("hidden");
+    var bar = el("div", "rail-head");
+    bar.appendChild(el("h3", "", title));
+    var closeBtn = el("button", "mini-btn", "Close");
+    closeBtn.type = "button";
+    closeBtn.addEventListener("click", function () { host.classList.add("hidden"); clear(host); });
+    bar.appendChild(closeBtn);
+    host.appendChild(bar);
+    if (kind === "html") {
+      var ifr = document.createElement("iframe");
+      ifr.className = "preview-frame";
+      ifr.setAttribute("sandbox", "");
+      ifr.setAttribute("referrerpolicy", "no-referrer");
+      ifr.srcdoc = String(payload || "");
+      host.appendChild(ifr);
+    } else if (kind === "img_list") {
+      (payload || []).forEach(function (src) {
+        var img = document.createElement("img");
+        img.className = "preview-img";
+        img.alt = title;
+        img.src = src;
+        host.appendChild(img);
+      });
+    }
+  }
+
   function renderCipherRules(host, rules, onToggle, onDelete) {
     clear(host);
     if (!rules || !rules.length) {
@@ -94,5 +133,5 @@
     });
   }
 
-  global.WHPanels = { clear: clear, makeCard: makeCard, renderLint: renderLint, renderFact: renderFact, renderDoctor: renderDoctor, renderKB: renderKB, renderCipherRules: renderCipherRules };
+  global.WHPanels = { clear: clear, makeCard: makeCard, renderLint: renderLint, renderFact: renderFact, renderCite: renderCite, renderDoctor: renderDoctor, renderKB: renderKB, renderPreview: renderPreview, renderCipherRules: renderCipherRules };
 })(window);

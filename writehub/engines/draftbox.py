@@ -171,19 +171,25 @@ def prepare_draftbox(
     elif tgt == "feishu_tsv":
         files[f"{slug}.tsv"] = export_feishu_tsv(md)
     elif tgt == "cf_pages_bundle":
+        from ..craft.derive_views import build_syndication_feeds
         wy = render_wenyan(md, theme=wechat_theme)
         frag = str(wy.get("html") or "")
         files["index.html"] = (
             f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title>{html.escape(title)}</title></head><body style='max-width:780px;margin:32px auto;padding:0 18px;'>{frag}</body></html>\n"
         )
-        files["llms.txt"] = f"# {title}\n\n> Built by WriteHub v7.0 ({now_iso})\n\n- [{title}](index.html)\n"
+        files["llms.txt"] = f"# {title}\n\n> Built by WriteHub v8.0 ({now_iso})\n\n- [{title}](index.html)\n- [Full Markdown](llms-full.txt)\n- [RSS](rss.xml) | [Atom](atom.xml) | [JSON Feed](feed.json)\n"
         files["llms-full.txt"] = f"# {title}\n\n{md}\n"
+        feeds = build_syndication_feeds([{"title": title, "url": f"https://example.com/{slug}", "summary": md[:300], "date": now_iso}], site_title=title)
+        files["rss.xml"] = feeds["rss_xml"]
+        files["atom.xml"] = feeds["atom_xml"]
+        files["feed.json"] = feeds["json_feed"]
         files["skill.md"] = f"---\nname: {slug}\ndescription: Published reference for {title}\n---\n\n{md[:2400]}\n"
         cmd_hint = [find_binary("cf") or "cf", "pages", "deploy", str(out_dir or f"./dist-{slug}")]
     elif tgt == "notebooklm_pack":
+        secs = [m.group(1).strip() for m in re.finditer(r"(?m)^#{1,3}\s+(.+)$", md)]
         files[f"{slug}.source.md"] = f"# {title}\n\nSource SHA-256: {sha}\nPrepared: {now_iso}\n\n{md}\n"
-        files["manifest.json"] = json.dumps({"title": title, "sha256": sha, "files": [f"{slug}.source.md"]}, ensure_ascii=False, indent=2) + "\n"
+        files["manifest.json"] = json.dumps({"title": title, "sha256": sha, "sections": secs, "files": [f"{slug}.source.md"]}, ensure_ascii=False, indent=2) + "\n"
         cmd_hint = [find_binary("notebooklm") or "notebooklm", "source", "add", f"{slug}.source.md"]
     else:
         tlist = ", ".join(str(t).strip() for t in tags if str(t).strip())

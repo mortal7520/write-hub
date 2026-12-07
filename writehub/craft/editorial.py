@@ -198,8 +198,8 @@ def evaluate_dfquad(
     return {"ok": True, "semantics": "DF-QuAD", "scores": scores, "weak_nodes": weak, "passed": len(weak) == 0}
 
 
-def run_hostile_review(text: str, *, persona: str = "reviewer2") -> Dict[str, Any]:
-    """Calibrated single-skeptical-reader structural checklist (explicitly labeled structural_heuristic)."""
+def run_hostile_review(text: str, *, persona: str = "reviewer2", use_local_llm: bool = False) -> Dict[str, Any]:
+    """Calibrated single-skeptical-reader checklist with optional loopback local-LLM semantic critique."""
     p = (persona or "reviewer2").strip().lower()
     if p not in _HOSTILE_PROBES:
         raise ValueError(f"Unsupported persona '{persona}'. Choose: {', '.join(_HOSTILE_PROBES)}")
@@ -209,14 +209,91 @@ def run_hostile_review(text: str, *, persona: str = "reviewer2") -> Dict[str, An
         for pr in _HOSTILE_PROBES[p]
         if not re.search(pr["cue"], src, re.I)
     ]
+    mode = "structural_heuristic"
+    llm_note = ""
+    if use_local_llm:
+        from ..engines.media_gpu import call_local_llm
+        resp = call_local_llm(f"Critique this draft as a sharp {p}. Return 3 concise concrete objections:\n\n{src[:6000]}", system="You are an adversarial editorial reviewer.")
+        if resp.get("ok") and resp.get("content"):
+            mode = "local_llm+structural"
+            llm_note = str(resp["content"])
     return {
         "ok": True,
-        "mode": "structural_heuristic",
+        "mode": mode,
         "persona": p,
         "probes_checked": len(_HOSTILE_PROBES[p]),
         "passed": len(objections) == 0,
         "open_objections": objections,
+        "local_llm_critique": llm_note,
     }
 
 
-__all__ = ["analyze_de_spin", "evaluate_dfquad", "run_editorial_playbook", "run_hostile_review"]
+_EQ_MORAL_CLOSER_RE = re.compile(r"(?:总的来说|归根结底|总而言之|综上所述|由此可见|in\s+conclusion|ultimately,\s+the\s+future|it\s+reminds\s+us\s+that|testament\s+to\s+the\s+power\s+of)", re.I)
+_EQ_PURPLE_RE = re.compile(r"(?:tapestry\s+of|symphony\s+of|beacon\s+of|labyrinth\s+of|delve\s+into|unwavering\s+commitment|璀璨的明珠|波澜壮阔的画卷|交织成一幅)", re.I)
+_EQ_TELL_RE = re.compile(r"(?:felt\s+a\s+surge\s+of\s+(?:anger|sadness|joy|fear)|was\s+overwhelmed\s+with\s+emotion|心里涌起一阵难以言喻的|感到无比的愤怒和悲伤)", re.I)
+
+
+def audit_eq_slop(text: str) -> Dict[str, Any]:
+    """EQ-Bench v3 negative anti-slop rubric + Arena-Hard style-control bloat detector (skips code/frontmatter)."""
+    ir = parse_document(text or "")
+    src = ir.masked_raw[ir.body_start :].strip()
+    findings: List[Dict[str, Any]] = []
+    tail = src[-320:] if len(src) > 320 else src
+    if (m := _EQ_MORAL_CLOSER_RE.search(tail)):
+        findings.append({"code": "eq-incongruent-moral-closer", "severity": "review_required", "match": m.group(0), "message": "Ending uses tidy moralizing / summary-wrap cliché (EQ-Bench v3)."})
+    for m in _EQ_PURPLE_RE.finditer(src):
+        findings.append({"code": "eq-purple-prose", "severity": "review_required", "match": m.group(0), "message": f"Purple-prose cliché '{m.group(0)}' detected."})
+    for m in _EQ_TELL_RE.finditer(src):
+        findings.append({"code": "eq-tell-dont-show", "severity": "advisory", "match": m.group(0), "message": f"Abstract tell-don't-show emotion phrasing '{m.group(0)}'."})
+    lines = [ln for ln in src.splitlines() if ln.strip()]
+    md_heavy = sum(1 for ln in lines if re.match(r"^(?:[-*#]|\d+\.)\s+", ln.strip()))
+    if len(lines) >= 10 and (md_heavy / len(lines)) > 0.65:
+        findings.append({"code": "style-control-markdown-bloat", "severity": "advisory", "message": f"Heading/bullet density {md_heavy}/{len(lines)} (>65%) triggers Arena-Hard style-control bloat."})
+    return {"ok": True, "passed": not any(f["severity"] == "review_required" for f in findings), "findings_count": len(findings), "findings": findings[:30]}
+
+
+def build_prewrite_plan(topic: str, *, target_words: int = 3000, perspectives: int = 3) -> Dict[str, Any]:
+    """STORM/Co-STORM + LongWriter + WriteHERE pre-write planner with word budgets & [RETRIEVE:]/[REASON:] slots."""
+    t = (topic or "Untitled Topic").strip()
+    tw = max(400, int(target_words))
+    roles = ["Primary Practitioner", "Hostile Skeptic / Auditor", "Adjacent Industry Operator", "End-User / Regulator"][: max(2, min(4, int(perspectives)))]
+    questions = [
+        {"perspective": r, "questions": [f"What concrete failure mode or bottleneck defines '{t}' from a {r} view?", f"What primary metric or counter-example invalidates naive advice on '{t}'?"]}
+        for r in roles
+    ]
+    sec_specs = [
+        ("1. Thesis & Concrete Stakes", 0.15, f"[RETRIEVE: baseline metrics and failure case for {t}]"),
+        ("2. Mechanism & Evidence", 0.35, f"[RETRIEVE: primary source data and benchmark numbers for {t}]"),
+        ("3. Trade-Offs & Hostile Objections", 0.25, f"[REASON: strongest counter-argument and failure boundary for {t}]"),
+        ("4. Actionable Playbook & Verification", 0.25, f"[REASON: concrete step-by-step acceptance criteria for {t}]"),
+    ]
+    sections = [{"heading": h, "word_budget": int(round(tw * w)), "marker": m} for h, w, m in sec_specs]
+    md = f"# {t}\n\n" + "\n\n".join(f"## {s['heading']} (~{s['word_budget']} words)\n\n{s['marker']}" for s in sections) + "\n"
+    return {"ok": True, "topic": t, "target_words": tw, "perspectives": questions, "sections": sections, "outline_markdown": md}
+
+
+def compare_drafts_style_controlled(draft_a: str, draft_b: str, *, evidence_text: str = "") -> Dict[str, Any]:
+    """Arena-Hard-v2.0 Style-Controlled + WritingBench 5-dimension comparator (strips length & bullet bloat bias)."""
+    ev_nums = set(_NUM_RE.findall(evidence_text or ""))
+
+    def _score(txt: str) -> Dict[str, Any]:
+        ir = parse_document(txt or "")
+        slop = audit_eq_slop(txt or "")
+        nums = set(_NUM_RE.findall(txt or ""))
+        fact_s = round(100.0 * len(nums & ev_nums) / max(1, len(ev_nums)), 1) if ev_nums else (85.0 if nums else 60.0)
+        clean_s = max(0.0, 100.0 - 25.0 * sum(1 for f in slop["findings"] if f["severity"] == "review_required") - 10.0 * sum(1 for f in slop["findings"] if f["severity"] == "advisory"))
+        cv = float(ir.metrics["sentence_cv"])
+        rhythm_s = round(min(100.0, 55.0 + cv * 95.0), 1)
+        lines = [ln.strip() for ln in ir.masked_raw[ir.body_start :].splitlines() if ln.strip()]
+        md_ratio = sum(1 for ln in lines if re.match(r"^(?:[-*#]|\d+\.)\s+", ln)) / max(1, len(lines))
+        style_ctrl_pen = round(max(0.0, (md_ratio - 0.55) * 40.0), 1)
+        density_s = round(min(100.0, len(nums) * 14.0 + 40.0), 1)
+        total = round((fact_s * 0.35 + clean_s * 0.25 + rhythm_s * 0.2 + density_s * 0.2) - style_ctrl_pen, 2)
+        return {"total": total, "fact_fidelity": fact_s, "anti_slop": clean_s, "rhythm": rhythm_s, "info_density": density_s, "style_control_penalty": style_ctrl_pen, "chars": len(txt or "")}
+
+    sa, sb = _score(draft_a), _score(draft_b)
+    winner = "A" if sa["total"] > sb["total"] else ("B" if sb["total"] > sa["total"] else "tie")
+    return {"ok": True, "methodology": "Arena-Hard-v2.0+WritingBench", "winner": winner, "margin": round(abs(sa["total"] - sb["total"]), 2), "draft_a": sa, "draft_b": sb}
+
+
+__all__ = ["analyze_de_spin", "audit_eq_slop", "build_prewrite_plan", "compare_drafts_style_controlled", "evaluate_dfquad", "run_editorial_playbook", "run_hostile_review"]

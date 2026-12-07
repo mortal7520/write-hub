@@ -1,20 +1,168 @@
 {
-  "schema_version": "7.0",
-  "project": "write-hub",
-  "version": "7.0.0",
-  "license": "MIT",
-  "note": "Public upstream SPDX provenance catalog. Machine-local binary paths and SHA-256 receipts live out-of-tree under WRITEHUB_HOME/bin/provenance.json.",
-  "upstream_engines": [
-    {"id": "harper", "repo": "https://github.com/Automattic/harper", "version": "3.3.0", "license": "Apache-2.0", "role": "Rust English grammar/spelling linter (harper-cli) and native LSP (harper-ls)"},
-    {"id": "vale", "repo": "https://github.com/errata-ai/vale", "version": "3.30.0", "license": "MIT", "role": "AST-scoped prose style linter with Google, write-good, proselint, alex, and WriteHub Vocab"},
-    {"id": "autocorrect", "repo": "https://github.com/huacnlee/autocorrect", "version": "2.16.3", "license": "MIT", "role": "Rust CJK-English typography linter and formatter for Markdown, HTML, LaTeX, and Obsidian"},
-    {"id": "rumdl", "repo": "https://github.com/rvben/rumdl", "version": "0.3.11", "license": "MIT", "role": "Rust Markdown AST linter and formatter (60+ rules + fmt)"},
-    {"id": "typos", "repo": "https://github.com/crate-ci/typos", "version": "1.53.0", "license": "MIT OR Apache-2.0", "role": "Rust zero-false-positive code and prose spell checker"},
-    {"id": "typst", "repo": "https://github.com/typst/typst", "version": "0.15.1", "license": "Apache-2.0", "role": "Sub-second publication PDF and SVG typesetter"},
-    {"id": "marp", "repo": "https://github.com/marp-team/marp-cli", "version": "4.5.1", "license": "MIT", "role": "Markdown slide deck compiler (HTML, PPTX, PDF)"},
-    {"id": "wenyan", "repo": "https://github.com/caol64/wenyan-cli", "version": "2.0.13", "license": "Apache-2.0", "role": "WeChat Official Account Markdown renderer and draftbox CLI"},
-    {"id": "afterwriting", "repo": "https://github.com/ifrost/afterwriting-labs", "version": "latest", "license": "MIT", "role": "Fountain screenplay to Hollywood PDF compiler"},
-    {"id": "markitdown", "repo": "https://github.com/microsoft/markitdown", "version": "0.1.9", "license": "MIT", "role": "PDF, Office, and HTML document extraction to Markdown"},
-    {"id": "llama_cpp", "repo": "https://github.com/ggml-org/llama.cpp", "version": "b12921", "license": "MIT", "role": "Local Vulkan/CUDA GPU server and perplexity scorer"}
+  "schema": "writehub-oss-provenance/v3",
+  "note": "Public SPDX & SHA-256 provenance for optional prebuilt MIT/Apache-2.0 writing OSS binaries (paths stripped).",
+  "engines": [
+    {
+      "id": "harper",
+      "bin": "harper-cli",
+      "repo": "Automattic/harper",
+      "version": "3.3.0",
+      "license": "Apache-2.0",
+      "role": "Rust English grammar/style linter",
+      "sha256": "a924b1956788438c613e92feb3c4c439dc9277260430b30b4a77c81b6fee3a91"
+    },
+    {
+      "id": "harper_ls",
+      "bin": "harper-ls",
+      "repo": "Automattic/harper",
+      "version": "3.3.0",
+      "license": "Apache-2.0",
+      "role": "Native Rust Writing LSP",
+      "sha256": "72196e6aa5d9f846b39eee4bf8a7227c5c5e8ff2d9060c4d5d0db0fa4284e218"
+    },
+    {
+      "id": "vale",
+      "bin": "vale",
+      "repo": "errata-ai/vale",
+      "version": "3.30.0",
+      "license": "MIT",
+      "role": "AST-scoped prose linter (Google/write-good/proselint/alex + WriteHub Vocab)",
+      "sha256": "0ad544d223b6f48abaec33ab9f3616de0e604e33e7c8b49e2f67e36961770b2b"
+    },
+    {
+      "id": "autocorrect",
+      "bin": "autocorrect",
+      "repo": "huacnlee/autocorrect",
+      "version": "2.16.3",
+      "license": "MIT",
+      "role": "Rust CJK-English typography linter & formatter (Markdown/HTML/LaTeX/Obsidian)",
+      "sha256": "5bdf23f9c33fb6869913669ba6aa4fef2e9e172fee0ee7b1206a93dc28bcca1d"
+    },
+    {
+      "id": "rumdl",
+      "bin": "rumdl",
+      "repo": "rvben/rumdl",
+      "version": "0.3.11",
+      "license": "MIT",
+      "role": "Rust Markdown AST linter and formatter (60+ rules + fmt)",
+      "sha256": "f00d7aef415e6ed56a574921689f116b4ede8f56007e5eeebe774c547638f293"
+    },
+    {
+      "id": "typos",
+      "bin": "typos",
+      "repo": "crate-ci/typos",
+      "version": "1.53.0",
+      "license": "MIT OR Apache-2.0",
+      "role": "Rust zero-false-positive code & prose spell checker and fixer",
+      "sha256": "cc23163b983dc2434d2c6fb1e98ef7f2a7601d1057f3c2d6395a148c4c997ed6"
+    },
+    {
+      "id": "typst",
+      "bin": "typst",
+      "repo": "typst/typst",
+      "version": "0.15.1",
+      "license": "Apache-2.0",
+      "role": "Sub-second publication PDF/SVG typesetter with CJK fonts & BibTeX",
+      "sha256": "081217a463adb006f8894b44227fe4b9c9e91fc85f5463d5948e8370db9bb31e"
+    },
+    {
+      "id": "marp",
+      "bin": "marp",
+      "repo": "marp-team/marp-cli",
+      "version": "4.5.1",
+      "license": "MIT",
+      "role": "Markdown -> PPTX/PDF/HTML/PNG/Notes slide compiler",
+      "sha256": "ae842776e647abe86ec3717e960df3e3f93e0534c7837d6736dd4122a495f8dc"
+    },
+    {
+      "id": "wenyan",
+      "bin": "wenyan",
+      "repo": "caol64/wenyan-cli",
+      "version": "2.0.13",
+      "license": "Apache-2.0",
+      "role": "WeChat MP Markdown renderer (8 themes) & Draftbox CLI",
+      "sha256": "ddfe92e3e1a7838aad77aeace7ff98f55c8da4845a7ac00b657d4e168644f568"
+    },
+    {
+      "id": "afterwriting",
+      "bin": "afterwriting",
+      "repo": "ifrost/afterwriting-labs",
+      "version": "latest",
+      "license": "MIT",
+      "role": "Hollywood Fountain -> PDF screenplay compiler",
+      "sha256": "510a5f9ce9b508776f65b546c8631dfb5c99d54a668799a148241ec7ddf6762a"
+    },
+    {
+      "id": "weavon",
+      "bin": "weavon",
+      "repo": "weavon/weavon",
+      "version": "0.3.0",
+      "license": "MIT OR Apache-2.0",
+      "role": "Rust Pandoc 3.14 drop-in (56 in / 83 out, built-in no-TeX PDF, redact --verify)",
+      "sha256": "225dc8ce96102f8ec0315c2f2b869a2f896016f6a6bb5399c4ea2c1245718f3d"
+    },
+    {
+      "id": "lychee",
+      "bin": "lychee",
+      "repo": "lycheeverse/lychee",
+      "version": "0.24.2",
+      "license": "MIT OR Apache-2.0",
+      "role": "Rust async broken-link, anchor fragment, mail & local-file checker",
+      "sha256": "2d15a3f78ac680103720b0c59667dc6f1da7de35f7e9c95171bdf4b76fb6829b"
+    },
+    {
+      "id": "tinymist",
+      "bin": "tinymist",
+      "repo": "Myriad-Dreamin/tinymist",
+      "version": "0.15.14",
+      "license": "Apache-2.0",
+      "role": "Rust Typst LSP, diagnostics & live preview server",
+      "sha256": "8fd27b8f5eecf4de796d7c79bf49f53178c2e3a50d9d8d7d30641fe0a3b08b4d"
+    },
+    {
+      "id": "typlite",
+      "bin": "typlite",
+      "repo": "Myriad-Dreamin/tinymist",
+      "version": "0.15.14",
+      "license": "Apache-2.0",
+      "role": "Rust Typst <-> Markdown converter",
+      "sha256": "649738949174526101a6d079ecfd7971762081f8c806e5c150b7578130bf55d7"
+    },
+    {
+      "id": "tylax",
+      "bin": "t2l",
+      "repo": "scipenai/tylax",
+      "version": "0.3.8",
+      "license": "Apache-2.0",
+      "role": "Rust bi-directional Typst <-> LaTeX converter",
+      "sha256": "3cdb32f7695d6664d51e4f401b7321f9b9f65e9a27debc3fb5305aec7975c70b"
+    },
+    {
+      "id": "zhconv",
+      "bin": "zhconv",
+      "repo": "Gowee/zhconv-rs",
+      "version": "0.4.2-1",
+      "license": "Apache-2.0",
+      "role": "Rust Simplified<->Traditional & CN/TW/HK regional converter",
+      "sha256": "26beab9e246557b88a09a8153a0c6053d23ad8fcdbdbd2e2589d7cbd66d505fc"
+    },
+    {
+      "id": "resvg",
+      "bin": "resvg",
+      "repo": "linebender/resvg",
+      "version": "0.50.0",
+      "license": "MIT OR Apache-2.0",
+      "role": "Rust sub-50ms SVG -> PNG social card & page rasterizer",
+      "sha256": "905cbc0b9af8a0275e832c5b7608d05f75b69abc176b232975552004d8c48a1f"
+    },
+    {
+      "id": "inklecate",
+      "bin": "inklecate",
+      "repo": "inkle/ink",
+      "version": "1.2.1",
+      "license": "MIT",
+      "role": "Interactive narrative / branching fiction compiler (Ink -> JSON)",
+      "sha256": "fe28fd3cbc6c1ade1ec3fbd76afac1daac09e2101e699142e2051b838411c608"
+    }
   ]
 }

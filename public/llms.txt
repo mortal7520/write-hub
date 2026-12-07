@@ -1,17 +1,15 @@
-# WriteHub v7.0
+# WriteHub v8.0.0
 
-> Thin, zero-dependency Python shell (< 10,000 LOC) orchestrating real MIT/Apache-2.0 writing OSS engines (Harper, Vale, Typst, Marp, Wenyan, Afterwriting, MarkItDown, llama.cpp, ffmpeg) plus genuine CJK/fact/editorial/narrative/OOXML/EPUB3 craft kernels.
+> Thin, zero-dependency Python writing orchestrator (<10,000 LOC) connecting 25 real MIT/Apache-2.0 OSS engines (Weavon, Harper, Vale 8-pack, Lychee, Typst, Tinymist, Typlite, Tylax, AutoCorrect, zhconv-rs, rumdl, typos, resvg, Ink, Marp, Wenyan, Afterwriting, MarkItDown, Defuddle, llama.cpp) with live scholarly retraction checks, stylometric drift detection, SARIF/CriticMarkup & a live-preview local Studio (:5292).
 
-## CLI Verbs
-- `wh lint` (Harper + Vale + Chinese/vertical compliance gates)
-- `wh polish` (PUA-safe idempotent CJK/bilingual polisher)
-- `wh audit` (Unified lint + 5-state fact verification + BibTeX check)
-- `wh fact` (`verify`, `cite`, `bind`, `drift`, `disagreement`)
-- `wh editorial` (`playbook`, `de_spin`, `hostile`)
-- `wh narrative` (`golden3`, `lorebook`, `fountain_to_fdx`, `fdx_to_fountain`, `arc_plan`)
-- `wh capture` / `wh kb` (Obsidian-compatible KB + SQLite FTS5 + LLM-Wiki lint + Granola anchors)
-- `wh publish` (`typst_pdf`, `marp_pptx`, `wenyan`, `afterwriting`, `docx`, `redline_docx`, `epub3`, `origin_proof`)
-- `wh draftbox` (`wechat_clipboard`, `gmail_draft`, `feishu_tsv`, `cf_pages_bundle`, `notebooklm_pack`, `substack_ghost_md`)
-- `wh gpu` (`perplexity`, `av_timeline`)
-- `wh lsp` (native Rust `harper-ls`)
-- `wh serve` (`:5292`) / `wh mcp` (12 tools) / `wh module verify|enable|disable|swap|doctor`
+## Quickstart
+- Install: `pip install -e .`
+- Serve local Studio + MCP: `wh serve --port 5292`
+- Lint + Links + SARIF: `wh lint --file draft.md --links --sarif`
+- Live Citation/Retraction Check: `wh fact cite --file refs.bib --live-cite`
+- Universal Convert (Weavon): `wh publish weavon_docx --file draft.md --out out.docx`
+- Verify architecture & modules: `wh arch-audit --strict` and `wh module doctor`
+
+## Key Endpoints (http://127.0.0.1:5292)
+- `GET /health`, `GET /api/doctor`, `GET /api/profiles`
+- `POST /api/lint`, `POST /api/polish`, `POST /api/audit`, `POST /api/fact`, `POST /api/editorial`, `POST /api/narrative`, `POST /api/kb`, `POST /api/publish`, `POST /api/gpu`, `POST /mcp`

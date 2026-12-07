@@ -12,7 +12,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from ..core.doc import is_pure_english_paragraph, load_user_dictionary, parse_document
 from ..core.manifest import asset_path, is_module_enabled
 from ..core.store import WriteHubStore
-from ..engines.lint_oss import run_autocorrect_fix, run_rumdl_fix, run_typos_fix
+from ..engines.lint_oss import run_autocorrect_fix, run_harper_fix, run_rumdl_fix, run_typos_fix
+from .voice_span import detect_ai_edit_drift
 
 _CJK_LATIN_L_RE = re.compile(r"([\u4e00-\u9fff])([A-Za-z0-9])")
 _LATIN_CJK_R_RE = re.compile(r"([A-Za-z0-9])([\u4e00-\u9fff])")
@@ -166,6 +167,10 @@ def polish_text(
     sentinels_ok = all(tok in cur for tok in tokens)
     restored = _restore_spans(cur, tokens) if sentinels_ok else norm
     if sentinels_ok and use_oss and norm_mode in ("balanced", "full"):
+        hp = run_harper_fix(restored, project_dir=project_dir)
+        if hp.get("ok") and hp.get("changed") and all(raw in hp["text"] for raw in tokens.values()):
+            applied.append("oss:harper")
+            restored = hp["text"]
         rm = run_rumdl_fix(restored)
         if rm.get("ok") and rm.get("changed") and all(raw in rm["text"] for raw in tokens.values()):
             applied.append("oss:rumdl")
@@ -191,6 +196,7 @@ def polish_text(
         "invariants_verified": True,
         "protected_spans_count": len(tokens),
         "applied_rules": applied,
+        "stylometric_drift": detect_ai_edit_drift(norm, restored),
     }
 
 

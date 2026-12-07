@@ -17,7 +17,8 @@ from writehub.cli import main as cli_main
 class TestSurfacesAndEvals(unittest.TestCase):
     def test_mcp_12_tools_and_resources(self) -> None:
         init = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-        self.assertEqual(init["result"]["serverInfo"]["version"], "7.0.0")
+        from writehub import __version__
+        self.assertEqual(init["result"]["serverInfo"]["version"], __version__)
         tools = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         self.assertEqual(len(tools), 12)
         res = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "ui://writehub/studio.html"}})
@@ -37,12 +38,13 @@ class TestSurfacesAndEvals(unittest.TestCase):
                 r = conn.getresponse()
                 data = json.loads(r.read().decode("utf-8"))
                 self.assertEqual(r.status, 200)
-                self.assertTrue(data["ok"] and data["service"] == "writehub" and data["version"] == "7.0.0")
+                from writehub import __version__
+                self.assertTrue(data["ok"] and data["service"] == "writehub" and data["version"] == __version__)
 
                 conn.request("GET", "/llms.txt")
                 self.assertEqual(conn.getresponse().status, 200)
                 conn.request("GET", "/")
-                self.assertIn(b"WriteHub v7.0 Studio", conn.getresponse().read())
+                self.assertIn(b"WriteHub v8.0 Studio", conn.getresponse().read())
 
                 body = json.dumps({"text": "值得注意的是，系统延时降至 12ms。", "domain_id": "tech_security_report", "use_oss": False})
                 conn.request("POST", "/api/lint", body=body, headers={"Content-Type": "application/json"})
@@ -78,7 +80,8 @@ class TestSurfacesAndEvals(unittest.TestCase):
             th.join(timeout=2.0)
 
     def test_hooks_hud_cli_and_golden_evals(self) -> None:
-        self.assertIn("WriteHub v7.0", build_hud())
+        from writehub import __version__
+        self.assertIn(f"WriteHub v{__version__}", build_hud())
         self.assertTrue(run_hook("session-start")["ok"])
         self.assertEqual(cli_main(["module", "verify"]), 0)
         ev = run_all_evals(strict=True)

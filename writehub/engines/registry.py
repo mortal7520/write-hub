@@ -27,11 +27,19 @@ from ..core.manifest import load_local_resources, resolve_home_dir
 OSS_CATALOG: Sequence[Dict[str, str]] = (
     {"id": "harper", "bin": "harper-cli", "repo": "Automattic/harper", "license": "Apache-2.0", "role": "Rust English grammar/spelling linter"},
     {"id": "harper_ls", "bin": "harper-ls", "repo": "Automattic/harper", "license": "Apache-2.0", "role": "Native Rust Writing LSP"},
-    {"id": "vale", "bin": "vale", "repo": "errata-ai/vale", "license": "MIT", "role": "AST-scoped prose style linter (Google/write-good/proselint/alex + Vocab)"},
+    {"id": "vale", "bin": "vale", "repo": "errata-ai/vale", "license": "MIT", "role": "AST-scoped prose linter (8 packs: Google/Microsoft/Readability/RedHat/ai-tells/alex/proselint/write-good + Vocab)"},
+    {"id": "lychee", "bin": "lychee", "repo": "lycheeverse/lychee", "license": "MIT OR Apache-2.0", "role": "Rust async broken-link, anchor fragment, mail & local-file checker"},
     {"id": "autocorrect", "bin": "autocorrect", "repo": "huacnlee/autocorrect", "license": "MIT", "role": "Rust CJK-English typography linter & formatter"},
+    {"id": "zhconv", "bin": "zhconv", "repo": "Gowee/zhconv-rs", "license": "Apache-2.0", "role": "Rust Simplified<->Traditional & CN/TW/HK regional converter"},
     {"id": "rumdl", "bin": "rumdl", "repo": "rvben/rumdl", "license": "MIT", "role": "Rust Markdown AST linter & formatter (60+ rules)"},
     {"id": "typos", "bin": "typos", "repo": "crate-ci/typos", "license": "MIT OR Apache-2.0", "role": "Rust zero-false-positive code & prose spell checker"},
+    {"id": "weavon", "bin": "weavon", "repo": "weavon/weavon", "license": "MIT OR Apache-2.0", "role": "Rust Pandoc 3.14 drop-in (56 in / 83 out, built-in no-TeX PDF, semantic diff & redact)"},
     {"id": "typst", "bin": "typst", "repo": "typst/typst", "license": "Apache-2.0", "role": "Sub-second publication PDF/SVG typesetter"},
+    {"id": "tinymist", "bin": "tinymist", "repo": "Myriad-Dreamin/tinymist", "license": "Apache-2.0", "role": "Rust Typst LSP, diagnostics & preview server"},
+    {"id": "typlite", "bin": "typlite", "repo": "Myriad-Dreamin/tinymist", "license": "Apache-2.0", "role": "Rust Typst <-> Markdown converter"},
+    {"id": "tylax", "bin": "t2l", "repo": "scipenai/tylax", "license": "Apache-2.0", "role": "Rust bi-directional Typst <-> LaTeX & TikZ <-> CeTZ converter"},
+    {"id": "resvg", "bin": "resvg", "repo": "linebender/resvg", "license": "MIT OR Apache-2.0", "role": "Rust sub-50ms SVG -> PNG social card & page rasterizer"},
+    {"id": "inklecate", "bin": "inklecate", "repo": "inkle/ink", "license": "MIT", "role": "Interactive narrative / branching fiction compiler (Ink -> JSON)"},
     {"id": "marp", "bin": "marp", "repo": "marp-team/marp-cli", "license": "MIT", "role": "Markdown -> HTML/PPTX/PDF slide compiler"},
     {"id": "wenyan", "bin": "wenyan", "repo": "caol64/wenyan-cli", "license": "Apache-2.0", "role": "WeChat Official Account renderer & draftbox"},
     {"id": "afterwriting", "bin": "afterwriting", "repo": "ifrost/afterwriting-labs", "license": "MIT", "role": "Fountain -> Hollywood screenplay PDF compiler"},
@@ -41,7 +49,7 @@ OSS_CATALOG: Sequence[Dict[str, str]] = (
     {"id": "yt_dlp", "bin": "yt-dlp", "repo": "yt-dlp/yt-dlp", "license": "Unlicense", "role": "Video subtitle extractor"},
     {"id": "llama_server", "bin": "llama-server", "repo": "ggml-org/llama.cpp", "license": "MIT", "role": "Local GPU LLM server (Vulkan/CUDA)"},
     {"id": "llama_perplexity", "bin": "llama-perplexity", "repo": "ggml-org/llama.cpp", "license": "MIT", "role": "Local GPU perplexity scorer"},
-    {"id": "ffmpeg", "bin": "ffmpeg", "repo": "FFmpeg/FFmpeg", "license": "LGPL-2.1-external-cli", "role": "Local audio/video subtitle muxer"},
+    {"id": "ffmpeg", "bin": "ffmpeg", "repo": "FFmpeg/FFmpeg", "license": "external-cli-not-bundled", "role": "Local audio/video subtitle muxer"},
 )
 
 
@@ -55,6 +63,7 @@ def _search_dirs(extra_dirs: Sequence[str] = ()) -> List[str]:
     env_dirs = [p.strip() for p in os.environ.get("WRITEHUB_EXTRA_BIN_DIRS", "").split(os.pathsep) if p.strip()]
     dirs = [
         str(home / "bin"),
+        str(home / "tools" / "ink"),
         str(home / "tools" / "node_oss" / "node_modules" / ".bin"),
         *extra_dirs,
         *env_dirs,

@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from ..core.manifest import load_local_resources, resolve_home_dir
 from ..core.store import WriteHubStore
+from .registry import find_binary, run_subprocess
 
 _WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
 _INCLUDE_RE = re.compile(r"\{\{include:([^\}\r\n]+)\}\}")
@@ -96,13 +97,26 @@ def reindex_kb(kb_dir: Path, store: WriteHubStore) -> Dict[str, Any]:
         title = next((ln.lstrip("# ").strip() for ln in raw.splitlines() if ln.strip().startswith("# ")), fp.stem)
         m_url = re.search(r"(?m)^source_url:\s*(.*)$", raw)
         sha = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
-        store.upsert_kb_note(rel, fp.stem, title, raw, source_url=m_url.group(1).strip() if m_url else "", sha256=sha)
+        store.upsert_kb_note(rel, fp.stem, title, raw, source_url=m_url.group(1).strip() if m_url else "", sha256=sha, rebuild_fts=False)
         count += 1
+    if count > 0:
+        store.rebuild_kb_fts()
     return {"ok": True, "kb_dir": str(root), "indexed": count}
 
 
-def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteHubStore] = None) -> Dict[str, Any]:
-    """Search KB via SQLite FTS5 first, falling back cleanly to bounded CJK+Latin scan."""
+def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteHubStore] = None, use_qmd: bool = False) -> Dict[str, Any]:
+    """Search KB via optional tobi/qmd hybrid search, SQLite FTS5, or bounded CJK+Latin scan."""
+    q_clean = (query or "").strip()
+    if use_qmd and q_clean and not q_clean.startswith("-") and (qmd := find_binary("qmd")):
+        res = run_subprocess([qmd, "search", "--json", "-n", str(max(1, int(limit))), "--", q_clean], timeout_sec=12.0)
+        if res["status"] == "ok" and res["stdout"].strip():
+            import json
+            try:
+                parsed = json.loads(res["stdout"])
+                if isinstance(parsed, list):
+                    return {"ok": True, "backend": "qmd_hybrid", "query": query, "hits": parsed[: max(1, int(limit))]}
+            except ValueError:
+                pass
     if store is not None:
         fts_hits = store.search_kb_fts(query, limit=limit)
         if fts_hits:
@@ -138,7 +152,10 @@ def lint_kb(kb_dir: Path) -> Dict[str, Any]:
     root = Path(kb_dir).resolve()
     if not root.is_dir():
         return {"ok": True, "passed": True, "notes_count": 0, "issues": []}
-    files = [fp for fp in sorted(root.rglob("*.md")) if not any(p.startswith(".") for p in fp.relative_to(root).parts)]
+    files = [
+        fp for fp in sorted(root.rglob("*.md"))
+        if fp.name.lower() != "index.md" and not any(p.startswith(".") for p in fp.relative_to(root).parts)
+    ]
     slugs = {fp.stem.lower(): fp.relative_to(root).as_posix() for fp in files}
     inbound: Dict[str, int] = {k: 0 for k in slugs}
     issues: List[Dict[str, Any]] = []
@@ -255,8 +272,54 @@ def check_docs_drift(repo_dir: Path, *, glossary_pairs: Sequence[Tuple[str, str]
     return {"ok": True, "passed": not any(i["severity"] == "blocking" for i in issues), "docs_checked": len(files), "issues": issues}
 
 
+def build_kb_graph(kb_dir: Path, *, stale_days: int = 90) -> Dict[str, Any]:
+    """Build Karpathy LLM-Wiki knowledge graph: duplicate-stem-safe backlinks, hubs, orphans, stale notes & raw/."""
+    root = Path(kb_dir).resolve()
+    if not root.is_dir():
+        return {"ok": True, "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}}
+    files = [
+        fp for fp in sorted(root.rglob("*.md"))
+        if fp.name.lower() != "index.md" and not any(p.startswith(".") for p in fp.relative_to(root).parts)
+    ]
+    rels = [fp.relative_to(root).as_posix() for fp in files]
+    rel_no_ext = {r[:-3].lower(): r for r in rels if r.lower().endswith(".md")}
+    stem_to_rels: Dict[str, List[str]] = {}
+    for fp, rel in zip(files, rels):
+        stem_to_rels.setdefault(fp.stem.lower(), []).append(rel)
+    backlinks: Dict[str, List[str]] = {r: [] for r in rels}
+    outbound: Dict[str, List[str]] = {}
+    stale: List[Dict[str, Any]] = []
+    cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=max(1, int(stale_days)))
+    for fp, rel in zip(files, rels):
+        txt = fp.read_text(encoding="utf-8", errors="replace")
+        outs: List[str] = []
+        for m in _WIKILINK_RE.finditer(txt):
+            tgt = m.group(1).strip().lower()
+            targets = [rel_no_ext[tgt]] if tgt in rel_no_ext else stem_to_rels.get(tgt, [])
+            for trel in targets:
+                if trel == rel:
+                    continue
+                outs.append(trel)
+                if rel not in backlinks[trel]:
+                    backlinks[trel].append(rel)
+        outbound[rel] = sorted(set(outs))
+        m_dt = re.search(r"(?m)^(?:updated_at|last_verified):\s*(\d{4}-\d{2}-\d{2})", txt)
+        if m_dt:
+            try:
+                dt = _dt.datetime.strptime(m_dt.group(1), "%Y-%m-%d").replace(tzinfo=_dt.timezone.utc)
+                if dt < cutoff:
+                    stale.append({"file": rel, "last_date": m_dt.group(1)})
+            except ValueError:
+                pass
+    hubs = sorted(({"file": r, "in_degree": len(b), "out_degree": len(outbound.get(r, ())), "backlinks": b[:10]} for r, b in backlinks.items()), key=lambda x: (-x["in_degree"], -x["out_degree"], x["file"]))
+    orphans = [r for r, b in backlinks.items() if not b and not r.lower().endswith("index.md")]
+    unlinked_raw = [r for r in orphans if r.startswith("raw/")]
+    return {"ok": True, "notes_count": len(files), "hubs": hubs[:15], "orphans": orphans[:40], "stale_notes": stale[:40], "unlinked_raw": unlinked_raw[:30], "backlinks": {k: v for k, v in backlinks.items() if v}}
+
+
 __all__ = [
     "build_closed_bundle",
+    "build_kb_graph",
     "check_docs_drift",
     "default_kb_dir",
     "expand_human_anchors",

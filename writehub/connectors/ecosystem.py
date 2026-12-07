@@ -109,15 +109,19 @@ def probe_ecosystem(*, check_live_http: bool = False) -> Dict[str, Any]:
             opener = urllib.request.build_opener(_NoRedirect())
             for hpath in ("/api/health", "/health"):
                 try:
-                    with opener.open(f"{base}{hpath}", timeout=1.5) as resp:
+                    with opener.open(f"{base}{hpath}", timeout=1.0) as resp:
                         data = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
                         out["collab_hub"]["live_http"] = True
                         out["collab_hub"]["live_version"] = str(data.get("version") or "")
                         out["collab_hub"]["status"] = "ready"
                         out["collab_hub"]["available"] = True
                         break
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:
+                        continue
+                    break
                 except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-                    continue
+                    break
         except ValueError:
             pass
 
@@ -193,7 +197,7 @@ def fetch_url_wsc(url: str, *, timeout_sec: float = 25.0) -> Dict[str, Any]:
     return {"ok": False, "status": "unavailable", "engine": "none", "url": u, "text": ""}
 
 
-def request_collab_status(*, server_url: str = "", timeout_sec: float = 2.0) -> Dict[str, Any]:
+def request_collab_status(*, server_url: str = "", timeout_sec: float = 1.0) -> Dict[str, Any]:
     """Query local CollabHub (:5290) health & status over loopback HTTP."""
     if not is_module_enabled("connectors.ecosystem") or get_slot_provider("collab_hub") == "disabled":
         return {"ok": False, "status": "detached"}
@@ -210,8 +214,14 @@ def request_collab_status(*, server_url: str = "", timeout_sec: float = 2.0) -> 
             with opener.open(f"{base}{hpath}", timeout=timeout_sec) as resp:
                 data = json.loads(resp.read(131072).decode("utf-8", errors="replace"))
                 return {"ok": True, "status": "ok", "endpoint": f"{base}{hpath}", "health": data}
+        except urllib.error.HTTPError as exc:
+            last_err = str(exc)
+            if exc.code == 404:
+                continue
+            break
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             last_err = str(exc)
+            break
     return {"ok": False, "status": "unavailable", "endpoint": base, "error": last_err}
 
 

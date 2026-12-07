@@ -88,16 +88,16 @@ def _parse_nums(text: str) -> List[Dict[str, Any]]:
     return out
 
 
-def _nums_match(cn: Mapping[str, Any], ev_nums: Sequence[Mapping[str, Any]], all_ev_nums: Sequence[Mapping[str, Any]]) -> Optional[bool]:
+def _nums_match(cn: Mapping[str, Any], ev_nums: Sequence[Mapping[str, Any]], ratio_pool: Sequence[Mapping[str, Any]]) -> Optional[bool]:
     # Explicit sign check (+20% vs -20% must contradict).
     cdim, cval, csign = cn["dim"], cn["val"], cn["sign"]
-    # Derived multiplier check (e.g. 120ms -> 15ms = 8x speedup) AFTER checking explicit mult evidence
+    # Derived multiplier check (e.g. 120ms -> 15ms = 8x speedup) strictly within topic-scoped ratio_pool (never unrelated cards).
     if cdim == "mult" and cval > 0:
         direct_mult = [e for e in ev_nums if e["dim"] == "mult"]
         if any(math.isclose(cval, e["val"], rel_tol=0.02) for e in direct_mult):
             return True
         same_dim_groups: Dict[str, List[float]] = {}
-        for en in all_ev_nums:
+        for en in ratio_pool:
             if en["val"] > 0 and en["dim"] != "mult":
                 same_dim_groups.setdefault(en["dim"], []).append(en["val"])
         ratios: List[float] = []
@@ -124,20 +124,43 @@ def _nums_match(cn: Mapping[str, Any], ev_nums: Sequence[Mapping[str, Any]], all
     return False
 
 
+def _negated_scope_overlaps(neg_seg: str, other_seg: str) -> bool:
+    """Return True only when the predicate/object immediately negated in neg_seg actually appears in other_seg."""
+    other_low = other_seg.lower()
+    other_toks = _tokens(other_seg)
+    for m in _NEG_RE.finditer(neg_seg):
+        tail = re.split(r"[，,。！？!?;；]", neg_seg[m.end() : m.end() + 40], maxsplit=1)[0]
+        tail_toks = _tokens(tail)
+        if not tail_toks:
+            continue
+        # If the negated clause names a specific object/entity (e.g. 'support Windows' vs 'supports Linux'),
+        # every distinguishing noun/token in the negated clause must match (stem-prefix match for drop/dropped).
+        matched = 0
+        for tk in tail_toks:
+            if tk in other_toks or (len(tk) >= 4 and tk[:4] in other_low):
+                matched += 1
+        if matched == len(tail_toks):
+            return True
+    return False
+
+
 def _polarity_conflict(claim_seg: str, ev_seg: str) -> bool:
     for pos_re, neg_re in _POS_ANT_PAIRS:
         if (pos_re.search(claim_seg) and neg_re.search(ev_seg)) or (neg_re.search(claim_seg) and pos_re.search(ev_seg)):
             return True
     c_neg = bool(_NEG_RE.search(claim_seg))
     e_neg = bool(_NEG_RE.search(ev_seg))
-    return c_neg != e_neg
+    if c_neg == e_neg:
+        return False
+    return _negated_scope_overlaps(claim_seg, ev_seg) if c_neg else _negated_scope_overlaps(ev_seg, claim_seg)
 
 
 _TRANSITION_NUM_RE = re.compile(r"(?:(?:from|从)\s*\d+(?:[.,]\d+)?\s*[A-Za-z%％]*\s*(?:to|至|降到|降至|升至|提升至|缩短至)\s*\d+|between\s+\d+\s+and\s+\d+)", re.I)
+_APPOSITIVE_RATIO_RE = re.compile(r"^(?:an?\s+|约|高达|带来|实现|即)?\d+(?:\.\d+)?\s*(?:x|倍)\b", re.I)
 
 
 def _split_clauses(text: str) -> List[Tuple[int, str]]:
-    """Split text into verifiable claims while keeping conditional caveat clauses attached to their parent assertion."""
+    """Split text into verifiable claims while keeping conditional caveat & appositive ratio clauses attached."""
     out: List[Tuple[int, str]] = []
     for ln_no, raw_ln in enumerate((text or "").replace("\r\n", "\n").splitlines(), start=1):
         st = raw_ln.strip()
@@ -155,7 +178,13 @@ def _split_clauses(text: str) -> List[Tuple[int, str]]:
             if len(parts) <= 1 or any(len(p) < 8 for p in parts):
                 out.append((ln_no, s))
             else:
+                merged: List[str] = []
                 for p in parts:
+                    if merged and _APPOSITIVE_RATIO_RE.search(p):
+                        merged[-1] = f"{merged[-1]}, {p}"
+                    else:
+                        merged.append(p)
+                for p in merged:
                     out.append((ln_no, p))
     return out
 
@@ -237,8 +266,8 @@ def verify_claims(
                 if ov > best_score:
                     best_score, best = ov, card
             if best is None or best_score < 0.25:
-                # Try numeric-anchored card lookup only if exact unit/number matches (never HTTP->users)
-                matched_card = next((c for c in ev_cards if c_nums and any(_nums_match(cn, c["nums"], all_ev_nums) is True for cn in c_nums)), None)
+                # Try numeric-anchored card lookup only if exact unit/number matches within a single card (never cross-card ratio brute-force)
+                matched_card = next((c for c in ev_cards if c_nums and any(_nums_match(cn, c["nums"], c["nums"]) is True for cn in c_nums)), None)
                 if matched_card is not None:
                     best = matched_card
                 else:
@@ -249,15 +278,13 @@ def verify_claims(
                 # Pool numbers ONLY across topic-related evidence cards (prevents cross-document unrelated number false positives).
                 topic_cards = [c for c in ev_cards if (c_toks & c["tokens"])]
                 topic_nums = [n for c in topic_cards for n in c["nums"]]
+                scoped_ratio_pool = topic_nums if topic_nums else best["nums"]
                 if c_nums and _TRANSITION_NUM_RE.search(seg):
-                    num_checks = [_nums_match(cn, topic_nums or best["nums"], topic_nums or all_ev_nums) for cn in c_nums]
+                    num_checks = [_nums_match(cn, topic_nums or best["nums"], scoped_ratio_pool) for cn in c_nums]
                 else:
-                    num_checks = [_nums_match(cn, best["nums"], topic_nums or all_ev_nums) for cn in c_nums] if c_nums else []
-                # For standalone derived multipliers ("an 8x speedup") when best card lacked numbers, allow topic-scoped pool only.
-                if num_checks and all(x is None for x in num_checks):
-                    pool_for_claim = topic_nums if topic_nums else ([n for n in all_ev_nums if any(cn["dim"] == "mult" for cn in c_nums)])
-                    if pool_for_claim:
-                        num_checks = [_nums_match(cn, pool_for_claim, all_ev_nums) for cn in c_nums]
+                    num_checks = [_nums_match(cn, best["nums"], scoped_ratio_pool) for cn in c_nums] if c_nums else []
+                if num_checks and all(x is None for x in num_checks) and topic_nums:
+                    num_checks = [_nums_match(cn, topic_nums, topic_nums) for cn in c_nums]
                 if swapped:
                     verdict, reason = "CONTRADICTED", f"Entity comparative reversed vs {best['card_id']}."
                 elif any(x is False for x in num_checks):

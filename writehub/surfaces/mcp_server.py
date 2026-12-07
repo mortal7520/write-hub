@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .. import __version__
 from ..kernel.arch_audit import run_arch_audit
+from ..kernel.contracts import coerce_bool
 from ..kernel.manifest import asset_path, load_manifest, set_module_state, swap_slot_provider, verify_modules
 from ..kernel.profiles import list_profiles
 from ..kernel.sanitize import audit_repo_sanitization
@@ -29,18 +30,18 @@ HTTP_FORBIDDEN_ARGS = frozenset({
 })
 
 _TOOL_SPECS: Tuple[Tuple[str, str, Dict[str, Any]], ...] = (
-    ("wh_lint", "Run Harper + Vale (8 packs incl. ai-tells/Readability/Microsoft/RedHat) + AutoCorrect + rumdl + typos + Lychee links + SARIF/rdjsonl.", {"text": "string", "domain_id": "string", "use_oss": "boolean", "check_links": "boolean", "online_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean"}),
-    ("wh_polish", "PUA-safe idempotent polisher (Harper+AutoCorrect+typos+rumdl), stylometric drift guard, span lock & CIPHER diff learner.", {"text": "string", "domain_id": "string", "mode": "string", "use_oss": "boolean", "learn_before": "string", "learn_after": "string"}),
-    ("wh_audit", "Unified document audit (lint + Lychee links + 5-state fact verify + OpenAlex/Crossref citation check + AIGC FP + SARIF/rdjsonl).", {"text": "string", "domain_id": "string", "evidence_text": "string", "bib_text": "string", "verify_live_cite": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean", "use_oss": "boolean"}),
-    ("wh_fact", "Fact & citation engine: verify (5-state + optional local LLM), cite (BibTeX/DOI + opt-in live OpenAlex/Crossref retraction), load_retractions, bind, drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "bib_text": "string", "verify_live": "boolean", "use_local_llm": "boolean", "base_dir": "string", "bindings": "array", "summaries": "array"}),
-    ("wh_editorial", "Editorial playbooks, de_spin, dfquad, hostile (+optional local LLM), eq_slop (EQ-Bench v3), prewrite (STORM/WriteHERE) & style-controlled compare.", {"action": "string", "text": "string", "draft_a": "string", "draft_b": "string", "evidence_text": "string", "playbook": "string", "persona": "string", "use_local_llm": "boolean", "target_words": "integer"}),
-    ("wh_narrative", "Narrative craft: golden3, lorebook, world_state (ConStory/NST), char_card (CCv3), ink (inklecate), pov_firewall, arc_plan, Fountain<->FDX, revision_pages.", {"action": "string", "text": "string", "fdx_xml": "string", "chapters": "array", "pov_character": "string", "current_chapter": "integer", "chapter_num": "integer", "before": "string", "after": "string"}),
-    ("wh_capture", "Capture note, voice dictation, highlights, file (Weavon/MarkItDown/Defuddle), URL (wsc/crawl) or video subtitles into KB.", {"source": "string", "kind": "string", "title": "string", "kb_dir": "string", "allow_live_tools": "boolean"}),
-    ("wh_kb", "Living Obsidian KB: query (FTS5/qmd), ingest, reindex, lint, graph (backlinks/hubs/orphans/stale), expand, anchors, bundle, drift.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string", "text": "string", "anchors_markdown": "string", "rel_paths": "array"}),
-    ("wh_publish", "Compile/convert via Weavon (Pandoc 3.14 drop-in + diff), Typst, Tylax, Typlite, zhconv, resvg PNG, Marp, Wenyan, Afterwriting, DOCX/Redline, EPUB 3, Storyboard JSON, Feeds & CriticMarkup.", {"format": "string", "text": "string", "revised_text": "string", "title": "string", "template": "string", "style": "string", "theme": "string", "variant": "string", "use_weavon": "boolean", "accept": "boolean", "out_path": "string"}),
+    ("wh_lint", "Run Harper + Vale (8 packs incl. ai-tells/Readability/Microsoft/RedHat) + AutoCorrect + rumdl + typos + Lychee links + SARIF/rdjsonl.", {"text": "string", "domain_id": "string", "use_oss": "boolean", "check_links": "boolean", "online_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean", "strict_review": "boolean"}),
+    ("wh_polish", "PUA-safe idempotent polisher (Harper+AutoCorrect+typos+rumdl), stylometric drift guard, voice DNA, span lock & CIPHER diff learner.", {"text": "string", "domain_id": "string", "mode": "string", "use_oss": "boolean", "learn_before": "string", "learn_after": "string", "span_edits": "array", "voice_samples": "array", "profile_name": "string", "before_text": "string", "after_text": "string"}),
+    ("wh_audit", "Unified document audit (lint + Lychee links + provenance boundary + 5-state fact verify + OpenAlex/Crossref citation check + dynamic rubric + AIGC FP + SARIF/rdjsonl).", {"text": "string", "domain_id": "string", "evidence_text": "string", "assignment_prompt": "string", "exemplars": "array", "model_family": "string", "bib_text": "string", "verify_live_cite": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean", "use_oss": "boolean", "strict_review": "boolean"}),
+    ("wh_fact", "Fact & citation engine: verify, provenance, cite (BibTeX/DOI + opt-in live OpenAlex/Crossref retraction), load_retractions, bind, drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "assignment_prompt": "string", "bib_text": "string", "csv_path": "string", "verify_live": "boolean", "use_local_llm": "boolean", "base_dir": "string", "bindings": "array", "summaries": "array"}),
+    ("wh_editorial", "Editorial playbooks, de_spin, dfquad, hostile (+optional local LLM), eq_slop, prewrite, compare, dynamic_rubric & reader_check.", {"action": "string", "text": "string", "draft_a": "string", "draft_b": "string", "evidence_text": "string", "assignment_prompt": "string", "exemplars": "array", "model_family": "string", "playbook": "string", "spec": "object", "nodes": "array", "edges": "array", "iterations": "integer", "persona": "string", "use_local_llm": "boolean", "target_words": "integer"}),
+    ("wh_narrative", "Narrative craft: golden3, lorebook, world_state, craft_facts, propagation_debts, char_card, ink, pov_firewall, arc_plan, Fountain<->FDX, revision_pages.", {"action": "string", "text": "string", "fdx_xml": "string", "chapters": "array", "secrets": "array", "rule_changes": "array", "pov_character": "string", "current_chapter": "integer", "chapter_num": "integer", "before": "string", "after": "string", "color": "string"}),
+    ("wh_capture", "Intake & capture: note, voice dictation, highlights, file (Weavon/MarkItDown/Defuddle), URL (wsc/crawl), recon, work_study, prewrite, everyday, recipes.", {"action": "string", "source": "string", "topic": "string", "kind": "string", "title": "string", "kb_dir": "string", "domain_id": "string", "intent": "string", "audience": "string", "exemplars": "array", "allow_live": "boolean", "allow_live_tools": "boolean"}),
+    ("wh_kb", "Living Obsidian KB: query (FTS5/qmd), ingest, reindex, lint, graph, expand, anchors, bundle, drift, sync_anchor_wheel.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string", "text": "string", "anchors_markdown": "string", "rel_paths": "array"}),
+    ("wh_publish", "Semantic & explicit publish: pdf, svg, docx, redline, epub, slides, wechat, screenplay, latex, markdown, loss_audit, card, views, storyboard, feeds, origin_proof, critic_diff, critic_apply.", {"format": "string", "text": "string", "revised_text": "string", "title": "string", "author": "string", "template": "string", "style": "string", "theme": "string", "variant": "string", "from_fmt": "string", "to_fmt": "string", "slide_fmt": "string", "bib_text": "string", "data_json": "string", "markdown_file": "string", "views": "array", "items": "array", "edits": "array", "use_weavon": "boolean", "accept": "boolean", "out_path": "string"}),
     ("wh_draftbox", "Human-gated Draftbox: wechat_clipboard (CF_HTML), gmail_draft, feishu_tsv, cf_pages_bundle, notebooklm_pack, substack_ghost_md.", {"title": "string", "text": "string", "target": "string", "out_dir": "string", "execute_local": "boolean"}),
-    ("wh_gpu", "Local Vulkan GPU perplexity, loopback local_llm (/v1/chat/completions), read_aloud ear-proofing, Pareto ranker & ffmpeg AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "domain_id": "string", "execute_ffmpeg": "boolean", "execute_tts": "boolean"}),
-    ("wh_admin", "Doctor (25 local engines), module verify/enable/disable/swap, profiles, memories search/upsert, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string"}),
+    ("wh_gpu", "Local Vulkan GPU perplexity, loopback local_llm, read_aloud ear-proofing, Pareto ranker, GEPA evolution & ffmpeg AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "domain_id": "string", "rounds": "integer", "use_local_llm": "boolean", "execute_ffmpeg": "boolean", "execute_tts": "boolean"}),
+    ("wh_admin", "Doctor (25 local engines + 8 bridges), module verify/enable/disable/swap, profiles, memories search/upsert, ecosystem, collab_status, telemetry, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string", "slug": "string", "title": "string", "content": "string", "doc_id": "string", "platform": "string", "metrics": "object", "comments": "array"}),
 )
 
 
@@ -54,23 +55,25 @@ def _build_tools() -> List[Dict[str, Any]]:
 def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, http_confined: bool = False) -> Dict[str, Any]:
     a = {k: v for k, v in (args or {}).items() if not (http_confined and k in HTTP_FORBIDDEN_ARGS)}
     if name == "wh_lint":
-        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=bool(a.get("use_oss", True)), check_links=bool(a.get("check_links", False)), online_links=bool(a.get("online_links", False)) and not http_confined, sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)))
+        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=coerce_bool(a.get("use_oss"), True), check_links=coerce_bool(a.get("check_links"), False), online_links=coerce_bool(a.get("online_links"), False) and not http_confined, sarif=coerce_bool(a.get("sarif"), False), rdjsonl=coerce_bool(a.get("rdjsonl"), False), strict_review=coerce_bool(a.get("strict_review"), False))
     if name == "wh_polish":
         if a.get("learn_before") and a.get("learn_after"):
             return svc.learn_diff(a["learn_before"], a["learn_after"], domain_id=a.get("domain_id", "general"), rationale=a.get("rationale", ""))
         if a.get("span_edits"):
-            return svc.span_edits(a.get("text", ""), a["span_edits"], raise_on_conflict=bool(a.get("raise_on_conflict", False)))
+            return svc.span_edits(a.get("text", ""), a["span_edits"], raise_on_conflict=coerce_bool(a.get("raise_on_conflict"), False))
         if a.get("voice_samples"):
             return svc.voice_dna(a["voice_samples"], profile_name=a.get("profile_name", "custom"), draft_text=a.get("text", ""))
         if a.get("before_text") and a.get("after_text"):
             return svc.revision_guard(a["before_text"], a["after_text"])
-        return svc.polish(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), mode=a.get("mode", "balanced"), use_oss=bool(a.get("use_oss", True)))
+        return svc.polish(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), mode=a.get("mode", "auto"), use_oss=coerce_bool(a.get("use_oss"), True))
     if name == "wh_audit":
-        return svc.audit(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), evidence_text=a.get("evidence_text", ""), assignment_prompt=a.get("assignment_prompt", ""), exemplars=a.get("exemplars") or (), model_family=a.get("model_family", ""), bib_text=a.get("bib_text", ""), custom_bib_index=a.get("custom_bib_index"), verify_live_cite=bool(a.get("verify_live_cite", False)), check_links=bool(a.get("check_links", False)), sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)), use_oss=bool(a.get("use_oss", False)))
+        return svc.audit(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), evidence_text=a.get("evidence_text", ""), assignment_prompt=a.get("assignment_prompt", ""), exemplars=a.get("exemplars") or (), model_family=a.get("model_family", ""), bib_text=a.get("bib_text", ""), custom_bib_index=a.get("custom_bib_index"), verify_live_cite=coerce_bool(a.get("verify_live_cite"), False), check_links=coerce_bool(a.get("check_links"), False), sarif=coerce_bool(a.get("sarif"), False), rdjsonl=coerce_bool(a.get("rdjsonl"), False), use_oss=coerce_bool(a.get("use_oss"), False), strict_review=coerce_bool(a.get("strict_review"), False))
     if name == "wh_fact":
         act = str(a.pop("action", "verify")).strip().lower()
         if http_confined and act in ("bind", "drift", "load_retractions"):
             raise PermissionError("Filesystem fact operations are CLI/stdio MCP only.")
+        if act == "load_retractions" and not str(a.get("csv_path") or "").strip():
+            raise ValueError("csv_path is required for load_retractions.")
         return svc.fact(act, **a)
     if name == "wh_editorial":
         return svc.editorial(a.pop("action", "playbook"), **a)
@@ -82,12 +85,14 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, 
             a.pop("action", None)
             if http_confined:
                 a["allow_live"] = False
+            elif "allow_live" in a:
+                a["allow_live"] = coerce_bool(a["allow_live"], False)
             return svc.intake(act, **a)
         kind = str(a.get("kind", "auto")).strip().lower()
         if http_confined and kind in ("file", "auto"):
             kind = "note"
         kb_p = Path(a["kb_dir"]) if a.get("kb_dir") else None
-        return svc.capture(a.get("source", ""), kb_dir=kb_p, kind=kind, title=a.get("title", ""), tags=a.get("tags") or (), source_url=a.get("source_url", ""), allow_live_tools=bool(a.get("allow_live_tools", False)) and not http_confined)
+        return svc.capture(a.get("source", ""), kb_dir=kb_p, kind=kind, title=a.get("title", ""), tags=a.get("tags") or (), source_url=a.get("source_url", ""), allow_live_tools=coerce_bool(a.get("allow_live_tools"), False) and not http_confined)
     if name == "wh_kb":
         act = str(a.pop("action", "query")).strip().lower()
         if http_confined and act == "drift":
@@ -125,7 +130,10 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, 
         if act == "memory_search" and svc.store:
             return {"ok": True, "memories": svc.store.search_memories(a.get("query", ""), limit=int(a.get("limit", 8)))}
         if act == "memory_upsert" and svc.store:
-            return svc.store.upsert_memory(a["slug"], a["title"], a["content"], domain=a.get("domain", "general"), tags=a.get("tags") or ())
+            for req_k in ("slug", "title", "content"):
+                if not str(a.get(req_k) or "").strip():
+                    raise ValueError(f"{req_k} is required for memory_upsert.")
+            return svc.store.upsert_memory(str(a["slug"]), str(a["title"]), str(a["content"]), domain=a.get("domain", "general"), tags=a.get("tags") or ())
         if act == "diff_rules" and svc.store:
             return {"ok": True, "rules": svc.store.list_diff_rules(include_disabled=True)}
         if act == "ecosystem":

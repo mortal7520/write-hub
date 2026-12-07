@@ -13,7 +13,7 @@ _ZH_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五":
 _ZH_PCT_RE = re.compile(r"百分之([一二三四五六七八九十百零两\d]+(?:\.\d+)?)")
 _NUM_UNIT_RE = re.compile(
     r"(?:(?<![A-Za-z0-9])(?P<sign>[+-]))?(?P<num>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*"
-    r"(?P<unit>%|％|倍|x|小时|hr|hrs|hours?|分钟|min|mins|minutes?|秒|sec|s|ms|元|美元|usd|cny|万|亿|字|词|words?)?",
+    r"(?P<unit>%|％|倍|x|小时|hr|hrs|hours?|分钟|min|mins|minutes?|秒|sec|s|ms|元|美元|usd|cny|万|亿|人|家|台|名|字|词|words?|年)?",
     re.I,
 )
 _WORD_BUDGET_RE = re.compile(r"(?:\d+\s*(?:字|词|words?)\s*(?:左右|以内|以上|预算)?|(?:约|控制在)\s*\d+\s*(?:字|词|words?))", re.I)
@@ -69,6 +69,8 @@ def _extract_quantities(text: str) -> List[Dict[str, Any]]:
         try:
             val = float(raw_num) * (-1.0 if m.group("sign") == "-" else 1.0)
         except ValueError:
+            continue
+        if unit in ("", "年") and 1900 <= abs(val) <= 2099 and float(val).is_integer():
             continue
         if unit in _UNIT_NORM:
             dim, scale = _UNIT_NORM[unit]

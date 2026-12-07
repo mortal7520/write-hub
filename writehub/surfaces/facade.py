@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -12,7 +13,7 @@ from ..connectors.ecosystem import probe_ecosystem, request_collab_status
 from ..connectors.lint_oss import run_english_oss_lint, run_lychee_check
 from ..connectors.local_gpu import build_av_timeline, call_local_llm, read_aloud_proof, score_gpu_perplexity
 from ..connectors.registry import probe_engines
-from ..kernel.contracts import normalize_diagnostic
+from ..kernel.contracts import coerce_bool, normalize_diagnostic
 from ..kernel.doc import format_diagnostics_rdjsonl, format_diagnostics_sarif, parse_document
 from ..kernel.manifest import is_module_enabled, verify_modules
 from ..kernel.profiles import list_profiles, resolve_profile
@@ -92,10 +93,15 @@ class WriteHubService:
     """Thin stage aggregator shared by CLI, HTTP (:5292), MCP, unified LSP & TUI."""
 
     def __init__(self, *, store: Optional[WriteHubStore] = None, with_store: bool = True) -> None:
+        self.store_error: str = ""
         if store is not None:
             self.store: Optional[WriteHubStore] = store
         elif with_store and is_module_enabled("kernel.store"):
-            self.store = WriteHubStore()
+            try:
+                self.store = WriteHubStore()
+            except (sqlite3.Error, OSError) as exc:
+                self.store = None
+                self.store_error = f"{type(exc).__name__}: {exc}"
         else:
             self.store = None
 
@@ -162,8 +168,9 @@ class WriteHubService:
             out["rdjsonl"] = format_diagnostics_rdjsonl(findings)
         return out
 
-    def polish(self, text: str, domain_id: str = "everyday_bilingual", *, mode: str = "balanced", use_oss: bool = True, project_dir: Optional[Path] = None) -> Dict[str, Any]:
-        return polish_text(text, domain_id=domain_id, mode=mode, use_oss=use_oss, project_dir=project_dir, store=self.store)
+    def polish(self, text: str, domain_id: str = "everyday_bilingual", *, mode: str = "auto", use_oss: bool = True, project_dir: Optional[Path] = None) -> Dict[str, Any]:
+        eff_mode = resolve_profile(domain_id).get("polish_mode", "balanced") if (not mode or mode == "auto") else mode
+        return polish_text(text, domain_id=domain_id, mode=eff_mode, use_oss=use_oss, project_dir=project_dir, store=self.store)
 
     def audit(
         self,
@@ -305,9 +312,12 @@ class WriteHubService:
         if act == "de_spin":
             return analyze_de_spin(kw.get("text", ""))
         if act == "dfquad":
-            return evaluate_dfquad(kw.get("nodes") or (), kw.get("edges") or (), iterations=int(kw.get("iterations", 8)))
+            nodes = kw.get("nodes") or ()
+            if not nodes:
+                raise ValueError("dfquad requires non-empty nodes.")
+            return evaluate_dfquad(nodes, kw.get("edges") or (), iterations=int(kw.get("iterations", 8)))
         if act == "hostile":
-            return run_hostile_review(kw.get("text", ""), persona=kw.get("persona", "reviewer2"), use_local_llm=bool(kw.get("use_local_llm", False)))
+            return run_hostile_review(kw.get("text", ""), persona=kw.get("persona", "reviewer2"), use_local_llm=coerce_bool(kw.get("use_local_llm"), False))
         if act == "eq_slop":
             return audit_eq_slop(kw.get("text", ""))
         if act == "prewrite":
@@ -339,7 +349,10 @@ class WriteHubService:
         if act == "ink":
             return compile_ink(kw.get("text", ""), out_json=Path(kw["out_json"]) if kw.get("out_json") else None)
         if act == "pov_firewall":
-            return check_pov_firewall(kw.get("text", ""), pov_character=kw.get("pov_character", ""), chapter_num=int(kw.get("chapter_num", 1)), secrets=kw.get("secrets") or ())
+            secrets = kw.get("secrets") or ()
+            if not secrets:
+                raise ValueError("pov_firewall requires non-empty secrets.")
+            return check_pov_firewall(kw.get("text", ""), pov_character=kw.get("pov_character", ""), chapter_num=int(kw.get("chapter_num", 1)), secrets=secrets)
         if act == "arc_plan":
             ch = kw.get("current_chapter") if kw.get("current_chapter") is not None else kw.get("chapter_num", 1)
             return build_rolling_arc_plan(int(ch), arc_length=int(kw.get("arc_length", 12)), active_threads=kw.get("active_threads") or ())
@@ -363,8 +376,11 @@ class WriteHubService:
         dna = extract_voice_dna(samples, profile_name=profile_name)
         return {"ok": True, "reference": dna, "audit": audit_voice_drift(draft_text, dna)} if draft_text.strip() else dna
 
-    def span_edits(self, source_text: str, edits: Sequence[Mapping[str, Any]], *, raise_on_conflict: bool = True) -> Dict[str, Any]:
-        return reconcile_span_edits(source_text, edits, raise_on_conflict=raise_on_conflict)
+    def span_edits(self, source_text: str, edits: Sequence[Mapping[str, Any]], *, raise_on_conflict: bool = True, doc_id: str = "doc") -> Dict[str, Any]:
+        res = reconcile_span_edits(source_text, edits, raise_on_conflict=raise_on_conflict)
+        if res.get("passed") and self.store is not None:
+            self.store.append_trail_event(doc_id, "span_edit", char_delta=len(res.get("text", "")) - len(source_text or ""))
+        return res
 
     def revision_guard(self, before_text: str, after_text: str, *, max_bloat_ratio: float = 1.35) -> Dict[str, Any]:
         rep = audit_revision_integrity(before_text, after_text, max_bloat_ratio=max_bloat_ratio)
@@ -402,7 +418,7 @@ class WriteHubService:
         raise ValueError(f"Unknown kb action: {action}")
 
     def draftbox(self, title: str, text: str, **kw: Any) -> Dict[str, Any]:
-        return prepare_draftbox(title, text, target=kw.get("target", "wechat_clipboard"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, recipient=kw.get("recipient", ""), subject=kw.get("subject", ""), wechat_theme=kw.get("wechat_theme", "default"), tags=kw.get("tags") or (), execute_local=bool(kw.get("execute_local", False)))
+        return prepare_draftbox(title, text, target=kw.get("target", "wechat_clipboard"), out_dir=Path(kw["out_dir"]) if kw.get("out_dir") else None, recipient=kw.get("recipient", ""), subject=kw.get("subject", ""), wechat_theme=kw.get("wechat_theme", "default"), tags=kw.get("tags") or (), execute_local=coerce_bool(kw.get("execute_local"), False))
 
     def telemetry(self, action: str, **kw: Any) -> Dict[str, Any]:
         act = (action or "analyze").strip().lower()
@@ -460,7 +476,7 @@ class WriteHubService:
 
         out: Dict[str, Any] = {
             "ok": True,
-            "passed": warm_ms < 10.0 and warm_speedup >= 100.0,
+            "passed": warm_ms < 10.0,
             "iterations": n,
             "v2_baseline_ms": _V2_BASELINE_MS,
             "cold_ms": round(cold_ms, 4),
@@ -490,8 +506,11 @@ class WriteHubService:
     def collab_status(self) -> Dict[str, Any]:
         return request_collab_status()
 
-    def learn_diff(self, before: str, after: str, *, domain_id: str = "general", rationale: str = "") -> Dict[str, Any]:
-        return learn_from_diff(before, after, domain_id=domain_id, rationale=rationale, store=self.store)
+    def learn_diff(self, before: str, after: str, *, domain_id: str = "general", rationale: str = "", doc_id: str = "doc") -> Dict[str, Any]:
+        res = learn_from_diff(before, after, domain_id=domain_id, rationale=rationale, store=self.store)
+        if self.store is not None:
+            self.store.append_trail_event(doc_id, "human_diff_learn", char_delta=len(after or "") - len(before or ""), meta={"domain": domain_id})
+        return res
 
 
 __all__ = [

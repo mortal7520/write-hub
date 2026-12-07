@@ -63,9 +63,7 @@ def _scan_text(
     for code, pat, code_only in _RULES:
         if code_only and (not is_code or is_san_self):
             continue
-        for hit_idx, m in enumerate(pat.finditer(text)):
-            if hit_idx >= 5:
-                break
+        for m in pat.finditer(text):
             redacted = "[REDACTED]" if ("key" in code or "cookie" in code) else m.group(0)[:64]
             findings.append({
                 "code": code,
@@ -75,8 +73,8 @@ def _scan_text(
                 "excerpt": redacted,
             })
     for term in deny:
-        pos, hits = 0, 0
-        while hits < 5 and (idx := text.find(term, pos)) != -1:
+        pos = 0
+        while (idx := text.find(term, pos)) != -1:
             findings.append({
                 "code": "denylist-term-leak",
                 "severity": "blocking",
@@ -85,7 +83,6 @@ def _scan_text(
                 "excerpt": term[:40],
             })
             pos = idx + max(1, len(term))
-            hits += 1
 
 
 def audit_repo_sanitization(
@@ -106,6 +103,35 @@ def audit_repo_sanitization(
     class _Cap(Exception):
         pass
 
+    _MAX_ARCHIVE_ENTRY_BYTES = 16 * 1024 * 1024
+    _MAX_ARCHIVE_TOTAL_BYTES = 128 * 1024 * 1024
+    archive_bytes_read = 0
+
+    def _read_zip_bounded(zf: zipfile.ZipFile, zi: zipfile.ZipInfo, mpath: str) -> Optional[bytes]:
+        nonlocal archive_bytes_read
+        if zi.file_size > _MAX_ARCHIVE_ENTRY_BYTES or (archive_bytes_read + zi.file_size) > _MAX_ARCHIVE_TOTAL_BYTES:
+            findings.append({
+                "code": "archive-size-limit-exceeded",
+                "severity": "blocking",
+                "file": mpath,
+                "line": 1,
+                "excerpt": f"Archive member exceeds safe decompression budget ({zi.file_size} bytes)",
+            })
+            return None
+        with zf.open(zi, "r") as stream:
+            data = stream.read(_MAX_ARCHIVE_ENTRY_BYTES + 1)
+        if len(data) > _MAX_ARCHIVE_ENTRY_BYTES or (archive_bytes_read + len(data)) > _MAX_ARCHIVE_TOTAL_BYTES:
+            findings.append({
+                "code": "archive-size-limit-exceeded",
+                "severity": "blocking",
+                "file": mpath,
+                "line": 1,
+                "excerpt": f"Decompressed stream exceeded safe limit ({len(data)} bytes)",
+            })
+            return None
+        archive_bytes_read += len(data)
+        return data
+
     def _scan_zip(zf: zipfile.ZipFile, pfx: str, depth: int) -> None:
         nonlocal scanned
         for zi in zf.infolist():
@@ -114,7 +140,10 @@ def audit_repo_sanitization(
             ip, isuf, mpath = Path(zi.filename), Path(zi.filename).suffix.lower(), f"{pfx}!/{zi.filename}"
             if isuf in _ARCH_EXTS and depth < 8:
                 try:
-                    with zipfile.ZipFile(io.BytesIO(zf.read(zi.filename)), "r") as nzf:
+                    raw_nested = _read_zip_bounded(zf, zi, mpath)
+                    if raw_nested is None:
+                        continue
+                    with zipfile.ZipFile(io.BytesIO(raw_nested), "r") as nzf:
                         _scan_zip(nzf, mpath, depth + 1)
                 except _Cap:
                     raise
@@ -131,7 +160,10 @@ def audit_repo_sanitization(
                 raise _Cap()
             scanned += 1
             try:
-                txt = zf.read(zi.filename).decode("utf-8-sig")
+                raw_entry = _read_zip_bounded(zf, zi, mpath)
+                if raw_entry is None:
+                    continue
+                txt = raw_entry.decode("utf-8-sig")
             except Exception as exc:
                 findings.append({"code": "corrupt-archive", "severity": "blocking", "file": mpath, "line": 1, "excerpt": type(exc).__name__})
                 continue

@@ -278,6 +278,7 @@
         "writehub/surfaces/tui.py",
         "public/index.html",
         "public/app.js",
+        "public/panels.js",
         "public/styles.css"
       ],
       "enabled": true,

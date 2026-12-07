@@ -94,6 +94,7 @@ def lint_cn_and_vertical(
                 })
 
     # Machine-local overlay enforcement (blacklist_rules + domain_overrides.forbidden_terms, never stored in public git).
+    overlay_warnings: List[Dict[str, str]] = []
     ov = load_overlay()
     if ov:
         for br in (ov.get("blacklist_rules") or ()):
@@ -104,7 +105,8 @@ def lint_cn_and_vertical(
             for pat in (br.get("patterns") or ()):
                 try:
                     rx = compile_safe_user_regex(str(pat), re.I)
-                except ValueError:
+                except ValueError as exc:
+                    overlay_warnings.append({"rule": bid, "pattern": str(pat)[:80], "reason": str(exc)})
                     continue
                 for m in rx.finditer(masked):
                     if not ir.should_ignore(m.start(), m.end(), bid):
@@ -151,6 +153,7 @@ def lint_cn_and_vertical(
         "blocking_count": blocking,
         "review_count": review,
         "advisory_count": advisory,
+        "overlay_warnings": overlay_warnings,
         "metrics": dict(ir.metrics),
         "findings": findings,
     }

@@ -10,6 +10,7 @@ from typing import Any, Dict
 from urllib.parse import urlparse
 
 from .. import __version__
+from ..kernel.contracts import coerce_bool
 from ..kernel.manifest import asset_path
 from ..kernel.profiles import list_profiles
 from .facade import WriteHubService
@@ -17,9 +18,18 @@ from .hooks import run_hook
 from .mcp_server import HTTP_FORBIDDEN_ARGS, handle_jsonrpc_request
 
 _ALLOWED_HOST_RE = re.compile(r"^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", re.I)
+_LOOPBACK_BIND_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _ALLOWED_ORIGIN_RE = re.compile(r"^https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", re.I)
 _MAX_BODY_BYTES = 4 * 1024 * 1024
 _FORBIDDEN_HTTP_KEYS = HTTP_FORBIDDEN_ARGS
+
+
+def _as_str(val: Any, default: str = "") -> str:
+    if val is None:
+        return default
+    if not isinstance(val, str):
+        raise ValueError(f"Expected string, got {type(val).__name__}")
+    return val
 
 
 def _strip_unconfined(body: Dict[str, Any]) -> Dict[str, Any]:
@@ -31,8 +41,11 @@ def _safe_err(exc: Exception) -> str:
     return f"{type(exc).__name__}: {msg[:240]}"
 
 
-def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store: bool = True) -> ThreadingHTTPServer:
+def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store: bool = True, allow_remote: bool = False) -> ThreadingHTTPServer:
     """Create a hardened loopback WriteHub v9 HTTP server preserving /health, /api/health, Host/CSRF 403 & confined /mcp."""
+    bind_host = (host or "127.0.0.1").strip()
+    if not allow_remote and bind_host.lower() not in _LOOPBACK_BIND_HOSTS:
+        raise ValueError(f"Refusing non-loopback HTTP bind '{bind_host}' (SECURITY.md loopback policy).")
     svc = WriteHubService(with_store=with_store)
     pub_root = asset_path("public").resolve()
 
@@ -164,11 +177,11 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 elif path == "/api/hook":
                     self._send_json(200, run_hook(str(safe.get("event") or "session-start"), stdin_text=str(safe.get("stdin") or "")))
                 elif path == "/api/lint":
-                    self._send_json(200, svc.lint(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), use_oss=bool(safe.get("use_oss", True)), check_links=bool(safe.get("check_links", False)), sarif=bool(safe.get("sarif", False)), rdjsonl=bool(safe.get("rdjsonl", False))))
+                    self._send_json(200, svc.lint(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), use_oss=coerce_bool(safe.get("use_oss"), True), check_links=coerce_bool(safe.get("check_links"), False), sarif=coerce_bool(safe.get("sarif"), False), rdjsonl=coerce_bool(safe.get("rdjsonl"), False), strict_review=coerce_bool(safe.get("strict_review"), False)))
                 elif path == "/api/polish":
-                    self._send_json(200, svc.polish(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), mode=safe.get("mode", "balanced"), use_oss=bool(safe.get("use_oss", True))))
+                    self._send_json(200, svc.polish(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), mode=_as_str(safe.get("mode"), "auto"), use_oss=coerce_bool(safe.get("use_oss"), True)))
                 elif path == "/api/audit":
-                    self._send_json(200, svc.audit(safe.get("text", ""), safe.get("domain_id", "everyday_bilingual"), evidence_text=safe.get("evidence_text", ""), assignment_prompt=safe.get("assignment_prompt", ""), exemplars=safe.get("exemplars") or (), model_family=safe.get("model_family", ""), bib_text=safe.get("bib_text", ""), custom_bib_index=safe.get("custom_bib_index"), verify_live_cite=bool(safe.get("verify_live_cite", False)), check_links=bool(safe.get("check_links", False)), sarif=bool(safe.get("sarif", False)), rdjsonl=bool(safe.get("rdjsonl", False)), use_oss=bool(safe.get("use_oss", True))))
+                    self._send_json(200, svc.audit(_as_str(safe.get("text")), _as_str(safe.get("domain_id"), "everyday_bilingual"), evidence_text=_as_str(safe.get("evidence_text")), assignment_prompt=_as_str(safe.get("assignment_prompt")), exemplars=safe.get("exemplars") or (), model_family=_as_str(safe.get("model_family")), bib_text=_as_str(safe.get("bib_text")), custom_bib_index=safe.get("custom_bib_index"), verify_live_cite=coerce_bool(safe.get("verify_live_cite"), False), check_links=coerce_bool(safe.get("check_links"), False), sarif=coerce_bool(safe.get("sarif"), False), rdjsonl=coerce_bool(safe.get("rdjsonl"), False), use_oss=coerce_bool(safe.get("use_oss"), True), strict_review=coerce_bool(safe.get("strict_review"), False)))
                 elif path == "/api/intake":
                     act = str(safe.pop("action", "prewrite")).lower()
                     if act in ("capture", "recon"):
@@ -229,7 +242,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                         self._send_json(200, svc.store.delete_diff_rule(str(safe["rule_key"])))
                 else:
                     self._send_json(404, {"ok": False, "error": f"Unknown API endpoint: {path}"})
-            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"ok": False, "error": _safe_err(exc)})
             except PermissionError as exc:
                 self._send_json(403, {"ok": False, "error": _safe_err(exc)})

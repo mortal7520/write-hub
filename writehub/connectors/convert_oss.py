@@ -282,7 +282,7 @@ def compile_ink(ink_text: str, *, out_json: Optional[Path] = None) -> Dict[str, 
 
 def run_lychee_check(text: str, *, offline: bool = True, base_dir: Optional[Path] = None, timeout_sec: float = 20.0) -> Dict[str, Any]:
     """Run lycheeverse/lychee (Rust, MIT/Apache-2.0) with private-IP SSRF & file:// oracle guards."""
-    if not is_module_enabled("engines.lint_oss") or not is_module_enabled("connectors.convert_oss") or get_slot_provider("link_checker") == "disabled":
+    if not is_module_enabled("connectors.lint_oss") or get_slot_provider("link_checker") == "disabled":
         return {"ok": True, "status": "detached", "engine": "lychee", "available": False, "findings_count": 0, "findings": []}
     if base_dir is None and _UNSAFE_LOCAL_LINK_RE.search(text or ""):
         return {
@@ -324,7 +324,7 @@ def run_lychee_check(text: str, *, offline: bool = True, base_dir: Optional[Path
                 sp = it.get("span") if isinstance(it.get("span"), dict) else {}
                 st = it.get("status") if isinstance(it.get("status"), dict) else {}
                 findings.append({"engine": "lychee", "rule": "broken-link", "severity": "review_required", "line": int(sp.get("line") or 1), "column": int(sp.get("column") or 1), "match": str(it.get("url") or "")[:120], "message": str(st.get("text") or "Broken link")})
-        return {"ok": True, "status": "ok", "engine": "lychee", "upstream": "lycheeverse/lychee", "license": "MIT OR Apache-2.0", "available": True, "offline": offline, "total_links": int(data.get("total") or 0), "errors_count": int(data.get("errors") or 0), "findings_count": len(findings), "findings": findings[:80]}
+        return {"ok": True, "status": "ok", "engine": "lychee", "upstream": "lycheeverse/lychee", "license": "MIT OR Apache-2.0", "available": True, "offline": offline, "total_links": int(data.get("total") or 0), "errors_count": int(data.get("errors") or 0), "findings_count": len(findings), "findings": findings}
 
 
 def spawn_tinymist_lsp(extra_args: Optional[List[str]] = None) -> int:

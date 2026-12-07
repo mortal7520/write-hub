@@ -35,7 +35,11 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scenes));
       localStorage.setItem(SNAP_KEY, JSON.stringify(state.snapshots));
-    } catch (_e) { /* noop */ }
+    } catch (_e) {
+      if (resultsHost && window.WHPanels) {
+        resultsHost.insertBefore(window.WHPanels.makeCard("warn", "Local Storage Quota Full", "Browser localStorage quota reached; export Markdown (.md) or trim old snapshots to avoid losing edits."), resultsHost.firstChild);
+      }
+    }
   }
 
   function jumpToLine(lineNum) {
@@ -116,8 +120,11 @@
       offlineFallbackCard(actLabel || path);
       return null;
     }
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
     try {
       var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
+      if (ctrl) opts.signal = ctrl.signal;
       var resp = await fetch(path, opts);
       var data = await resp.json();
       if (!resp.ok || (data && (data.error || (data.ok === false && path !== "/api/doctor")))) {
@@ -129,8 +136,10 @@
       return data;
     } catch (err) {
       window.WHPanels.clear(resultsHost);
-      resultsHost.appendChild(window.WHPanels.makeCard("err", "Request Failed", String(err && err.message ? err.message : err)));
+      resultsHost.appendChild(window.WHPanels.makeCard("err", "Request Failed", err && err.name === "AbortError" ? "Request timed out after 25s." : String(err && err.message ? err.message : err)));
       return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -354,11 +363,20 @@
     var title = titleInput.value || "Document";
     var text = editor.value;
     var payload = { format: fmt, title: title, text: text };
-    if (fmt === "redline") payload.revised_text = text + "\n\nReviewed.";
+    if (fmt === "redline") {
+      var snaps = state.snapshots[state.activeId] || [];
+      if (!snaps.length || snaps[0].text === text) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Snapshot Baseline Required", "Click 'Snapshot' before editing, then export Redline DOCX to track real changes against your saved baseline."));
+        return;
+      }
+      payload.text = snaps[0].text;
+      payload.revised_text = text;
+    }
     var res = await api("/api/publish", payload, fmt);
     if (!res) return;
     window.WHPanels.clear(resultsHost);
-    if fmt === "svg" && (res.pages_base64 || res.svg_pages) && (res.pages_base64 || res.svg_pages).length) {
+    if (fmt === "svg" && (res.pages_base64 || res.svg_pages) && (res.pages_base64 || res.svg_pages).length) {
       var urls = res.pages_base64
         ? res.pages_base64.map(function (b) { return "data:image/svg+xml;base64," + b; })
         : res.svg_pages.map(function (s) { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s); });

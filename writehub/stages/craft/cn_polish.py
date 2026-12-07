@@ -159,11 +159,11 @@ def polish_text(
                 applied.append("cjk-latin-spacing")
                 cur = nxt
 
-    # Apply user-accepted CIPHER learned diff rules strictly on non-sentinel segments.
+    # Apply user-accepted CIPHER learned diff rules strictly on non-sentinel segments (reject self-expanding before in after).
     if store is not None:
         for dr in store.list_diff_rules(domain=domain_id):
             bp, ap = str(dr["before_pat"]), str(dr["after_pat"])
-            if bp and bp != ap:
+            if bp and bp != ap and bp not in ap:
                 nxt = _replace_non_sentinels(cur, bp, ap, pfx)
                 if nxt != cur:
                     cur = nxt
@@ -226,7 +226,7 @@ def learn_from_diff(
             continue
         old_s = " ".join(a_lines[i1:i2]).strip()
         new_s = " ".join(b_lines[j1:j2]).strip()
-        if not old_s or old_s == new_s or len(old_s) > 120 or len(new_s) > 120:
+        if not old_s or old_s == new_s or old_s in new_s or len(old_s) > 120 or len(new_s) > 120:
             continue
         rec: Dict[str, Any] = {"before": old_s, "after": new_s, "domain": domain_id, "rationale": rationale}
         if store is not None:

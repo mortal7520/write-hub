@@ -8,6 +8,8 @@ from __future__ import annotations
 import ast
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -105,8 +107,13 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
     """Run deterministic architecture, strict 5-layer & cross-stage boundary, dependency, license, tombstone & UI safety gates."""
     root = Path(root_dir).resolve() if root_dir is not None else repo_root()
     findings: List[Dict[str, Any]] = []
+    if not root.is_dir():
+        findings.append({"code": "repo-missing", "severity": "blocking", "path": str(root), "message": f"Directory does not exist: {root}"})
+        return {"ok": False, "passed": False, "strict": strict, "hard_caps_enforced": False, "python_files": 0, "max_file_loc": 0, "loc_breakdown": {}, "total_loc": 0, "agents_md_bytes": 0, "findings_count": len(findings), "findings": findings}
     graph: Dict[str, Set[str]] = {}
-    py_files = sorted((root / "writehub").rglob("*.py")) if (root / "writehub").is_dir() else []
+    pkg_dir = (root / "writehub") if (root / "writehub").is_dir() else (Path(__file__).resolve().parents[1] if (root / "modules.json").is_file() else None)
+    pkg_base = root if (root / "writehub").is_dir() else (pkg_dir.parent if pkg_dir is not None else root)
+    py_files = sorted(pkg_dir.rglob("*.py")) if (pkg_dir is not None and pkg_dir.is_dir()) else []
 
     # 1. Stdlib-only AST check, bare except:pass guard, strict layering & import graph (NO artificial LOC caps)
     prod_py_loc = 0
@@ -114,7 +121,7 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
     for fp in py_files:
         if "__pycache__" in fp.parts:
             continue
-        rel = fp.relative_to(root).as_posix()
+        rel = fp.relative_to(pkg_base).as_posix()
         txt = fp.read_text(encoding="utf-8-sig")
         loc = len(txt.splitlines())
         prod_py_loc += loc
@@ -126,7 +133,7 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
             findings.append({"code": "syntax-error", "severity": "blocking", "file": rel, "message": str(exc)})
             continue
 
-        mod_name = _module_name_from_path(root, fp)
+        mod_name = _module_name_from_path(pkg_base, fp)
         graph.setdefault(mod_name, set())
         pkg_parts = mod_name.split(".")[:-1] if fp.name != "__init__.py" else mod_name.split(".")
 
@@ -196,8 +203,10 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
             findings.append({"code": "forbidden-module-license", "severity": "blocking", "module": mid, "license": mlic})
         req_paths = list(mmeta.get("required_paths") or ([mmeta.get("path")] if mmeta.get("path") else []))
         for rp in req_paths:
-            if not (root / str(rp)).exists():
-                findings.append({"code": "missing-declared-module", "severity": "blocking", "module": mid, "path": str(rp)})
+            rps = str(rp)
+            exists = (root / rps).exists() or (rps.startswith("writehub/") and pkg_dir is not None and (pkg_dir / rps.removeprefix("writehub/")).exists())
+            if not exists:
+                findings.append({"code": "missing-declared-module", "severity": "blocking", "module": mid, "path": rps})
         for dep_slot in (mmeta.get("depends_on_slots") or ()):
             if str(dep_slot) not in slots_declared:
                 findings.append({"code": "undeclared-slot-dependency", "severity": "blocking", "module": mid, "slot": str(dep_slot)})
@@ -205,10 +214,23 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
         ts = str(tomb)
         if "/" in ts and (root / ts).exists():
             findings.append({"code": "tombstone-revived", "severity": "blocking", "tombstone": ts})
+    prov_fp = root / "docs" / "provenance.json"
+    if prov_fp.is_file():
+        try:
+            pdata = json.loads(prov_fp.read_text(encoding="utf-8-sig"))
+            raw_engs = pdata.get("engines")
+            items = raw_engs.items() if isinstance(raw_engs, dict) else [((e or {}).get("id") or (e or {}).get("name") or str(i), e) for i, e in enumerate(raw_engs or ())]
+            for eng, emeta in items:
+                elic = str((emeta or {}).get("license") or "")
+                if any(bad in elic.upper() for bad in _FORBIDDEN_LIC):
+                    findings.append({"code": "forbidden-provenance-license", "severity": "blocking", "engine": str(eng), "license": elic})
+        except (OSError, ValueError):
+            pass
 
-    # 5. Public Studio security & restored UI contract checks (zero CDN, zero innerHTML, zero inline style=, zero middots, :focus-visible)
+    # 5. Public Studio security & restored UI contract checks (zero CDN, zero innerHTML, zero inline style=, zero middots, :focus-visible, asset links & JS syntax)
     public_loc = 0
     pub_dir = root / "public"
+    node_exe = shutil.which("node")
     if pub_dir.is_dir():
         for fp in sorted(pub_dir.rglob("*")):
             if not fp.is_file():
@@ -225,6 +247,17 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
                     findings.append({"code": "public-innerhtml-xss", "severity": "blocking", "file": rel})
                 if fp.suffix == ".html" and _INLINE_STYLE_RE.search(txt):
                     findings.append({"code": "public-inline-style", "severity": "blocking", "file": rel})
+                if fp.suffix == ".html":
+                    for ref in re.findall(r"""(?:src|href)=["']([^"':#?]+)["']""", txt):
+                        if not ref.startswith(("http://", "https://", "data:", "/")) and not (pub_dir / ref).is_file():
+                            findings.append({"code": "public-missing-asset", "severity": "blocking", "file": rel, "asset": ref})
+                if fp.suffix == ".js" and node_exe:
+                    try:
+                        chk = subprocess.run([node_exe, "--check", str(fp)], capture_output=True, text=True, timeout=10)
+                        if chk.returncode != 0:
+                            findings.append({"code": "public-js-syntax-error", "severity": "blocking", "file": rel, "message": (chk.stderr or chk.stdout).strip()[:240]})
+                    except (OSError, subprocess.SubprocessError):
+                        pass
             if fp.name == "styles.css" and ":focus-visible" not in txt:
                 findings.append({"code": "public-missing-focus-visible", "severity": "blocking", "file": rel})
 

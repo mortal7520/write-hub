@@ -177,6 +177,8 @@ def _scan_fenced_blocks(text: str, body_start: int) -> List[ProtectedSpan]:
         if nl == -1:
             break
         pos = nl + 1
+    if open_start is not None:
+        spans.append(ProtectedSpan(kind="fenced_code", start=open_start, end=n, raw=text[open_start:n]))
     return spans
 
 

@@ -443,6 +443,127 @@ class TestV9ArchitectureAndFixes(unittest.TestCase):
         closed = handle_lsp_message({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {"textDocument": {"uri": "file:///a.md"}}}, service=svc_lsp, use_oss=False)
         self.assertEqual(closed[0]["params"]["diagnostics"], [])
 
+    def test_collabhub_gap_audit_regressions(self) -> None:
+        import io
+        import zipfile
+        from writehub.kernel.contracts import coerce_bool
+        from writehub.kernel.manifest import temporary_disabled_modules
+        from writehub.kernel.sanitize import audit_repo_sanitization
+        from writehub.stages.craft.cn_polish import learn_from_diff, polish_text
+        from writehub.stages.knowledge.kb import build_closed_bundle
+        from writehub.surfaces.cli import main as cli_main
+
+        # P0-2: Negating an unrelated predicate must NOT cause false CONTRADICTED
+        fv_ok1 = verify_claims("系统未宕机，延迟为12ms。", "系统延迟为12ms，全年运行稳定。")
+        self.assertTrue(fv_ok1["passed"], fv_ok1)
+        fv_ok2 = verify_claims("This release does not support Windows.", "This release supports Linux only.")
+        self.assertTrue(fv_ok2["passed"], fv_ok2)
+
+        # P0-3: Cross-topic numeric ratio (120GB / 15GB = 8) must NOT fake SUPPORTED for 8x speedup
+        fv_ratio = verify_claims("新方案带来 8x 加速。", "服务器内存为 120GB。本地磁盘为 15GB。")
+        self.assertEqual(fv_ratio["counts"]["SUPPORTED"], 0)
+
+        # P0-4: LSP incremental ranged didChange preserves full document diagnostics
+        svc_lsp = WriteHubService(with_store=False)
+        handle_lsp_message({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///inc.md", "text": "值得注意的是，全网最低价。"}}}, service=svc_lsp, use_oss=False)
+        inc_res = handle_lsp_message(
+            {"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": "file:///inc.md"}, "contentChanges": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, "text": "值"}]}},
+            service=svc_lsp,
+            use_oss=False,
+        )
+        self.assertGreaterEqual(len(inc_res[0]["params"]["diagnostics"]), 1)
+
+        # P0-5: Self-expanding CIPHER rule (before in after) rejected at learn & apply
+        self.assertEqual(learn_from_diff("foo", "foobar")["rules_learned"], 0)
+        with tempfile.TemporaryDirectory() as td:
+            st = WriteHubStore(Path(td) / "cipher.db")
+            st.save_diff_rule("foo", "foobar", domain="general")
+            p1 = polish_text("foo bar", use_oss=False, store=st)
+            self.assertEqual(p1["polished_text"], "foo bar")
+
+        # P0-6: Strict boolean coercion prevents bool("false") == True
+        self.assertFalse(coerce_bool("false"))
+        self.assertTrue(coerce_bool("true"))
+        with self.assertRaises(ValueError):
+            coerce_bool("not_a_bool")
+        ca = publish_document("critic_apply", "a {++b++} c", accept="false", critic_apply_fn=lambda t, accept=True: {"ok": True, "accepted": accept})
+        self.assertFalse(ca["accepted"])
+
+        # P0-7: Non-loopback HTTP bind rejected by default (SECURITY.md)
+        with self.assertRaises(ValueError):
+            create_http_server("0.0.0.0", 0, with_store=False)
+
+        # P0-8: Zip bomb member rejected cleanly by sanitize.py bounded reader
+        with tempfile.TemporaryDirectory() as td:
+            zpath = Path(td) / "bomb.zip"
+            with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("huge.txt", "a" * (17 * 1024 * 1024))
+            san = audit_repo_sanitization(Path(td), strict=True)
+            self.assertFalse(san["passed"])
+            self.assertIn("archive-size-limit-exceeded", {f["code"] for f in san["findings"]})
+
+        # P0-12: Detached stages.publish returns ok=False (never vacuous ok=True with no file)
+        with temporary_disabled_modules(("stages.publish",)):
+            det_pub = publish_document("docx", "# Hi")
+            self.assertFalse(det_pub["ok"])
+
+        # P0-13: Corrupted / unwritable SQLite degrades WriteHubService cleanly to stateless
+        with tempfile.TemporaryDirectory() as td:
+            prev = os.environ.get("WRITEHUB_DATA_DIR")
+            os.environ["WRITEHUB_DATA_DIR"] = td
+            (Path(td) / "writehub.db").mkdir()  # directory where file expected -> OperationalError
+            try:
+                svc_bad = WriteHubService(with_store=True)
+                self.assertIsNone(svc_bad.store)
+                self.assertTrue(bool(svc_bad.store_error))
+            finally:
+                if prev is None:
+                    os.environ.pop("WRITEHUB_DATA_DIR", None)
+                else:
+                    os.environ["WRITEHUB_DATA_DIR"] = prev
+
+        # P1-15: Calendar year (2024) in assignment_prompt is NOT flagged as unmeasured target
+        prov_yr = audit_provenance_boundary("2024 年我们完成了三次发布，实测延迟 12ms。", assignment_prompt="请写一篇 2024 年度总结。", evidence_text="实测延迟 12ms。")
+        self.assertTrue(prov_yr["passed"], prov_yr)
+
+        # P1-16 & P1-20: Empty dfquad/pov_firewall raise ValueError; missing bundle files fail ok
+        svc_val = WriteHubService(with_store=False)
+        with self.assertRaises(ValueError):
+            svc_val.editorial("dfquad", nodes=[])
+        with self.assertRaises(ValueError):
+            svc_val.narrative("pov_firewall", text="x", secrets=[])
+        with tempfile.TemporaryDirectory() as td:
+            bnd_miss = build_closed_bundle(Path(td), ["missing.md"])
+            self.assertFalse(bnd_miss["ok"])
+            self.assertEqual(bnd_miss["missing"], ["missing.md"])
+
+        # P1-18 & P2-33: arch-audit rejects nonexistent dir; unclosed fenced code block stays protected
+        self.assertFalse(run_arch_audit(Path("/definitely_not_a_real_writehub_path_999"), strict=True)["passed"])
+        ir_unc = parse_document("```python\n# 值得注意的是\n")
+        self.assertEqual(len(ir_unc.spans), 1)
+        self.assertEqual(lint_cn_and_vertical("```python\n# 值得注意的是\n")["findings"], [])
+
+        # P1-19: HTTP malformed JSON field type returns 400 (not 500)
+        srv = create_http_server("127.0.0.1", 0, with_store=False)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=4)
+            c.request("POST", "/api/lint", body=json.dumps({"text": ["not", "a", "str"]}), headers={"Content-Type": "application/json"})
+            r400 = c.getresponse(); r400.read()
+            self.assertEqual(r400.status, 400)
+            c.close()
+        finally:
+            srv.shutdown(); srv.server_close(); th.join(timeout=2.0)
+
+        # P0-10: CLI --evidence file path reads file contents cleanly
+        with tempfile.TemporaryDirectory() as td:
+            dr_f = Path(td) / "draft.md"
+            ev_f = Path(td) / "notes.md"
+            dr_f.write_text("Latency dropped to 12ms.", encoding="utf-8")
+            ev_f.write_text("Benchmark proved latency dropped to 12ms.", encoding="utf-8")
+            self.assertEqual(cli_main(["fact", "verify", "--file", str(dr_f), "--evidence", str(ev_f)]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

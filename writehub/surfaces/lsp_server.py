@@ -29,8 +29,30 @@ def _to_lsp_diagnostics(findings: List[Mapping[str, Any]]) -> List[Dict[str, Any
     return out
 
 
+_DOC_BUFFERS: Dict[str, str] = {}
+
+
+def _apply_lsp_change(doc: str, change: Mapping[str, Any]) -> str:
+    new_text = str(change.get("text") or "")
+    rng = change.get("range")
+    if not isinstance(rng, Mapping):
+        return new_text
+    lines = doc.splitlines(keepends=True)
+    def _pos_to_offset(pos: Mapping[str, Any]) -> int:
+        ln = max(0, int(pos.get("line") or 0))
+        ch = max(0, int(pos.get("character") or 0))
+        if ln >= len(lines):
+            return len(doc)
+        return sum(len(x) for x in lines[:ln]) + min(ch, len(lines[ln]))
+    s = _pos_to_offset(rng.get("start") or {})
+    e = _pos_to_offset(rng.get("end") or {})
+    return doc[:s] + new_text + doc[max(s, e) :]
+
+
 def handle_lsp_message(msg: Mapping[str, Any], *, service: Optional[WriteHubService] = None, use_oss: bool = True) -> List[Dict[str, Any]]:
     """Process one LSP JSON-RPC message and return 0+ outgoing JSON-RPC messages (responses/notifications)."""
+    if not isinstance(msg, Mapping):
+        return []
     svc = service if service is not None else WriteHubService(with_store=False)
     method = str(msg.get("method") or "")
     rid = msg.get("id")
@@ -51,22 +73,27 @@ def handle_lsp_message(msg: Mapping[str, Any], *, service: Optional[WriteHubServ
         td = params.get("textDocument") if isinstance(params.get("textDocument"), Mapping) else {}
         uri = str(td.get("uri") or "")
         if uri:
+            _DOC_BUFFERS.pop(uri, None)
             return [{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": []}}]
         return []
     if method in ("textDocument/didOpen", "textDocument/didChange", "textDocument/didSave"):
         td = params.get("textDocument") if isinstance(params.get("textDocument"), Mapping) else {}
         uri = str(td.get("uri") or "")
+        if not uri:
+            return []
         has_text = False
-        text = ""
+        text = _DOC_BUFFERS.get(uri, "")
         if isinstance(td.get("text"), str):
             text, has_text = td["text"], True
         elif isinstance(params.get("contentChanges"), list) and params["contentChanges"]:
-            last = params["contentChanges"][-1]
-            if isinstance(last, Mapping) and isinstance(last.get("text"), str):
-                text, has_text = last["text"], True
+            for ch in params["contentChanges"]:
+                if isinstance(ch, Mapping) and isinstance(ch.get("text"), str):
+                    text = _apply_lsp_change(text, ch)
+                    has_text = True
         elif isinstance(params.get("text"), str):
             text, has_text = params["text"], True
-        if uri and has_text:
+        if has_text:
+            _DOC_BUFFERS[uri] = text
             rep = svc.lint(text, "everyday_bilingual", use_oss=use_oss)
             return [{
                 "jsonrpc": "2.0",

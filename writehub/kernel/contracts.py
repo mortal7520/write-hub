@@ -164,10 +164,28 @@ def normalize_diagnostic(raw: Mapping[str, Any] | Diagnostic, *, default_stage: 
     )
 
 
+def coerce_bool(val: Any, default: bool = False) -> bool:
+    """Strictly coerce booleans without falling into Python's bool('false') == True trap."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int) and val in (0, 1):
+        return bool(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("true", "1", "yes", "on"):
+            return True
+        if s in ("false", "0", "no", "off", ""):
+            return False
+    raise ValueError(f"Invalid boolean value: {val!r}")
+
+
 __all__ = [
     "ArtifactBundle",
     "Diagnostic",
     "StageResult",
     "WritingTask",
+    "coerce_bool",
     "normalize_diagnostic",
 ]

@@ -89,8 +89,8 @@ def _extract_file(fp: Path, *, allow_live_tools: bool) -> Dict[str, Any]:
             return {"text": "", "extractor": "stdlib_csv"}
         hdr = rows[0]
         md = ["| " + " | ".join(hdr) + " |", "| " + " | ".join("---" for _ in hdr) + " |"]
-        md.extend("| " + " | ".join(r[: len(hdr)]) + " |" for r in rows[1:120])
-        return {"text": "\n".join(md), "extractor": "stdlib_csv"}
+        md.extend("| " + " | ".join(r[: len(hdr)]) + " |" for r in rows[1:])
+        return {"text": "\n".join(md), "extractor": "stdlib_csv", "rows_count": len(rows) - 1}
     if ext in (".html", ".htm"):
         if use_oss:
             for cli in ("defuddle", "markitdown"):

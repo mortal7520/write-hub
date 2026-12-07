@@ -265,17 +265,23 @@ def build_closed_bundle(kb_dir: Path, rel_paths: Sequence[str]) -> Dict[str, Any
     """Seal a zero-web-retrieval evidence bundle with SHA-256 provenance anchors."""
     root = Path(kb_dir).resolve()
     sources: List[Dict[str, Any]] = []
+    missing: List[str] = []
     parts: List[str] = []
     for rp in rel_paths:
-        cand = (root / str(rp)).resolve()
+        rps = str(rp).strip()
+        if not rps:
+            continue
+        cand = (root / rps).resolve()
         if root not in cand.parents or not cand.is_file():
+            missing.append(rps)
             continue
         raw = cand.read_text(encoding="utf-8", errors="replace")
         rel = cand.relative_to(root).as_posix()
         sources.append({"rel_path": rel, "sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16], "chars": len(raw)})
         parts.append(f"[SOURCE: {rel}]\n{raw.strip()}")
     combined = "\n\n".join(parts)
-    return {"ok": True, "closed_system": True, "sources_count": len(sources), "sources": sources, "bundle_sha256": hashlib.sha256(combined.encode("utf-8")).hexdigest()[:16], "evidence_text": combined}
+    ok = len(missing) == 0 and len(sources) > 0
+    return {"ok": ok, "passed": ok, "closed_system": True, "sources_count": len(sources), "sources": sources, "missing": missing, "bundle_sha256": hashlib.sha256(combined.encode("utf-8")).hexdigest()[:16], "evidence_text": combined}
 
 
 def check_docs_drift(repo_dir: Path, *, glossary_pairs: Sequence[Tuple[str, str]] = ()) -> Dict[str, Any]:

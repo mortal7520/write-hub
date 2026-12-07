@@ -155,11 +155,14 @@ def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHub
         txt = html_p.read_text(encoding="utf-8", errors="replace") if html_p.is_file() else "<h1>WriteHub Studio</h1>"
         css_p, pjs_p, ajs_p = pub / "styles.css", pub / "panels.js", pub / "app.js"
         if css_p.is_file():
-            txt = txt.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_p.read_text(encoding='utf-8').replace('</style>', '<\\/style>')}\n</style>")
+            css_body = css_p.read_text(encoding="utf-8").replace("</style>", "<\\/style>")
+            txt = txt.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_body}\n</style>")
         if pjs_p.is_file():
-            txt = txt.replace('<script src="panels.js"></script>', f"<script>\n{pjs_p.read_text(encoding='utf-8').replace('</script>', '<\\/script>')}\n</script>")
+            pjs_body = pjs_p.read_text(encoding="utf-8").replace("</script>", "<\\/script>")
+            txt = txt.replace('<script src="panels.js"></script>', f"<script>\n{pjs_body}\n</script>")
         if ajs_p.is_file():
-            txt = txt.replace('<script src="app.js"></script>', f"<script>\n{ajs_p.read_text(encoding='utf-8').replace('</script>', '<\\/script>')}\n</script>")
+            ajs_body = ajs_p.read_text(encoding="utf-8").replace("</script>", "<\\/script>")
+            txt = txt.replace('<script src="app.js"></script>', f"<script>\n{ajs_body}\n</script>")
         return {"jsonrpc": "2.0", "id": rid, "result": {"contents": [{"uri": uri, "mimeType": "text/html;profile=mcp-app", "text": txt}]}}
     if method == "tools/call":
         tname = str(params.get("name") or "")

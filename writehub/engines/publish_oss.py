@@ -124,12 +124,13 @@ def markdown_to_typst(
         elif s.startswith("|") and (tbl := _md_table_to_typst(s)):
             lines.append(tbl)
         elif all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in s.splitlines() if ln.strip()):
+            num_re = re.compile(r"^\d+\.\s+")
             for ln in s.splitlines():
                 st = ln.strip()
-                if re.match(r"^\d+\.\s+", st):
-                    lines.append(f"+ {_md_inline_to_typst(re.sub(r'^\\d+\\.\\s+', '', st))}")
+                if num_re.match(st):
+                    lines.append("+ " + _md_inline_to_typst(num_re.sub("", st)))
                 else:
-                    lines.append(f"- {_md_inline_to_typst(st[2:].strip())}")
+                    lines.append("- " + _md_inline_to_typst(st[2:].strip()))
             lines.append("")
         elif s.startswith(">"):
             q = " ".join(ln.lstrip("> ").strip() for ln in s.splitlines())

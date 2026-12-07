@@ -64,7 +64,8 @@ def _md_to_xhtml(md: str) -> str:
                 out.append(f"<table><thead>{head}</thead><tbody>{body_r}</tbody></table>")
         elif all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in blk.splitlines() if ln.strip()):
             tag = "ol" if re.match(r"^\d+\.\s+", blk.splitlines()[0].strip()) else "ul"
-            items = "".join(f"<li>{_inline(re.sub(r'^(?:[-*]|\\d+\\.)\\s+', '', ln.strip()))}</li>" for ln in blk.splitlines() if ln.strip())
+            li_re = re.compile(r"^(?:[-*]|\d+\.)\s+")
+            items = "".join("<li>" + _inline(li_re.sub("", ln.strip())) + "</li>" for ln in blk.splitlines() if ln.strip())
             out.append(f"<{tag}>{items}</{tag}>")
         elif blk.startswith(">"):
             out.append(f"<blockquote><p>{_inline(' '.join(ln.lstrip('> ').strip() for ln in blk.splitlines()))}</p></blockquote>")

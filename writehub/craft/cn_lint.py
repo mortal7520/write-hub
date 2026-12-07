@@ -12,11 +12,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
 
-from ..core.doc import DocumentIR, load_user_dictionary, parse_document
+from ..core.doc import DocumentIR, compile_safe_user_regex, load_user_dictionary, parse_document
 from ..core.manifest import asset_path, is_module_enabled, load_overlay
 from ..core.profiles import resolve_profile
 
-_NEGATION_WINDOW_RE = re.compile(r"(?:不要|禁止|避免|切忌|不得|严禁|\b(?:avoid|never|do not|don't|not use|prohibited)\b)[^。！？.;,\n]{0,8}$", re.I)
+_NEGATION_WINDOW_RE = re.compile(r"(?:不要|禁止|避免|切忌|不得|严禁|\b(?:avoid|never|do not|don't|not use|prohibited)\b)[^。！？.;,\n]{0,18}$", re.I)
 _AIGC_ZH_TMPL_RE = re.compile(r"(?:首先[，,]|其次[，,]|再次[，,]|最后[，,]|综上所述[，,]|总而言之[，,]|值得注意的是[，,]|由此可见[，,]|不难发现[，,]|一方面.{1,40}另一方面)")
 _AIGC_CRUTCH_RE = re.compile(r"(?:与此同时|不仅如此|换言之|显而易见|毋庸置疑|进一步地|总体而言)")
 _AIGC_PASSIVE_RE = re.compile(r"(?:进行了.{1,6}|实现了.{1,6}的(?:提升|优化)|得到了.{1,6})")
@@ -75,7 +75,7 @@ def lint_cn_and_vertical(
                 if tok.lower() in udict_low:
                     continue
                 # Negation window guard (e.g. "avoid .5 mg", "禁止使用全网最低价")
-                win_start = max(ir.body_start, s - 18)
+                win_start = max(ir.body_start, s - 28)
                 if _NEGATION_WINDOW_RE.search(masked[win_start:s]):
                     continue
                 findings.append({
@@ -98,10 +98,10 @@ def lint_cn_and_vertical(
             breason = str(br.get("reason") or "Blocked by local overlay blacklist rule.")
             for pat in (br.get("patterns") or ()):
                 try:
-                    rx = re.compile(str(pat), re.I)
-                except re.error:
+                    rx = compile_safe_user_regex(str(pat), re.I)
+                except ValueError:
                     continue
-                for m in rx.finditer(masked):
+                for m in rx.finditer(masked[:131072]):
                     if not ir.should_ignore(m.start(), m.end(), bid):
                         findings.append({
                             "engine": "local_overlay",

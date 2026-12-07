@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ..core.doc import clean_xml_text, strip_frontmatter
+from ..core.manifest import is_module_enabled
 
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -94,6 +95,8 @@ def _docx_table(blk: str, cfg: Mapping[str, str]) -> Optional[str]:
 
 def build_docx(markdown_text: str, *, title: str = "Document", style: str = "memo", out_path: Optional[Path] = None) -> Dict[str, Any]:
     """Compile Markdown (H1/H2/H3, tables & bullet lists) into a native .docx archive (GB/T 9704, academic, memo)."""
+    if not is_module_enabled("craft.redline_docx"):
+        return {"ok": False, "status": "module_detached", "module": "craft.redline_docx", "error": "craft.redline_docx is detached"}
     cfg = _STYLES.get((style or "memo").strip().lower(), _STYLES["memo"])
     paras = [f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{_run("w:t", title, cfg["ea"], cfg["asc"], str(int(cfg["sz"]) + 8), bold=True)}</w:p>']
     for blk in re.split(r"\n\s*\n+", strip_frontmatter(markdown_text or "").strip()):
@@ -135,11 +138,14 @@ def build_redline_docx(
     use_weavon: bool = False,
 ) -> Dict[str, Any]:
     """Compile Word Track Changes .docx (optional Weavon semantic diff with zero-dep OOXML w:ins/w:del/comments fallback)."""
+    if not is_module_enabled("craft.redline_docx"):
+        return {"ok": False, "status": "module_detached", "module": "craft.redline_docx", "error": "craft.redline_docx is detached"}
     if use_weavon and revised_text is not None and not comments and not edits:
         from ..engines.convert_oss import diff_weavon
         wv = diff_weavon(original_text, revised_text, to_fmt="docx", author=author, out_path=out_path)
         if wv.get("ok") and wv.get("content_base64"):
-            return {"ok": True, "engine": "weavon_diff", "revisions_count": 1, "comments_count": 0, "byte_length": wv["byte_length"], "out_path": wv["out_path"], "docx_base64": wv["content_base64"]}
+            rc = 0 if (original_text or "") == (revised_text or "") else sum(1 for tag, *_ in difflib.SequenceMatcher(None, _TOK_RE.findall(original_text or ""), _TOK_RE.findall(revised_text or "")).get_opcodes() if tag != "equal")
+            return {"ok": True, "engine": "weavon_diff", "revisions_count": rc, "comments_count": 0, "byte_length": wv["byte_length"], "out_path": wv["out_path"], "docx_base64": wv["content_base64"]}
     iso_ts = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     auto_cm: List[Dict[str, str]] = []
     if revised_text is None:

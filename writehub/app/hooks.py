@@ -6,6 +6,7 @@ import json
 import sys
 from typing import Any, Dict
 
+from .. import __version__
 from ..core.manifest import is_module_enabled, load_manifest
 from ..engines.registry import probe_engines
 
@@ -14,7 +15,7 @@ def build_hud() -> str:
     """Compact one-line status indicator for terminal statuslines."""
     man = load_manifest()
     oss = probe_engines()
-    return f"WriteHub v{man.get('version', '7.0.0')} | OSS {oss['ready_count']}/{oss['total']} | :5292"
+    return f"WriteHub v{man.get('version', __version__)} | OSS {oss['ready_count']}/{oss['total']} | :5292"
 
 
 def run_hook(event: str, *, stdin_text: str = "") -> Dict[str, Any]:
@@ -28,7 +29,7 @@ def run_hook(event: str, *, stdin_text: str = "") -> Dict[str, Any]:
         return {
             "ok": True,
             "event": ev,
-            "brief": f"[WriteHub v7.0] Active OSS engines ({len(ready)}/{oss['total']}): {', '.join(ready[:8])}. Use `wh --help` or MCP `wh_*` tools.",
+            "brief": f"[WriteHub v{__version__}] Active OSS engines ({len(ready)}/{oss['total']}): {', '.join(ready[:8])}. Use `wh --help` or MCP `wh_*` tools.",
         }
     if ev in ("post-tool-use", "stop"):
         return {"ok": True, "event": ev, "chars_observed": len(stdin_text)}

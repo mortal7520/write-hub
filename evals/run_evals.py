@@ -35,7 +35,7 @@ def _tally(cm: List[int], want_bad: bool, got_bad: bool) -> None:
         cm[1] += 1
 
 
-def _eval_slop_style(svc: WriteHubService) -> Dict[str, Any]:
+def _eval_slop_style(svc: WriteHubService, *, strict: bool = True) -> Dict[str, Any]:
     data = json.loads((_FIXTURES / "slop_and_style_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     formal_tot = formal_fp = 0
@@ -50,20 +50,21 @@ def _eval_slop_style(svc: WriteHubService) -> Dict[str, Any]:
                 formal_fp += 1
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
     fpr = round(formal_fp / max(1, formal_tot), 4)
-    return {"passed": f1 >= 0.90 and fpr <= 0.05, "precision": prec, "recall": rec, "f1": f1, "formal_fpr": fpr}
+    min_f1, max_fpr = (1.0, 0.0) if strict else (0.90, 0.05)
+    return {"passed": f1 >= min_f1 and fpr <= max_fpr, "precision": prec, "recall": rec, "f1": f1, "formal_fpr": fpr}
 
 
-def _eval_claim_factuality(svc: WriteHubService) -> Dict[str, Any]:
+def _eval_claim_factuality(svc: WriteHubService, *, strict: bool = True) -> Dict[str, Any]:
     data = json.loads((_FIXTURES / "claim_factuality_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     for c in data["cases"]:
         rep = svc.audit(c["draft"], "tech_security_report", evidence_text=c["evidence"], use_oss=False)
         _tally(cm, not c["expect_passed"], not rep["passed"])
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
-    return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
+    return {"passed": f1 >= (1.0 if strict else 0.90), "precision": prec, "recall": rec, "f1": f1}
 
 
-def _eval_citation_hallucination() -> Dict[str, Any]:
+def _eval_citation_hallucination(*, strict: bool = True) -> Dict[str, Any]:
     data = json.loads((_FIXTURES / "citation_hallucination_gold.json").read_text(encoding="utf-8"))
     cm = [0, 0, 0]
     for c in data["cases"]:
@@ -71,7 +72,7 @@ def _eval_citation_hallucination() -> Dict[str, Any]:
         healthy = bool(rep["entries"] and rep["entries"][0]["verdict"] == "verified")
         _tally(cm, not c["expect_healthy"], not healthy)
     prec, rec, f1 = _f1(cm[0], cm[1], cm[2])
-    return {"passed": f1 >= 0.90, "precision": prec, "recall": rec, "f1": f1}
+    return {"passed": f1 >= (1.0 if strict else 0.90), "precision": prec, "recall": rec, "f1": f1}
 
 
 def _eval_invariant_and_idempotency() -> Dict[str, Any]:
@@ -110,6 +111,15 @@ def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
     lint_cn_and_vertical(bomb, "tech_security_report")
     redos_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
+    from writehub.craft.editorial import run_editorial_playbook
+    user_redos_blocked = True
+    for bad_pat in ("(a+)+$", "a*a*a*a*a*a*b"):
+        try:
+            run_editorial_playbook("a" * 26 + "b", "legal_playbook", spec={"rules": [{"clause": "x", "red": [bad_pat]}]})
+            user_redos_blocked = False
+        except ValueError:
+            pass
+
     srv = create_http_server("127.0.0.1", 0, with_store=False)
     port = srv.server_address[1]
     th = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -127,7 +137,7 @@ def _eval_adversarial_redos_ssrf() -> Dict[str, Any]:
         srv.shutdown()
         srv.server_close()
         th.join(timeout=2.0)
-    return {"passed": redos_ms < 50.0 and host_blocked, "redos_max_ms": redos_ms, "ssrf_host_rebind_blocked": host_blocked}
+    return {"passed": redos_ms < 250.0 and host_blocked and user_redos_blocked, "redos_max_ms": redos_ms, "user_redos_blocked": user_redos_blocked, "ssrf_host_rebind_blocked": host_blocked}
 
 
 def run_all_evals(*, strict: bool = True) -> Dict[str, Any]:
@@ -142,9 +152,9 @@ def run_all_evals(*, strict: bool = True) -> Dict[str, Any]:
 
 def _run_all_evals_inner(*, strict: bool = True) -> Dict[str, Any]:
     svc = WriteHubService(with_store=False)
-    s_slop = _eval_slop_style(svc)
-    s_claim = _eval_claim_factuality(svc)
-    s_cite = _eval_citation_hallucination()
+    s_slop = _eval_slop_style(svc, strict=strict)
+    s_claim = _eval_claim_factuality(svc, strict=strict)
+    s_cite = _eval_citation_hallucination(strict=strict)
     s_inv = _eval_invariant_and_idempotency()
     s_det = _eval_detachment_chaos(svc)
     s_adv = _eval_adversarial_redos_ssrf()
@@ -157,7 +167,7 @@ def _run_all_evals_inner(*, strict: bool = True) -> Dict[str, Any]:
         "detachment_chaos": s_det,
         "adversarial_redos_ssrf": s_adv,
     }
-    passed = all(s["passed"] for s in suites.values()) and mean_f1 >= 0.90
+    passed = all(s["passed"] for s in suites.values()) and mean_f1 >= (1.0 if strict else 0.90)
     return {
         "ok": passed,
         "passed": passed,

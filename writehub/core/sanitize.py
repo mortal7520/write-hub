@@ -28,7 +28,7 @@ _STRICT_BAD = frozenset({
 def _build_rules() -> List[Tuple[str, re.Pattern[str], bool]]:
     wu = r"[A-Za-z]:(?:\\\\|\\)Users(?:\\\\|\\)(?!(?:example|user|runner|runneradmin|username)\b)[A-Za-z0-9_.-]+"
     uh = r"/(?:home|Users)/(?!(?:example|user|runner|runneradmin|username)\b)[A-Za-z0-9_.-]+"
-    lm = r"D:(?:\\\\|\\|/)(?:m" + r"oney|Apps(?:\\\\|\\|/)(?:WriteHub|CollabHub|WebSearchCrawl))\b"
+    lm = r"(?:D:(?:\\\\|\\|/)(?:m" + r"oney|Apps(?:\\\\|\\|/)(?:WriteHub|CollabHub|WebSearchCrawl)|w" + r"orkspace(?:\\\\|\\|/))\b|/m" + r"nt/[a-z]/[^\s\"'`)\]]+)"
     sk = r"\bsk" + r"-[A-Za-z0-9]{16,}\b"
     gh = r"\b(?:gh" + r"p_[A-Za-z0-9]{20,}|github_" + r"pat_[A-Za-z0-9_]{20,})\b"
     pm = r"-----BEGIN\s+(?:RSA\s+|EC\s+|OPENSSH\s+)?PRIVATE\s+KEY-----"
@@ -63,7 +63,9 @@ def _scan_text(
     for code, pat, code_only in _RULES:
         if code_only and (not is_code or is_san_self):
             continue
-        if (m := pat.search(text)):
+        for hit_idx, m in enumerate(pat.finditer(text)):
+            if hit_idx >= 5:
+                break
             redacted = "[REDACTED]" if ("key" in code or "cookie" in code) else m.group(0)[:64]
             findings.append({
                 "code": code,
@@ -73,7 +75,8 @@ def _scan_text(
                 "excerpt": redacted,
             })
     for term in deny:
-        if (idx := text.find(term)) != -1:
+        pos, hits = 0, 0
+        while hits < 5 and (idx := text.find(term, pos)) != -1:
             findings.append({
                 "code": "denylist-term-leak",
                 "severity": "blocking",
@@ -81,6 +84,8 @@ def _scan_text(
                 "line": text[:idx].count("\n") + 1,
                 "excerpt": term[:40],
             })
+            pos = idx + max(1, len(term))
+            hits += 1
 
 
 def audit_repo_sanitization(
@@ -133,8 +138,11 @@ def audit_repo_sanitization(
             is_code = isuf in (".py", ".toml", ".yml", ".yaml") or ip.name == "LICENSE"
             _scan_text(mpath, txt, is_code, ip.name == "sanitize.py", deny, findings)
 
+    root_resolved = root.resolve()
     for p in sorted(root.rglob("*")):
-        if not p.is_file() or (set(p.relative_to(root).parts[:-1]) & _SKIP_DIRS):
+        if p.is_symlink() or not p.is_file() or (set(p.relative_to(root).parts[:-1]) & _SKIP_DIRS):
+            continue
+        if root_resolved not in p.resolve().parents:
             continue
         suf = p.suffix.lower()
         rel = p.relative_to(root).as_posix()

@@ -8,7 +8,11 @@ import importlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Set
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+
+from .. import __version__
+
+_MANIFEST_CACHE: Dict[str, Tuple[int, int, Dict[str, Any]]] = {}
 
 
 def repo_root() -> Path:
@@ -76,11 +80,17 @@ def load_overlay() -> Dict[str, Any]:
 
 
 def load_manifest() -> Dict[str, Any]:
-    """Read immutable declarative modules.json (never mutates tracked file)."""
+    """Read immutable declarative modules.json with mtime/size cache (never mutates tracked file)."""
     fp = asset_path("modules.json")
+    st = fp.stat()
+    key = str(fp)
+    hit = _MANIFEST_CACHE.get(key)
+    if hit is not None and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return hit[2]
     data = json.loads(fp.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError("modules.json must contain a JSON object.")
+    _MANIFEST_CACHE[key] = (st.st_mtime_ns, st.st_size, data)
     return data
 
 
@@ -249,7 +259,7 @@ def verify_modules() -> Dict[str, Any]:
     return {
         "ok": passed,
         "passed": passed,
-        "version": man.get("version", "7.0.0"),
+        "version": man.get("version", __version__),
         "spec_sha256": spec_sha,
         "modules_total": len(mods),
         "ready_count": sum(1 for r in results if r["status"] == "READY"),

@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ..core.manifest import is_module_enabled
 from .publish_oss import render_wenyan
 from .registry import find_binary, run_subprocess
 
@@ -126,13 +127,16 @@ def prepare_draftbox(
     execute_local: bool = False,
 ) -> Dict[str, Any]:
     """Compile human-gated draftbox bundle (NEVER auto-publishes or auto-sends)."""
+    if not is_module_enabled("engines.draftbox"):
+        return {"ok": False, "status": "module_detached", "module": "engines.draftbox", "error": "engines.draftbox is detached"}
     tgt = (target or "wechat_clipboard").strip().lower()
     if tgt not in TARGETS:
         raise ValueError(f"Unsupported target '{target}'. Choose: {', '.join(TARGETS)}")
     now_iso = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    clean_title = re.sub(r"[\r\n]+", " ", title or "Draft").strip() or "Draft"
     md = (markdown_text or "").replace("\r\n", "\n").strip()
     sha = hashlib.sha256(md.encode("utf-8")).hexdigest()[:16]
-    slug = _slug(title)
+    slug = _slug(clean_title)
     files: Dict[str, str] = {}
     cmd_hint: List[str] = []
     executed = False
@@ -149,22 +153,26 @@ def prepare_draftbox(
         if execute_local:
             executed, note = copy_cf_html_win32(cf_bytes)
     elif tgt == "gmail_draft":
-        subj = subject.strip() or title
+        subj = re.sub(r"[\r\n]+", " ", subject or clean_title).strip() or clean_title
+        recip = re.sub(r"[\r\n\s]+", "", recipient or "").strip()
+        if recip.startswith("-"):
+            raise ValueError("Invalid recipient address.")
         files[f"{slug}.gmail-draft.json"] = json.dumps(
-            {"to": recipient.strip(), "subject": subj, "body_markdown": md, "created_at": now_iso, "human_gate": "draft_only"},
+            {"to": recip, "subject": subj, "body_markdown": md, "created_at": now_iso, "human_gate": "draft_only"},
             ensure_ascii=False, indent=2,
         ) + "\n"
         gmail_bin = find_binary("gmail")
-        cmd_hint = [gmail_bin or "gmail", "drafts", "create", "--subject", subj, *(["--to", recipient.strip()] if recipient.strip() else []), "--body-file", f"{slug}.body.txt"]
+        to_arg = [f"--to={recip}"] if recip else []
+        cmd_hint = [gmail_bin or "gmail", "drafts", "create", f"--subject={subj}", *to_arg, "--body-file", f"{slug}.body.txt"]
         files[f"{slug}.body.txt"] = md + "\n"
         if execute_local and gmail_bin:
             with tempfile.TemporaryDirectory() as tmp:
                 bf = Path(tmp) / "body.txt"
                 bf.write_text(md, encoding="utf-8")
-                res = run_subprocess([gmail_bin, "drafts", "create", "--subject", subj, *(["--to", recipient.strip()] if recipient.strip() else []), "--body-file", str(bf)], timeout_sec=25.0)
+                res = run_subprocess([gmail_bin, "drafts", "create", f"--subject={subj}", *to_arg, "--body-file", str(bf)], timeout_sec=25.0)
                 if res["status"] != "ok":
                     # Fallback to stdin pipe if gmail CLI uses --body -
-                    res = run_subprocess([gmail_bin, "drafts", "create", "--subject", subj, *(["--to", recipient.strip()] if recipient.strip() else []), "--body", "-"], stdin_text=md, timeout_sec=25.0)
+                    res = run_subprocess([gmail_bin, "drafts", "create", f"--subject={subj}", *to_arg, "--body", "-"], stdin_text=md, timeout_sec=25.0)
                 executed = res["status"] == "ok"
                 cli_out = (res["stdout"] or res["stderr"]).strip()[:400]
                 note = "Created Gmail Draft (NOT sent)." if executed else f"Gmail draft CLI error: {cli_out}"
@@ -184,16 +192,16 @@ def prepare_draftbox(
         files["rss.xml"] = feeds["rss_xml"]
         files["atom.xml"] = feeds["atom_xml"]
         files["feed.json"] = feeds["json_feed"]
-        files["skill.md"] = f"---\nname: {slug}\ndescription: Published reference for {title}\n---\n\n{md[:2400]}\n"
+        files["skill.md"] = f"---\nname: {slug}\ndescription: Published reference for {clean_title}\n---\n\n{md[:2400]}\n"
         cmd_hint = [find_binary("cf") or "cf", "pages", "deploy", str(out_dir or f"./dist-{slug}")]
     elif tgt == "notebooklm_pack":
         secs = [m.group(1).strip() for m in re.finditer(r"(?m)^#{1,3}\s+(.+)$", md)]
-        files[f"{slug}.source.md"] = f"# {title}\n\nSource SHA-256: {sha}\nPrepared: {now_iso}\n\n{md}\n"
-        files["manifest.json"] = json.dumps({"title": title, "sha256": sha, "sections": secs, "files": [f"{slug}.source.md"]}, ensure_ascii=False, indent=2) + "\n"
+        files[f"{slug}.source.md"] = f"# {clean_title}\n\nSource SHA-256: {sha}\nPrepared: {now_iso}\n\n{md}\n"
+        files["manifest.json"] = json.dumps({"title": clean_title, "sha256": sha, "sections": secs, "files": [f"{slug}.source.md"]}, ensure_ascii=False, indent=2) + "\n"
         cmd_hint = [find_binary("notebooklm") or "notebooklm", "source", "add", f"{slug}.source.md"]
     else:
-        tlist = ", ".join(str(t).strip() for t in tags if str(t).strip())
-        files[f"{slug}.portable.md"] = f"---\ntitle: \"{title.replace(chr(34), chr(39))}\"\ndate: {now_iso}\ntags: [{tlist}]\nstatus: draft\n---\n\n{md}\n"
+        tlist = ", ".join(re.sub(r"[\r\n]+", " ", str(t)).strip() for t in tags if str(t).strip())
+        files[f"{slug}.portable.md"] = f"---\ntitle: \"{clean_title.replace(chr(34), chr(39))}\"\ndate: {now_iso}\ntags: [{tlist}]\nstatus: draft\n---\n\n{md}\n"
 
     written: List[str] = []
     if out_dir is not None:

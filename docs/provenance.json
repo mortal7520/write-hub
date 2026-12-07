@@ -163,6 +163,13 @@
       "license": "MIT",
       "role": "Interactive narrative / branching fiction compiler (Ink -> JSON)",
       "sha256": "fe28fd3cbc6c1ade1ec3fbd76afac1daac09e2101e699142e2051b838411c608"
-    }
+    },
+    {"id": "markitdown", "bin": "markitdown", "repo": "microsoft/markitdown", "version": "external", "license": "MIT", "role": "PDF/DOCX/Office -> Markdown capture", "bundled": false, "sha256": null},
+    {"id": "defuddle", "bin": "defuddle", "repo": "kepano/defuddle", "version": "external", "license": "MIT", "role": "Clean HTML -> Markdown extraction", "bundled": false, "sha256": null},
+    {"id": "wsc", "bin": "wsc", "repo": "local/web-search-crawl", "version": "external", "license": "MIT", "role": "Local web/URL Markdown capture", "bundled": false, "sha256": null},
+    {"id": "yt_dlp", "bin": "yt-dlp", "repo": "yt-dlp/yt-dlp", "version": "external", "license": "Unlicense", "role": "Video subtitle transcript capture", "bundled": false, "sha256": null},
+    {"id": "llama_server", "bin": "llama-server", "repo": "ggml-org/llama.cpp", "version": "external", "license": "MIT", "role": "Local Vulkan GPU server & NLI endpoint", "bundled": false, "sha256": null},
+    {"id": "llama_perplexity", "bin": "llama-perplexity", "repo": "ggml-org/llama.cpp", "version": "external", "license": "MIT", "role": "Offline GGUF token perplexity scorer", "bundled": false, "sha256": null},
+    {"id": "ffmpeg", "bin": "ffmpeg", "repo": "FFmpeg/FFmpeg", "version": "external", "license": "external-cli-not-bundled", "role": "Optional externally provisioned AV muxer", "bundled": false, "sha256": null}
   ]
 }

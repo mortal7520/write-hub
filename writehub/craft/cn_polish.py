@@ -116,12 +116,17 @@ def polish_text(
 
     masked, tokens, pfx = _protect_spans(norm)
     udict = load_user_dictionary(project_dir=project_dir)
-    # Protect user-dictionary exact terms only on non-sentinel prose segments.
-    for idx, term in enumerate(sorted(udict, key=len, reverse=True)):
-        if len(term) >= 2 and term in masked:
+    # Protect user-dictionary exact terms in O(n) single pass on non-sentinel prose segments.
+    present_terms = [t for t in sorted(udict, key=len, reverse=True) if len(t) >= 2 and t in masked]
+    if present_terms:
+        term_to_tok: Dict[str, str] = {}
+        for idx, term in enumerate(present_terms):
             utok = f"{pfx}UD{idx}\x00"
             tokens[utok] = term
-            masked = _replace_non_sentinels(masked, term, utok, pfx)
+            term_to_tok[term] = utok
+        ud_rx = re.compile("|".join(re.escape(t) for t in present_terms))
+        parts = re.split(f"({re.escape(pfx)}[^\\x00]+\\x00)", masked)
+        masked = "".join(p if p.startswith(pfx) else ud_rx.sub(lambda m: term_to_tok[m.group(0)], p) for p in parts)
 
     applied: List[str] = []
     cur = masked
@@ -168,14 +173,14 @@ def polish_text(
     restored = _restore_spans(cur, tokens) if sentinels_ok else norm
     if sentinels_ok and use_oss and norm_mode in ("balanced", "full"):
         hp = run_harper_fix(restored, project_dir=project_dir)
-        if hp.get("ok") and hp.get("changed") and all(raw in hp["text"] for raw in tokens.values()):
+        if hp.get("ok") and hp.get("changed") and all(hp["text"].count(raw) >= norm.count(raw) for raw in tokens.values()):
             applied.append("oss:harper")
             restored = hp["text"]
         rm = run_rumdl_fix(restored)
-        if rm.get("ok") and rm.get("changed") and all(raw in rm["text"] for raw in tokens.values()):
+        if rm.get("ok") and rm.get("changed") and all(rm["text"].count(raw) >= norm.count(raw) for raw in tokens.values()):
             applied.append("oss:rumdl")
             restored = rm["text"]
-    invariants_ok = sentinels_ok and all(raw in restored for raw in tokens.values())
+    invariants_ok = sentinels_ok and all(restored.count(raw) >= norm.count(raw) for raw in tokens.values())
     if not invariants_ok:
         # Fail-safe rollback if any protected span was altered.
         return {

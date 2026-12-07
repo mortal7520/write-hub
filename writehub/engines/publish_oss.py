@@ -118,9 +118,16 @@ def markdown_to_typst(
         elif s.startswith("## "):
             lines.append(f"== {_esc_typst(s[3:].strip())}\n")
         elif s.startswith("# "):
-            continue
+            ht = s[2:].strip()
+            if ht != (title or "").strip():
+                lines.append(f"= {_esc_typst(ht)}\n")
         elif s.startswith("```"):
-            lines.append(s + "\n")
+            lns = s.splitlines()
+            lang = re.sub(r"[^A-Za-z0-9_+-]", "", lns[0][3:].strip())
+            body_lns = lns[1:-1] if len(lns) >= 2 and lns[-1].strip().startswith("```") else lns[1:]
+            inner = "\n".join(body_lns)
+            fence = "`" * (max((len(m.group(0)) for m in re.finditer(r"`+", inner)), default=2) + 1)
+            lines.append(f"{fence}{lang}\n{inner}\n{fence}\n")
         elif s.startswith("|") and (tbl := _md_table_to_typst(s)):
             lines.append(tbl)
         elif all(re.match(r"^(?:[-*]|\d+\.)\s+", ln.strip()) for ln in s.splitlines() if ln.strip()):
@@ -162,8 +169,12 @@ def compile_typst(
     norm_fmt = (fmt or "pdf").strip().lower()
     if norm_fmt not in ("pdf", "svg"):
         raise ValueError("Typst format must be 'pdf' or 'svg'.")
-    if not is_module_enabled("engines.publish_oss") or get_slot_provider("pdf_typesetter") == "source-only":
+    pdf_prov = get_slot_provider("pdf_typesetter")
+    if not is_module_enabled("engines.publish_oss") or pdf_prov == "source-only":
         return {"ok": True, "status": "source_only", "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src}
+    if pdf_prov == "weavon" and norm_fmt == "pdf" and not raw_typst:
+        from .convert_oss import convert_weavon
+        return convert_weavon(markdown_text, from_fmt="markdown", to_fmt="pdf", out_path=out_path)
     exe = find_binary("typst")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src, "error": "typst binary not installed"}
@@ -179,9 +190,9 @@ def compile_typst(
             out_f = out_f.with_name(f"{out_f.stem}-{{p}}{out_f.suffix}")
         out_f.parent.mkdir(parents=True, exist_ok=True)
         in_f.write_text(typ_src, encoding="utf-8")
-        res = run_subprocess([exe, "compile", str(in_f), str(out_f)], timeout_sec=25.0)
+        res = run_subprocess([exe, "compile", "--root", tmp, str(in_f), str(out_f)], cwd=Path(tmp), timeout_sec=25.0)
         if norm_fmt == "svg":
-            svg_pages = sorted(out_f.parent.glob(out_f.name.replace("{p}", "*").replace("{0p}", "*")))
+            svg_pages = sorted(out_f.parent.glob(out_f.name.replace("{p}", "*").replace("{0p}", "*")), key=lambda p: (int(m.group(1)) if (m := re.search(r"(\d+)(?=\.svg$)", p.name)) else 0, p.name))
             if res["status"] != "ok" or not svg_pages:
                 return {"ok": False, "status": res["status"], "engine": "typst", "template": template, "compiled": False, "typst_source": typ_src, "error": (res["stderr"] or res["stdout"]).strip()[:400]}
             pages_b64 = [base64.b64encode(p.read_bytes()).decode("ascii") for p in svg_pages]
@@ -203,15 +214,7 @@ def compile_typst(
 
 
 def compile_marp(
-    markdown_text: str,
-    *,
-    fmt: str = "html",
-    theme: str = "default",
-    title: str = "",
-    author: str = "",
-    pdf_notes: bool = True,
-    out_path: Optional[Path] = None,
-    allow_local_files: bool = False,
+    markdown_text: str, *, fmt: str = "html", theme: str = "default", title: str = "", author: str = "", pdf_notes: bool = True, out_path: Optional[Path] = None, allow_local_files: bool = False,
 ) -> Dict[str, Any]:
     """Compile Markdown slides via real marp-team/marp-cli (MIT) into .html, .pptx, .pdf, presenter .txt notes, or .png."""
     norm_fmt = (fmt or "html").strip().lower()
@@ -219,13 +222,13 @@ def compile_marp(
         raise ValueError("Marp format must be html, pptx, pdf, notes, or png.")
     safe_theme = validate_safe_token(theme, default="default")
     if not is_module_enabled("engines.publish_oss") or get_slot_provider("slide_compiler") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "marp-cli", "available": False}
+        return {"ok": False, "status": "detached", "engine": "marp-cli", "available": False, "error": "slide_compiler is detached"}
     exe = find_binary("marp")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "marp-cli", "available": False, "error": "marp binary not installed"}
 
     src = markdown_text or ""
-    if not src.lstrip().startswith("---"):
+    if not re.match(r"\A---\r?\n[\s\S]*?\nmarp\s*:", src):
         src = f"---\nmarp: true\ntheme: {safe_theme}\npaginate: true\n---\n\n{src}"
     ext_map = {"html": "html", "pptx": "pptx", "pdf": "pdf", "notes": "txt", "png": "png"}
     with tempfile.TemporaryDirectory() as tmp:
@@ -237,9 +240,11 @@ def compile_marp(
         if allow_local_files:
             cmd.append("--allow-local-files")
         if title:
-            cmd.append(f"--title={title}")
+            clean_t = re.sub(r"[\r\n]+", " ", title).strip()[:120]
+            cmd.append(f"--title={clean_t}")
         if author:
-            cmd.append(f"--author={author}")
+            clean_a = re.sub(r"[\r\n]+", " ", author).strip()[:80]
+            cmd.append(f"--author={clean_a}")
         if norm_fmt == "pptx":
             cmd.append("--pptx")
         elif norm_fmt == "pdf":
@@ -281,13 +286,7 @@ def _minimal_wechat_html(markdown_text: str) -> str:
 
 
 def render_wenyan(
-    markdown_text: str,
-    *,
-    theme: str = "default",
-    highlight: str = "github",
-    mac_style: bool = True,
-    title: str = "",
-    cover: str = "",
+    markdown_text: str, *, theme: str = "default", highlight: str = "github", mac_style: bool = True, title: str = "", cover: str = "",
 ) -> Dict[str, Any]:
     """Render WeChat Official Account HTML via real caol64/wenyan-cli (8 built-in themes + frontmatter)."""
     norm_theme = (theme or "default").strip().lower()
@@ -330,7 +329,10 @@ def publish_wenyan_draft(markdown_file: Path, *, theme: str = "default", confirm
     fp = Path(markdown_file)
     if not fp.is_file():
         raise FileNotFoundError(f"Markdown file not found: {markdown_file}")
-    cmd = [exe or "wenyan", "publish", "-f", str(fp), "-t", theme]
+    norm_theme = (theme or "default").strip().lower()
+    if norm_theme not in WENYAN_THEMES:
+        norm_theme = "default"
+    cmd = [exe or "wenyan", "publish", "-f", str(fp), "-t", norm_theme]
     if not confirm_draftbox:
         return {"ok": True, "status": "dry_run", "human_gate": True, "command_hint": cmd}
     if not exe:
@@ -340,16 +342,11 @@ def publish_wenyan_draft(markdown_file: Path, *, theme: str = "default", confirm
 
 
 def compile_afterwriting(
-    fountain_text: str,
-    *,
-    out_pdf: Optional[Path] = None,
-    title_page: bool = True,
-    page_numbers: bool = True,
-    scene_numbers: str = "none",
+    fountain_text: str, *, out_pdf: Optional[Path] = None, title_page: bool = True, page_numbers: bool = True, scene_numbers: str = "none",
 ) -> Dict[str, Any]:
     """Compile Fountain screenplay via real upstream afterwriting (MIT) with industry settings."""
     if not is_module_enabled("engines.publish_oss") or get_slot_provider("screenplay_pdf") == "fdx-only":
-        return {"ok": False, "status": "detached", "engine": "afterwriting", "available": False}
+        return {"ok": False, "status": "detached", "engine": "afterwriting", "available": False, "error": "screenplay_pdf is detached"}
     exe = find_binary("afterwriting") or find_binary("awc")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "afterwriting", "available": False, "error": "afterwriting CLI not installed"}

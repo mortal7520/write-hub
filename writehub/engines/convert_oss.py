@@ -17,8 +17,9 @@ _WEAVON_TEXT_FMTS = frozenset({"markdown", "md", "html", "latex", "tex", "typst"
 _WEAVON_BIN_FMTS = frozenset({"docx", "epub", "pdf", "odt", "pptx"})
 _WEAVON_ALL_FMTS = _WEAVON_TEXT_FMTS | _WEAVON_BIN_FMTS
 _ZHCONV_VARIANTS = frozenset({"zh-CN", "zh-TW", "zh-HK", "zh-SG", "zh-Hans", "zh-Hant"})
-_UNSAFE_SVG_REF_RE = re.compile(r"""(?:xlink:)?href\s*=\s*["']\s*(?!#|data:image/(?:png|jpeg|gif|webp);base64,)""", re.I)
-_INK_INCLUDE_RE = re.compile(r"(?im)^\s*INCLUDE\b")
+_UNSAFE_SVG_REF_RE = re.compile(r"""(?:(?:xlink:)?href\s*=\s*["']\s*(?!#|data:image/(?:png|jpeg|gif|webp);base64,)|url\(\s*["']?\s*(?!#)|<!ENTITY\b)""", re.I)
+_INK_INCLUDE_RE = re.compile(r"(?im)^\ufeff?\s*INCLUDE\b")
+_UNSAFE_LOCAL_LINK_RE = re.compile(r"""(?:file://|(?:href|src)\s*=\s*["']?\s*(?:/|[A-Za-z]:[\\/]|(?:\.\.[/\\]))|\(\s*(?:/|[A-Za-z]:[\\/]|(?:\.\.[/\\]))|^\s*\[[^\]]+\]:\s*(?:/|[A-Za-z]:[\\/]|(?:\.\.[/\\])))""", re.I | re.M)
 
 
 def convert_weavon(
@@ -31,7 +32,7 @@ def convert_weavon(
 ) -> Dict[str, Any]:
     """Convert documents via sandboxed Weavon v0.3 (MIT/Apache-2.0 Rust Pandoc 3.14 drop-in, zero local file read)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("universal_converter") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "weavon", "available": False}
+        return {"ok": False, "status": "detached", "engine": "weavon", "available": False, "error": "universal_converter is detached"}
     exe = find_binary("weavon")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "weavon", "available": False, "error": "weavon binary not installed"}
@@ -77,7 +78,7 @@ def convert_weavon(
 def audit_weavon_loss(text: str, *, from_fmt: str = "markdown", to_fmt: str = "docx") -> Dict[str, Any]:
     """Run sandboxed Weavon conversion loss-report audit."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("universal_converter") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "weavon"}
+        return {"ok": False, "status": "detached", "engine": "weavon", "error": "universal_converter is detached"}
     exe = find_binary("weavon")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "weavon", "error": "weavon binary not installed"}
@@ -109,7 +110,7 @@ def diff_weavon(
 ) -> Dict[str, Any]:
     """Semantic word-level diff via weavon diff -> Word Track Changes .docx, PDF, HTML, CriticMarkup, or JSON."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("universal_converter") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "weavon"}
+        return {"ok": False, "status": "detached", "engine": "weavon", "error": "universal_converter is detached"}
     exe = find_binary("weavon")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "weavon", "error": "weavon binary not installed"}
@@ -146,7 +147,7 @@ def diff_weavon(
 def convert_tylax(text: str, *, direction: str = "t2l", full_document: bool = True) -> Dict[str, Any]:
     """Convert bi-directionally between Typst and LaTeX via scipenai/tylax (`t2l`, Apache-2.0)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("typst_latex") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "tylax", "available": False}
+        return {"ok": False, "status": "detached", "engine": "tylax", "available": False, "error": "typst_latex is detached"}
     exe = find_binary("t2l")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "tylax", "available": False, "error": "t2l binary not installed"}
@@ -174,7 +175,7 @@ def convert_tylax(text: str, *, direction: str = "t2l", full_document: bool = Tr
 def convert_typlite(typst_text: str) -> Dict[str, Any]:
     """Convert Typst source cleanly into Markdown via Myriad-Dreamin/tinymist `typlite` (Apache-2.0)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("typst_markdown") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "typlite", "available": False}
+        return {"ok": False, "status": "detached", "engine": "typlite", "available": False, "error": "typst_markdown is detached"}
     exe = find_binary("typlite")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "typlite", "available": False, "error": "typlite binary not installed"}
@@ -192,7 +193,7 @@ def convert_typlite(typst_text: str) -> Dict[str, Any]:
 def convert_zhconv(text: str, *, variant: str = "zh-TW") -> Dict[str, Any]:
     """Convert Simplified <-> Traditional & CN/TW/HK/SG regional Chinese via Gowee/zhconv-rs (Apache-2.0)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("cjk_converter") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "zhconv", "available": False, "text": text}
+        return {"ok": False, "status": "detached", "engine": "zhconv", "available": False, "text": text, "error": "cjk_converter is detached"}
     exe = find_binary("zhconv")
     if not exe:
         return {"ok": False, "status": "unavailable", "engine": "zhconv", "available": False, "text": text, "error": "zhconv binary not installed"}
@@ -211,7 +212,7 @@ def convert_zhconv(text: str, *, variant: str = "zh-TW") -> Dict[str, Any]:
 def rasterize_svg_resvg(svg_text: str, *, width: int = 1080, out_png: Optional[Path] = None) -> Dict[str, Any]:
     """Rasterize SVG social cards into crisp PNG via confined linebender/resvg (MIT/Apache-2.0)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("svg_rasterizer") == "svg-only":
-        return {"ok": False, "status": "detached", "engine": "resvg", "available": False}
+        return {"ok": False, "status": "detached", "engine": "resvg", "available": False, "error": "svg_rasterizer is detached"}
     if _UNSAFE_SVG_REF_RE.search(svg_text or ""):
         raise ValueError("External SVG href/xlink:href references are rejected for security.")
     exe = find_binary("resvg")
@@ -243,7 +244,7 @@ def rasterize_svg_resvg(svg_text: str, *, width: int = 1080, out_png: Optional[P
 def compile_ink(ink_text: str, *, out_json: Optional[Path] = None) -> Dict[str, Any]:
     """Compile interactive branching narrative (.ink) into Ink runtime JSON via inkle/ink (MIT)."""
     if not is_module_enabled("engines.convert_oss") or get_slot_provider("interactive_narrative") == "disabled":
-        return {"ok": False, "status": "detached", "engine": "inklecate", "available": False}
+        return {"ok": False, "status": "detached", "engine": "inklecate", "available": False, "error": "interactive_narrative is detached"}
     if _INK_INCLUDE_RE.search(ink_text or ""):
         raise ValueError("Ink INCLUDE directives are rejected for filesystem confinement.")
     exe = find_binary("inklecate")
@@ -277,9 +278,9 @@ def compile_ink(ink_text: str, *, out_json: Optional[Path] = None) -> Dict[str, 
 
 def run_lychee_check(text: str, *, offline: bool = True, base_dir: Optional[Path] = None, timeout_sec: float = 20.0) -> Dict[str, Any]:
     """Run lycheeverse/lychee (Rust, MIT/Apache-2.0) with private-IP SSRF & file:// oracle guards."""
-    if not is_module_enabled("engines.lint_oss") or get_slot_provider("link_checker") == "disabled":
+    if not is_module_enabled("engines.lint_oss") or not is_module_enabled("engines.convert_oss") or get_slot_provider("link_checker") == "disabled":
         return {"ok": True, "status": "detached", "engine": "lychee", "available": False, "findings_count": 0, "findings": []}
-    if base_dir is None and re.search(r"(?:file://|\(\s*(?:/|[A-Za-z]:[\\/]|(?:\.\.[/\\])))", text or "", re.I):
+    if base_dir is None and _UNSAFE_LOCAL_LINK_RE.search(text or ""):
         return {
             "ok": True,
             "status": "ok",

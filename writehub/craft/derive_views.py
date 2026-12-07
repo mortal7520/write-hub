@@ -104,8 +104,14 @@ def render_svg_card(
         from ..engines.convert_oss import rasterize_svg_resvg
         png = rasterize_svg_resvg(svg, width=w, out_png=out_png)
         res["png"] = {k: v for k, v in png.items() if k != "png_base64"}
-        if png.get("png_base64"):
+        if png.get("ok") and png.get("png_base64"):
             res["png_base64"] = png["png_base64"]
+            res["byte_length"] = int(png.get("byte_length") or res["byte_length"])
+            if out_png is not None:
+                res["out_path"] = str(out_png)
+        else:
+            res["ok"] = False
+            res["error"] = str(png.get("error") or "PNG rasterization failed")
     return res
 
 
@@ -168,7 +174,7 @@ def build_syndication_feeds(
         url = cand_u if cand_u.startswith(("https://", "http://")) else f"{base}/post-{idx}"
         summary = clean_xml_text(str(it.get("summary") or it.get("content") or "")[:400])
         dt = clean_xml_text(str(it.get("date") or now_iso))
-        rss_items.append(f"  <item><title>{html.escape(t)}</title><link>{html.escape(url)}</link><guid>{html.escape(url)}</guid><description>{html.escape(summary)}</description></item>")
+        rss_items.append(f"  <item><title>{html.escape(t)}</title><link>{html.escape(url)}</link><guid>{html.escape(url)}</guid><pubDate>{html.escape(dt)}</pubDate><description>{html.escape(summary)}</description></item>")
         atom_entries.append(f"  <entry><id>{html.escape(url)}</id><title>{html.escape(t)}</title><link href=\"{html.escape(url, quote=True)}\"/><updated>{html.escape(dt)}</updated><summary>{html.escape(summary)}</summary></entry>")
         jf_items.append({"id": url, "url": url, "title": t, "content_text": summary, "date_published": dt})
 

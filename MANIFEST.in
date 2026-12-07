@@ -1,4 +1,4 @@
-include modules.json LICENSE README.md README.zh-CN.md AGENTS.md
+include modules.json LICENSE README.md README.zh-CN.md AGENTS.md SECURITY.md CHANGELOG.md
 recursive-include packs *.json
 recursive-include public *
 recursive-include docs *.json

@@ -203,7 +203,13 @@ def fountain_to_fdx(fountain_text: str, *, title: str = "Untitled Script", out_p
 
 
 def fdx_to_fountain(fdx_xml: str) -> Dict[str, Any]:
-    root = ET.fromstring((fdx_xml or "").strip())
+    raw = (fdx_xml or "").strip()
+    if not raw or "<!ENTITY" in raw.upper():
+        raise ValueError("Invalid or disallowed FDX XML.")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid FDX XML: {exc}") from exc
     content = root.find("Content")
     if content is None:
         return {"ok": True, "element_count": 0, "fountain_text": ""}

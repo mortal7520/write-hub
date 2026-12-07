@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ..core.doc import clean_xml_text, strip_frontmatter
+from ..core.manifest import is_module_enabled
 
 EPUB_MIME = "application/epub+zip"
 _CSS = (
@@ -36,6 +37,7 @@ def _inline(text: str) -> str:
             out.append(f"<code>{_esc(p[1:-1])}</code>")
         else:
             s = _esc(p)
+            s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', s)
             s = re.sub(r"\*\*([^*\n]+)\*\*", r"<strong>\1</strong>", s)
             out.append(re.sub(r"\*([^*\n]+)\*", r"<em>\1</em>", s))
     return "".join(out)
@@ -84,6 +86,8 @@ def compile_epub3(
     out_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Compile Markdown or explicit chapter dicts into a spec-valid EPUB 3 archive."""
+    if not is_module_enabled("craft.epub3"):
+        return {"ok": False, "status": "module_detached", "module": "craft.epub3", "error": "craft.epub3 is detached"}
     ntitle = (title or "Untitled Book").strip()
     if chapters:
         ch_list = [(str(c.get("title") or f"Chapter {i}"), str(c.get("content") or "")) for i, c in enumerate(chapters, 1)]
@@ -112,11 +116,12 @@ def compile_epub3(
         man_items.append(f'<item id="{cid}" href="{fn}" media-type="application/xhtml+xml"/>')
         spine.append(f'<itemref idref="{cid}"/>')
         nav_li.append(f'<li><a href="{fn}">{_esc(ct)}</a></li>')
+        body_norm = re.sub(r"\A#\s+" + re.escape(ct) + r"\s*(?:\n|$)", "", body.strip())
         ch_files.append((
             f"OEBPS/{fn}",
             f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{_esc(language)}">\n'
             f'<head><title>{_esc(ct)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>\n'
-            f'<body><h1>{_esc(ct)}</h1>\n{_md_to_xhtml(body)}\n</body></html>\n',
+            f'<body><h1>{_esc(ct)}</h1>\n{_md_to_xhtml(body_norm)}\n</body></html>\n',
         ))
 
     nav = (

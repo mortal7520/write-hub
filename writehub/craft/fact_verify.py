@@ -255,7 +255,8 @@ def verify_claims(
         if use_local_llm and verdict == "UNVERIFIED" and combined_ev.strip():
             from ..engines.media_gpu import call_local_llm
             nli = call_local_llm(f"Evidence:\n{combined_ev[:3500]}\n\nClaim: {seg}\nRespond ONLY with SUPPORTED, CONTRADICTED, or UNVERIFIED.", system="Strict factual NLI judge.")
-            tok_v = str(nli.get("content") or "").strip().upper().split()[0] if nli.get("ok") and nli.get("content") else ""
+            raw_tok = str(nli.get("content") or "").strip().upper().split()[0] if nli.get("ok") and nli.get("content") else ""
+            tok_v = re.sub(r"[^A-Z]", "", raw_tok)
             if tok_v in ("SUPPORTED", "CONTRADICTED"):
                 verdict, reason, used_llm = tok_v, f"Verified via loopback local LLM NLI ({tok_v}).", True
         counts[verdict] += 1
@@ -308,6 +309,8 @@ def _eval_binding(kind: str, fp: Path, expr: str) -> str:
             vals = [float(str(r[col]).strip().rstrip("%")) for r in rows if r.get(col) not in (None, "")]
             if agg == "count":
                 return str(len(vals))
+            if not vals:
+                raise ValueError(f"CSV agg '{agg}' has 0 numeric values in column '{col}'.")
             if agg == "sum":
                 return f"{sum(vals):g}"
             if agg == "mean":
@@ -317,7 +320,10 @@ def _eval_binding(kind: str, fp: Path, expr: str) -> str:
             if agg == "max":
                 return f"{max(vals):g}"
             raise ValueError(f"Unsupported agg: {agg}")
-        return str(rows[int(params.get("row", "0"))][col]).strip()
+        row_i = int(params.get("row", "0"))
+        if row_i < 0 or row_i >= len(rows) or col not in rows[row_i]:
+            raise ValueError(f"CSV row/col not found: row={row_i}, col={col}")
+        return str(rows[row_i][col]).strip()
     if kind == "json":
         cur: Any = json.loads(fp.read_text(encoding="utf-8-sig"))
         for part in (p.strip() for p in expr.split(".") if p.strip()):
@@ -356,12 +362,19 @@ def compile_data_bound_prose(markdown_text: str, *, base_dir: Path, strict: bool
 
 def check_bound_prose_drift(rendered_text: str, bindings: Sequence[Mapping[str, Any]], *, base_dir: Path) -> Dict[str, Any]:
     """Verify live CSV/JSON/KV values still match compiled prose."""
+    if not bindings:
+        raise ValueError("check_bound_prose_drift requires at least 1 binding receipt.")
     root = Path(base_dir).resolve()
     drifts: List[Dict[str, Any]] = []
     for b in bindings:
-        fp = _resolve_confined(root, str(b["source_rel"]))
-        live = _eval_binding(str(b["kind"]), fp, str(b["expr"]))
-        old = str(b["value"])
+        try:
+            fp = _resolve_confined(root, str(b["source_rel"]))
+            live = _eval_binding(str(b["kind"]), fp, str(b["expr"]))
+        except (KeyError, IndexError, ValueError, FileNotFoundError) as exc:
+            err = f"Missing binding field: {exc}" if isinstance(exc, KeyError) else str(exc)
+            drifts.append({"code": "data-binding-eval-error", "severity": "blocking", "source_rel": str(b.get("source_rel", "")), "error": err})
+            continue
+        old = str(b.get("value", ""))
         if live != old:
             drifts.append({"code": "data-binding-value-drift", "severity": "blocking", "source_rel": b["source_rel"], "bound": old, "live": live})
         elif old and old not in rendered_text:
@@ -371,6 +384,8 @@ def check_bound_prose_drift(rendered_text: str, bindings: Sequence[Mapping[str, 
 
 def audit_summary_disagreement(source_text: str, summaries: Sequence[str]) -> Dict[str, Any]:
     """Multi-compressor disagreement audit (arXiv:2606.29251): detect caveat drops or conflicting verdicts across >=2 summaries."""
+    if len(summaries) < 2:
+        return {"ok": False, "passed": False, "summaries_checked": len(summaries), "decision_flip": False, "caveat_dropped_indices": [], "reports": [], "error": "Require >= 2 summaries for disagreement audit."}
     src_caveats = [m.group(0) for m in _CAVEAT_RE.finditer(source_text or "")]
     reports = [verify_claims(s, source_text) for s in summaries]
     dropped = [i for i, s in enumerate(summaries) if src_caveats and not _CAVEAT_RE.search(s or "")]

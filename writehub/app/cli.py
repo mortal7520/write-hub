@@ -17,7 +17,17 @@ from ..engines.lint_oss import spawn_harper_ls
 from .hooks import build_hud, emit_hook_cli
 from .http_server import serve_http
 from .mcp_server import run_mcp_stdio
-from .service import WriteHubService
+from .service import EDITORIAL_ACTIONS, FACT_ACTIONS, GPU_ACTIONS, KB_ACTIONS, NARRATIVE_ACTIONS, PUBLISH_FORMATS, WriteHubService
+
+
+def _load_json_arg(raw: str) -> Any:
+    s = (raw or "").strip()
+    if not s:
+        return None
+    p = Path(s)
+    if p.is_file():
+        return json.loads(p.read_text(encoding="utf-8-sig"))
+    return json.loads(s)
 
 
 def _read_text(text_arg: Optional[str], file_arg: Optional[str]) -> str:
@@ -48,17 +58,17 @@ def _build_parser() -> argparse.ArgumentParser:
         p.add_argument("--domain", "-d", default="everyday_bilingual")
         p.add_argument("--json", action="store_true", default=True)
 
-    p = sub.add_parser("lint"); _add_io(p); p.add_argument("--no-oss", action="store_true"); p.add_argument("--links", action="store_true"); p.add_argument("--sarif", action="store_true"); p.add_argument("--rdjsonl", action="store_true")
-    p = sub.add_parser("polish"); _add_io(p); p.add_argument("--mode", default="balanced")
-    p = sub.add_parser("audit"); _add_io(p); p.add_argument("--evidence", default=""); p.add_argument("--bib", default=""); p.add_argument("--oss", action="store_true"); p.add_argument("--links", action="store_true"); p.add_argument("--live-cite", action="store_true"); p.add_argument("--sarif", action="store_true")
-    p = sub.add_parser("fact"); p.add_argument("action", choices=["verify", "cite", "load_retractions", "bind", "drift", "disagreement"]); _add_io(p); p.add_argument("--evidence", default=""); p.add_argument("--base-dir", default="."); p.add_argument("--live-cite", action="store_true"); p.add_argument("--csv-path", default="")
-    p = sub.add_parser("editorial"); p.add_argument("action", choices=["playbook", "de_spin", "hostile", "eq_slop", "prewrite"]); _add_io(p); p.add_argument("--playbook", default="amazon_prfaq"); p.add_argument("--persona", default="reviewer2"); p.add_argument("--target-words", type=int, default=3000)
-    p = sub.add_parser("narrative"); p.add_argument("action", choices=["golden3", "lorebook", "world_state", "char_card", "ink", "fountain_to_fdx", "fdx_to_fountain", "arc_plan"]); _add_io(p); p.add_argument("--platform", default="qidian"); p.add_argument("--chapter", type=int, default=1); p.add_argument("--name", default="Character")
+    p = sub.add_parser("lint"); _add_io(p); p.add_argument("--no-oss", action="store_true"); p.add_argument("--links", action="store_true"); p.add_argument("--online-links", action="store_true"); p.add_argument("--sarif", action="store_true"); p.add_argument("--rdjsonl", action="store_true"); p.add_argument("--project-dir", default="")
+    p = sub.add_parser("polish"); _add_io(p); p.add_argument("--mode", default="balanced"); p.add_argument("--no-oss", action="store_true"); p.add_argument("--project-dir", default="")
+    p = sub.add_parser("audit"); _add_io(p); p.add_argument("--evidence", default=""); p.add_argument("--bib", default=""); p.add_argument("--oss", action="store_true"); p.add_argument("--links", action="store_true"); p.add_argument("--live-cite", action="store_true"); p.add_argument("--sarif", action="store_true"); p.add_argument("--rdjsonl", action="store_true"); p.add_argument("--project-dir", default="")
+    p = sub.add_parser("fact"); p.add_argument("action", choices=list(FACT_ACTIONS)); _add_io(p); p.add_argument("--evidence", default=""); p.add_argument("--base-dir", default="."); p.add_argument("--live-cite", action="store_true"); p.add_argument("--local-llm", action="store_true"); p.add_argument("--csv-path", default=""); p.add_argument("--bindings", default=""); p.add_argument("--summaries", default="")
+    p = sub.add_parser("editorial"); p.add_argument("action", choices=list(EDITORIAL_ACTIONS)); _add_io(p); p.add_argument("--playbook", default="amazon_prfaq"); p.add_argument("--persona", default="reviewer2"); p.add_argument("--target-words", type=int, default=3000); p.add_argument("--draft-b", default=""); p.add_argument("--evidence", default=""); p.add_argument("--local-llm", action="store_true")
+    p = sub.add_parser("narrative"); p.add_argument("action", choices=list(NARRATIVE_ACTIONS)); _add_io(p); p.add_argument("--platform", default="qidian"); p.add_argument("--chapter", type=int, default=1); p.add_argument("--name", default="Character"); p.add_argument("--pov", default=""); p.add_argument("--before", default="")
     p = sub.add_parser("capture"); p.add_argument("source"); p.add_argument("--kind", default="auto"); p.add_argument("--title", default=""); p.add_argument("--kb-dir", default=""); p.add_argument("--live", action="store_true"); p.add_argument("--json", action="store_true", default=True)
-    p = sub.add_parser("kb"); p.add_argument("action", choices=["query", "ingest", "reindex", "lint", "graph", "expand", "anchors", "bundle", "drift"]); p.add_argument("--query", default=""); p.add_argument("--title", default=""); p.add_argument("--text", default=""); p.add_argument("--kb-dir", default=""); p.add_argument("--json", action="store_true", default=True)
-    p = sub.add_parser("publish"); p.add_argument("format", choices=["typst_pdf", "typst_svg", "weavon_docx", "weavon_epub", "weavon_pdf", "weavon_latex", "weavon_html", "weavon_audit", "tylax_t2l", "tylax_l2t", "typlite", "zhconv", "marp_html", "marp_pptx", "marp_pdf", "wenyan", "afterwriting", "docx", "redline_docx", "epub3", "origin_proof", "views", "svg_card", "svg_png", "resvg", "storyboard", "feeds", "critic_diff", "critic_apply"]); _add_io(p); p.add_argument("--title", default="Document"); p.add_argument("--out", default=""); p.add_argument("--theme", default="default"); p.add_argument("--variant", default="zh-TW"); p.add_argument("--revised", default=None)
+    p = sub.add_parser("kb"); p.add_argument("action", choices=list(KB_ACTIONS)); p.add_argument("--query", default=""); p.add_argument("--title", default=""); p.add_argument("--text", default=""); p.add_argument("--file", "-f", default=None); p.add_argument("--kb-dir", default=""); p.add_argument("--repo-dir", default=""); p.add_argument("--use-qmd", action="store_true"); p.add_argument("--stale-days", type=int, default=90); p.add_argument("--json", action="store_true", default=True)
+    p = sub.add_parser("publish"); p.add_argument("format", choices=list(PUBLISH_FORMATS)); _add_io(p); p.add_argument("--title", default="Document"); p.add_argument("--out", default=""); p.add_argument("--out-png", default=""); p.add_argument("--theme", default="default"); p.add_argument("--template", default=""); p.add_argument("--style", default="memo"); p.add_argument("--variant", default="zh-TW"); p.add_argument("--revised", default=None); p.add_argument("--bib", default=""); p.add_argument("--bib-style", default="gb-7714-2015-numeric"); p.add_argument("--data-json", default=""); p.add_argument("--use-weavon", action="store_true"); p.add_argument("--reject", action="store_true")
     p = sub.add_parser("draftbox"); p.add_argument("target"); _add_io(p); p.add_argument("--title", default="Draft"); p.add_argument("--out-dir", default=""); p.add_argument("--execute-local", action="store_true")
-    p = sub.add_parser("gpu"); p.add_argument("action", choices=["perplexity", "local_llm", "read_aloud", "pareto", "av_timeline"]); _add_io(p); p.add_argument("--out-dir", default=""); p.add_argument("--execute-ffmpeg", action="store_true")
+    p = sub.add_parser("gpu"); p.add_argument("action", choices=list(GPU_ACTIONS)); _add_io(p); p.add_argument("--out-dir", default=""); p.add_argument("--out-wav", default=""); p.add_argument("--candidates", default=""); p.add_argument("--execute-ffmpeg", action="store_true"); p.add_argument("--execute-tts", action="store_true")
 
     pm = sub.add_parser("module")
     pm.add_argument("action", choices=["list", "verify", "enable", "disable", "swap", "doctor"])
@@ -111,12 +121,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _emit(res); return 0 if res["passed"] else 1
 
     svc = WriteHubService(with_store=a.cmd not in ("bench", "manuscript"))
+    try:
+        return _dispatch_cli(a, svc)
+    except (OSError, ValueError, KeyError, PermissionError) as exc:
+        _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        return 1
+
+
+def _dispatch_cli(a: argparse.Namespace, svc: WriteHubService) -> int:
     if a.cmd == "bench":
         res = svc.bench(a.iterations); _emit(res); return 0 if res["passed"] else 1
     if a.cmd == "manuscript":
         res = svc.manuscript_audit(Path(a.path), a.domain); _emit(res); return 0 if res["passed"] else 1
     if a.cmd == "module":
-        if a.action in ("list", "verify"):
+        if a.action == "list":
+            res = verify_modules()
+            _emit({"ok": res["passed"], "version": res["version"], "modules": [{"id": m["id"], "status": m["status"]} for m in res["modules"]], "slots": {k: v["provider"] for k, v in res["slots"].items()}})
+            return 0
+        if a.action == "verify":
             res = verify_modules(); _emit(res); return 0 if res["passed"] else 1
         if a.action == "doctor":
             res = svc.doctor(); _emit(res); return 0 if res["ok"] else 1
@@ -127,33 +149,50 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if a.action == "swap":
             _emit(swap_slot_provider(a.target, a.value)); return 0
     if a.cmd == "lint":
-        res = svc.lint(_read_text(a.text, a.file), a.domain, use_oss=not a.no_oss, check_links=a.links, sarif=a.sarif, rdjsonl=a.rdjsonl)
+        pdir = Path(a.project_dir) if a.project_dir else None
+        res = svc.lint(_read_text(a.text, a.file), a.domain, use_oss=not a.no_oss, check_links=a.links, online_links=a.online_links, sarif=a.sarif, rdjsonl=a.rdjsonl, project_dir=pdir)
         _emit(res["sarif"] if a.sarif else (res["rdjsonl"] if a.rdjsonl else res), as_json=not a.rdjsonl); return 0 if res["passed"] else 1
     if a.cmd == "polish":
-        res = svc.polish(_read_text(a.text, a.file), a.domain, mode=a.mode); _emit(res); return 0 if res["ok"] else 1
+        pdir = Path(a.project_dir) if a.project_dir else None
+        res = svc.polish(_read_text(a.text, a.file), a.domain, mode=a.mode, use_oss=not a.no_oss, project_dir=pdir); _emit(res); return 0 if res["ok"] else 1
     if a.cmd == "audit":
-        res = svc.audit(_read_text(a.text, a.file), a.domain, evidence_text=a.evidence, bib_text=a.bib, verify_live_cite=a.live_cite, check_links=a.links, sarif=a.sarif, use_oss=a.oss); _emit(res["sarif"] if a.sarif else res); return 0 if res["passed"] else 1
+        pdir = Path(a.project_dir) if a.project_dir else None
+        res = svc.audit(_read_text(a.text, a.file), a.domain, evidence_text=a.evidence, bib_text=a.bib, verify_live_cite=a.live_cite, check_links=a.links, sarif=a.sarif, rdjsonl=a.rdjsonl, use_oss=a.oss, project_dir=pdir)
+        _emit(res["sarif"] if a.sarif else (res["rdjsonl"] if a.rdjsonl else res), as_json=not a.rdjsonl); return 0 if res["passed"] else 1
     if a.cmd == "fact":
         txt = _read_text(a.text, a.file)
         if a.action == "load_retractions" and not a.csv_path:
             _emit({"ok": False, "error": "--csv-path is required for load_retractions"}); return 1
-        res = svc.fact(a.action, text=txt, bib_text=txt, source_text=txt, rendered_text=txt, evidence_text=a.evidence, base_dir=a.base_dir, verify_live=a.live_cite, csv_path=a.csv_path); _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
+        bindings = _load_json_arg(a.bindings) if a.bindings else ()
+        summaries = _load_json_arg(a.summaries) if a.summaries else ()
+        res = svc.fact(a.action, text=txt, bib_text=txt, source_text=txt, rendered_text=txt, evidence_text=a.evidence, base_dir=a.base_dir, verify_live=a.live_cite, use_local_llm=a.local_llm, csv_path=a.csv_path, bindings=bindings, summaries=summaries)
+        _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
     if a.cmd == "editorial":
-        res = svc.editorial(a.action, text=_read_text(a.text, a.file), playbook=a.playbook, persona=a.persona, target_words=a.target_words); _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
+        txt = _read_text(a.text, a.file)
+        res = svc.editorial(a.action, text=txt, draft_a=txt, draft_b=a.draft_b, evidence_text=a.evidence, playbook=a.playbook, persona=a.persona, target_words=a.target_words, use_local_llm=a.local_llm)
+        _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
     if a.cmd == "narrative":
         txt = _read_text(a.text, a.file)
         chs = [c.strip() for c in txt.split("\n---\n") if c.strip()]
-        res = svc.narrative(a.action, text=txt, fdx_xml=txt, chapters=chs, platform=a.platform, current_chapter=a.chapter, name=a.name, description=txt); _emit(res); return 0 if res.get("ok") else 1
+        res = svc.narrative(a.action, text=txt, fdx_xml=txt, chapters=chs, platform=a.platform, current_chapter=a.chapter, chapter_num=a.chapter, pov_character=a.pov, before=a.before, after=txt, name=a.name, description=txt)
+        _emit(res); return 0 if res.get("passed", res.get("ok")) else 1
     if a.cmd == "capture":
         res = svc.capture(a.source, kb_dir=Path(a.kb_dir) if a.kb_dir else None, kind=a.kind, title=a.title, allow_live_tools=a.live); _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "kb":
-        res = svc.kb(a.action, kb_dir=a.kb_dir or None, query=a.query, title=a.title, content=a.text, text=a.text, anchors_markdown=a.text); _emit(res); return 0 if res.get("ok", True) else 1
+        txt = _read_text(a.text or None, a.file) if (a.file or a.text) else ""
+        res = svc.kb(a.action, kb_dir=a.kb_dir or None, repo_dir=a.repo_dir or None, query=a.query, title=a.title, content=txt, text=txt, anchors_markdown=txt, use_qmd=a.use_qmd, stale_days=a.stale_days)
+        _emit(res); return 0 if res.get("passed", res.get("ok", True)) else 1
     if a.cmd == "publish":
-        res = svc.publish(a.format, _read_text(a.text, a.file), title=a.title, out_path=a.out or None, theme=a.theme, variant=a.variant, revised_text=a.revised); _emit(res); return 0 if res.get("ok") else 1
+        tpl = a.template or (a.theme if a.format.startswith("typst") and a.theme != "default" else "default")
+        res = svc.publish(a.format, _read_text(a.text, a.file), title=a.title, out_path=a.out or None, out_png=a.out_png or None, theme=a.theme, template=tpl, style=a.style, variant=a.variant, revised_text=a.revised, bib_text=a.bib, bib_style=a.bib_style, data_json=a.data_json, use_weavon=a.use_weavon, accept=not a.reject)
+        _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "draftbox":
         res = svc.draftbox(a.title, _read_text(a.text, a.file), target=a.target, out_dir=a.out_dir or None, execute_local=a.execute_local); _emit(res); return 0 if res.get("ok") else 1
     if a.cmd == "gpu":
-        res = svc.gpu(a.action, text=_read_text(a.text, a.file), out_dir=a.out_dir or None, execute_ffmpeg=a.execute_ffmpeg); _emit(res); return 0 if res.get("ok") else 1
+        txt = _read_text(a.text, a.file)
+        cands = _load_json_arg(a.candidates) if a.candidates else ([c.strip() for c in txt.split("\n---\n") if c.strip()] if a.action == "pareto" else ())
+        res = svc.gpu(a.action, text=txt, domain_id=a.domain, candidates=cands, out_dir=a.out_dir or None, out_wav=a.out_wav or None, execute_ffmpeg=a.execute_ffmpeg, execute_tts=a.execute_tts)
+        _emit(res); return 0 if res.get("ok") else 1
     return 0
 
 

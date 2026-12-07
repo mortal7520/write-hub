@@ -39,7 +39,7 @@
     var end = start + (lines[ln - 1] ? lines[ln - 1].length : 0);
     editor.focus();
     editor.setSelectionRange(start, end);
-    editor.scrollTop = Math.max(0, (ln - 3) * 28);
+    editor.scrollTop = Math.max(0, (ln - 3) * 29.6);
   }
 
   function renderScenes() {
@@ -85,9 +85,10 @@
       var opts = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : { method: "GET" };
       var resp = await fetch(path, opts);
       var data = await resp.json();
-      if (!resp.ok || (data && data.ok === false && data.error)) {
+      if (!resp.ok || (data && (data.ok === false || data.error))) {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard("err", "Error (" + resp.status + ")", (data && data.error) || resp.statusText));
+        var hdr = "Error" + (resp.ok ? "" : " (" + resp.status + ")");
+        resultsHost.appendChild(window.WHPanels.makeCard("err", hdr, (data && (data.error || data.status)) || resp.statusText));
         return null;
       }
       return data;
@@ -113,6 +114,7 @@
             var pd = await pr.json();
             var sel = $("profileSelect");
             if (pd && Array.isArray(pd.profiles) && pd.profiles.length) {
+              var prevVal = sel.value || "everyday_bilingual";
               window.WHPanels.clear(sel);
               pd.profiles.forEach(function (item) {
                 var o = document.createElement("option");
@@ -120,6 +122,7 @@
                 o.textContent = item.label;
                 sel.appendChild(o);
               });
+              sel.value = pd.profiles.some(function (p) { return p.id === prevVal; }) ? prevVal : "everyday_bilingual";
             }
           }
           return;
@@ -135,8 +138,13 @@
     return String(name || "draft").replace(/[\\/:*?"<>|\r\n]+/g, "_").trim() || "draft";
   }
 
-  function showDiff(start, end, before, after, drift, allowLearn) {
-    state.pendingDiff = { start: start, end: end, before: before, after: after };
+  function activePolishMode() {
+    var m = document.body.getAttribute("data-mode") || "spar";
+    return m === "draft" ? "subtle" : (m === "polish" ? "full" : "balanced");
+  }
+
+  function showDiff(start, end, before, after, drift, allowLearn, snapshot) {
+    state.pendingDiff = { start: start, end: end, before: before, after: after, snapshot: snapshot !== undefined ? snapshot : editor.value };
     $("diffBefore").textContent = before;
     $("diffAfter").textContent = after;
     $("learnDiffBtn").disabled = allowLearn === false;
@@ -158,13 +166,18 @@
   }
 
   function downloadBase64(b64, filename, mime) {
-    var bin = atob(b64);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-    var a = document.createElement("a");
-    a.href = url; a.download = safeFileName(filename); a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    try {
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      var a = document.createElement("a");
+      a.href = url; a.download = safeFileName(filename); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (_e) {
+      window.WHPanels.clear(resultsHost);
+      resultsHost.appendChild(window.WHPanels.makeCard("err", "Download Failed", "Invalid base64 payload."));
+    }
   }
 
   async function refreshCipherRules() {
@@ -195,38 +208,55 @@
       }
     } else if (act === "polish") {
       var s = editor.selectionStart, e = editor.selectionEnd;
+      var snap = text;
       var target = e > s ? text.slice(s, e) : text;
-      var pr = await api("/api/polish", { text: target, domain_id: dom, mode: "balanced" });
+      var pr = await api("/api/polish", { text: target, domain_id: dom, mode: activePolishMode() });
       if (pr && pr.ok) {
-        if (pr.changed) showDiff(e > s ? s : 0, e > s ? e : text.length, target, pr.polished_text, pr.stylometric_drift);
+        if (editor.value !== snap) {
+          window.WHPanels.clear(resultsHost);
+          resultsHost.appendChild(window.WHPanels.makeCard("warn", "Editor Changed", "Draft changed during polish; run Polish again."));
+        } else if (pr.changed) showDiff(e > s ? s : 0, e > s ? e : text.length, target, pr.polished_text, pr.stylometric_drift, true, snap);
         else { window.WHPanels.clear(resultsHost); resultsHost.appendChild(window.WHPanels.makeCard("ok", "Already Clean", "No polish edits needed (idempotent).")); }
       }
     } else if (act === "fact") {
       var fr = await api("/api/fact", { action: "verify", text: text, evidence_text: $("evidenceInput").value });
-      if (fr) window.WHPanels.renderFact(resultsHost, fr, jumpToLine);
+      if (fr && fr.status === "module_detached") {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.fact_verify is currently disabled."));
+      } else if (fr) window.WHPanels.renderFact(resultsHost, fr, jumpToLine);
     } else if (act === "cite") {
       var srcBib = $("evidenceInput").value.trim() || text;
       var cr = await api("/api/fact", { action: "cite", bib_text: srcBib, verify_live: true });
       if (cr) window.WHPanels.renderCite(resultsHost, cr);
     } else if (act === "eq_slop") {
       var eq = await api("/api/editorial", { action: "eq_slop", text: text });
-      if (eq) {
+      if (eq && eq.status === "module_detached") {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.editorial is currently disabled."));
+      } else if (eq) {
         window.WHPanels.clear(resultsHost);
         resultsHost.appendChild(window.WHPanels.makeCard(eq.passed ? "ok" : "warn", "EQ-Bench v3 Anti-Slop", eq.passed ? "No AI-slop closer/purple-prose tells found." : (eq.findings || []).map(function (f) { return "- [" + f.code + "] " + f.message; }).join("\n")));
       }
     } else if (act === "read_aloud") {
       var ra = await api("/api/gpu", { action: "read_aloud", text: text });
-      if (ra) {
+      if (ra && ra.status === "module_detached") {
         window.WHPanels.clear(resultsHost);
-        resultsHost.appendChild(window.WHPanels.makeCard(ra.passed ? "ok" : "warn", "Read-Aloud Cadence Proof", ra.passed ? "Breath cadence is crisp across all sentences." : (ra.breath_flags_count + " run-on sentence(s) detected (click to jump).")));
+        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "engines.media_gpu is currently disabled."));
+      } else if (ra) {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard(ra.passed ? "ok" : "warn", "Read-Aloud Cadence Proof", ra.passed ? "Breath cadence is crisp across all sentences." : ((ra.breath_flags_count || 0) + " run-on sentence(s) detected (click to jump).")));
         (ra.breath_flags || []).forEach(function (bf) {
           resultsHost.appendChild(window.WHPanels.makeCard("warn", "Line " + bf.line, bf.message + "\n" + bf.excerpt, null, function () { jumpToLine(bf.line); }));
         });
       }
     } else if (act === "playbook") {
-      var pb = dom === "legal_patent" ? "legal_playbook" : (dom === "business_memo" ? "amazon_prfaq" : "controlled_explosion");
+      var pbMap = { legal_patent: "legal_playbook", business_memo: "amazon_prfaq", technical_doc: "pm_scope_lock", launch_marketing: "mckinsey_ghost_deck" };
+      var pb = pbMap[dom] || "controlled_explosion";
       var er = await api("/api/editorial", { action: "playbook", playbook: pb, text: text });
-      if (er) {
+      if (er && er.status === "module_detached") {
+        window.WHPanels.clear(resultsHost);
+        resultsHost.appendChild(window.WHPanels.makeCard("warn", "Module Detached", "craft.editorial is currently disabled."));
+      } else if (er) {
         window.WHPanels.clear(resultsHost);
         resultsHost.appendChild(window.WHPanels.makeCard(er.passed ? "ok" : "warn", "Playbook: " + pb, er.passed ? "Passed all checks." : (er.findings || []).map(function (f) { return "- " + f.message; }).join("\n")));
       }
@@ -245,14 +275,15 @@
   async function handlePublish(fmt) {
     var payload = { format: fmt, text: editor.value, title: titleInput.value || "Document" };
     if (fmt === "redline_docx") {
-      var pol = await api("/api/polish", { text: editor.value, domain_id: $("profileSelect").value, mode: "balanced" });
+      var pol = await api("/api/polish", { text: editor.value, domain_id: $("profileSelect").value, mode: activePolishMode() });
       if (pol && pol.ok) payload.revised_text = pol.polished_text;
     }
     var res = await api("/api/publish", payload);
     if (!res) return;
     window.WHPanels.clear(resultsHost);
-    if (fmt === "zhconv" && res.text) {
-      showDiff(0, editor.value.length, editor.value, res.text, null, false);
+    if (fmt === "zhconv") {
+      if (res.changed && res.text) showDiff(0, editor.value.length, editor.value, res.text, null, false, editor.value);
+      else resultsHost.appendChild(window.WHPanels.makeCard("ok", "zhconv", "No Simplified/Traditional conversion changes needed."));
       return;
     }
     if ((fmt === "wenyan" || fmt === "marp_html") && res.html) {
@@ -264,7 +295,7 @@
     }
     var b64 = res.content_base64 || res.docx_base64 || res.epub_base64 || res.pdf_base64 || res.png_base64 || "";
     var extMap = {
-      typst_pdf: [".pdf", "application/pdf"], weavon_pdf: [".pdf", "application/pdf"],
+      typst_pdf: [".pdf", "application/pdf"], typst_svg: [".svg", "image/svg+xml"], weavon_pdf: [".pdf", "application/pdf"],
       weavon_docx: [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
       marp_pptx: [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
       redline_docx: ["-redline.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -273,7 +304,9 @@
     var actions = [];
     if (b64 && extMap[fmt]) actions.push({ label: "Download File", onClick: function () { downloadBase64(b64, (titleInput.value || "draft") + extMap[fmt][0], extMap[fmt][1]); } });
     if (res.html) actions.push({ label: "Copy HTML", onClick: function () { if (navigator.clipboard) navigator.clipboard.writeText(res.html); } });
-    resultsHost.appendChild(window.WHPanels.makeCard("ok", "Publish Ready: " + fmt, "Engine: " + (res.engine || fmt) + " | Bytes: " + (res.byte_length || 0), actions));
+    var tone = (res.status === "source_only" || res.compiled === false) ? "warn" : "ok";
+    var detail = "Engine: " + (res.engine || fmt) + " | Status: " + (res.status || "ok") + " | Bytes: " + (res.byte_length || 0);
+    resultsHost.appendChild(window.WHPanels.makeCard(tone, (tone === "ok" ? "Publish Ready: " : "Source Only: ") + fmt, detail, actions));
   }
 
   document.querySelectorAll("[data-set-mode]").forEach(function (btn) {
@@ -321,6 +354,7 @@
   $("acceptDiffBtn").addEventListener("click", function () {
     if (!state.pendingDiff) return;
     var d = state.pendingDiff;
+    if (editor.value !== d.snapshot) { closeDiff(); return; }
     editor.value = editor.value.slice(0, d.start) + d.after + editor.value.slice(d.end);
     saveScenes();
     closeDiff();
@@ -328,9 +362,12 @@
   $("learnDiffBtn").addEventListener("click", async function () {
     if (!state.pendingDiff) return;
     var d = state.pendingDiff;
+    if (editor.value !== d.snapshot) { closeDiff(); return; }
+    var lr = await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value });
+    if (!lr) return;
+    if (editor.value !== d.snapshot) { closeDiff(); return; }
     editor.value = editor.value.slice(0, d.start) + d.after + editor.value.slice(d.end);
     saveScenes();
-    await api("/api/diff-rules/learn", { before: d.before, after: d.after, domain_id: $("profileSelect").value });
     closeDiff();
     if (!cipherDrawer.classList.contains("hidden")) refreshCipherRules();
   });

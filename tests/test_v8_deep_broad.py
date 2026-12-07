@@ -200,6 +200,111 @@ class TestV8DeepAndBroad(unittest.TestCase):
             wd = diff_weavon("Old latency was 48ms.", "New latency is 2.4ms.", to_fmt="docx")
             self.assertTrue(wd["ok"] and wd["byte_length"] > 500)
 
+    def test_cross_family_adversarial_regressions(self) -> None:
+        import http.client
+        import threading
+        from writehub.app.http_server import _FORBIDDEN_HTTP_KEYS, create_http_server
+        from writehub.app.mcp_server import HTTP_FORBIDDEN_ARGS
+        from writehub.core.arch_audit import run_arch_audit
+        from writehub.core.manifest import temporary_disabled_modules
+        from writehub.core.sanitize import audit_repo_sanitization
+        from writehub.craft.cn_lint import lint_cn_and_vertical
+        from writehub.craft.cn_polish import polish_text
+        from writehub.craft.editorial import run_editorial_playbook
+        from writehub.craft.epub3 import compile_epub3
+        from writehub.craft.fact_verify import audit_summary_disagreement, check_bound_prose_drift
+        from writehub.craft.redline_docx import build_docx
+        from writehub.engines.draftbox import prepare_draftbox
+        from writehub.engines.kb import expand_partials
+        from writehub.engines.publish_oss import markdown_to_typst
+
+        # C1: diamond include bomb blocked by depth/budget
+        with tempfile.TemporaryDirectory() as td:
+            k = Path(td)
+            (k / "p").mkdir()
+            for i in range(10):
+                (k / "p" / f"l{i}.md").write_text(f"{{{{include:p/l{i+1}.md}}}}\n{{{{include:p/l{i+1}.md}}}}", encoding="utf-8")
+            (k / "p" / "l10.md").write_text("X" * 200, encoding="utf-8")
+            self.assertFalse(expand_partials("{{include:p/l0.md}}", k)["ok"])
+            # H7: slug collision disambiguates instead of overwriting
+            a = ingest_note(k, title="Weekly Report: Q3", content="FIRST v1")
+            b = ingest_note(k, title="weekly report  q3", content="SECOND v2")
+            self.assertNotEqual(a["path"], b["path"])
+            # H3: concurrent origin_trail has zero forked GENESIS
+            st = WriteHubStore(k / "t.db")
+            ths = [threading.Thread(target=st.append_trail_event, args=("doc1", f"e{i}")) for i in range(6)]
+            for t in ths: t.start()
+            for t in ths: t.join()
+            tr = st.get_trail("doc1")
+            self.assertEqual(len(tr), 6)
+            self.assertEqual(sum(1 for e in tr if e["prev_hash"] == "GENESIS"), 1)
+            # H4: large audit summary stays valid JSON
+            st.record_audit_run("d", True, 0, {"big": "x" * 4000})
+            with st._connect() as c:
+                json.loads(c.execute("SELECT summary_json FROM wh_audit_runs ORDER BY id DESC LIMIT 1").fetchone()[0])
+            # H11: arch-audit on external empty dir does not emit 29 false missing-module errors
+            self.assertTrue(run_arch_audit(k, strict=True)["passed"])
+            # H13/H14: sanitize multi-match + WSL mount path
+            leak = k / "leak.md"
+            leak.write_text("one /ho" + "me/alice/a and /ho" + "me/bob/b and /m" + "nt/d/secret/file\n", encoding="utf-8")
+            san = audit_repo_sanitization(k, strict=True)
+            self.assertFalse(san["passed"])
+            self.assertGreaterEqual(san["findings_count"], 3)
+            # C-2: svg_png NEVER writes SVG bytes into a .png path
+            png_out = k / "card.png"
+            res_p = WriteHubService(with_store=False).publish("svg_png", "Hello", title="T", out_path=str(png_out))
+            if png_out.is_file():
+                self.assertTrue(png_out.read_bytes().startswith(b"\x89PNG"))
+            else:
+                self.assertFalse(res_p["ok"])
+
+        # C2: ReDoS custom regex rejected
+        with self.assertRaises(ValueError):
+            run_editorial_playbook("a" * 26 + "b", "legal_playbook", spec={"rules": [{"clause": "x", "red": ["(a+)+$"]}]})
+        # H1/H12: BOM frontmatter preserved & standalone writehub-disable works
+        bom_md = "\ufeff---\ntitle: 季度报告V8\n---\n\n本季度营收增长20%。\n"
+        pol = polish_text(bom_md, use_oss=False)
+        self.assertIn("title: 季度报告V8", pol["polished_text"])
+        self.assertEqual(lint_cn_and_vertical("<!-- writehub-disable cn-ai-filler -->\n值得注意的是X。\n")["findings"], [])
+        # H6/M6: Typst keeps second H1 & lone surrogates don't crash DOCX/EPUB
+        self.assertIn("Chapter Two", markdown_to_typst("# T\n\nIntro.\n\n# Chapter Two\n\nBody.", title="T"))
+        self.assertTrue(build_docx("bad \ud800 char", title="S")["ok"])
+        self.assertTrue(compile_epub3("bad \ud800 char", title="S")["ok"])
+        # H8/H9: BibTeX trailing comment keeps last entry & offline uncached DOI != fabricated_doi
+        bib = "@article{a, doi={10.1000/a}}\n@article{b, doi={10.1000/b}}\n% trailing comment\n"
+        rep_b = verify_bibliography(bib, verify_live=False)
+        self.assertEqual(rep_b["entries_count"], 2)
+        self.assertEqual(rep_b["entries"][1]["verdict"], "unverified_offline")
+        # C-4: non-vacuous fact drift & disagreement
+        with self.assertRaises(ValueError):
+            check_bound_prose_drift("text", (), base_dir=Path("."))
+        self.assertFalse(audit_summary_disagreement("src", ["only one"])["passed"])
+        # R2-H1: module detachment enforced across kb/draftbox/epub3/docx
+        with temporary_disabled_modules(("engines.kb", "engines.draftbox", "craft.epub3", "craft.redline_docx")):
+            self.assertEqual(prepare_draftbox("T", "B")["status"], "module_detached")
+            self.assertEqual(compile_epub3("B")["status"], "module_detached")
+            self.assertEqual(build_docx("B")["status"], "module_detached")
+        # R2-H14: HTTP security headers, 403/415/404/503 & shared forbidden keys
+        self.assertEqual(_FORBIDDEN_HTTP_KEYS, HTTP_FORBIDDEN_ARGS)
+        srv = create_http_server("127.0.0.1", 0, with_store=False)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=4)
+            c.request("GET", "/../pyproject.toml")
+            r1 = c.getresponse(); r1.read()
+            self.assertEqual(r1.status, 404)
+            self.assertIn("object-src 'none'", r1.getheader("Content-Security-Policy") or "")
+            c.request("POST", "/api/lint", body='{"text":"x"}', headers={"Content-Type": "text/plain"})
+            r2 = c.getresponse(); r2.read()
+            self.assertEqual(r2.status, 415)
+            c.request("POST", "/api/diff-rules/toggle", body='{"rule_key":"k"}', headers={"Content-Type": "application/json"})
+            r3 = c.getresponse(); r3.read()
+            self.assertEqual(r3.status, 503)
+            c.close()
+        finally:
+            srv.shutdown(); srv.server_close(); th.join(timeout=2.0)
+
 
 if __name__ == "__main__":
     unittest.main()

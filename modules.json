@@ -1,7 +1,7 @@
 {
   "schema_version": "8.0",
   "project": "write-hub",
-  "version": "8.0.0",
+  "version": "8.0.1",
   "license": "MIT",
   "spec_vs_status_note": "Declarative spec only. Live probes, binary paths, and timestamps are emitted out-of-tree under WRITEHUB_HOME/data/status/.",
   "slots": {

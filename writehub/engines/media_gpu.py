@@ -196,7 +196,8 @@ def pareto_rank_candidates(
     best = frontier[0] if frontier else pool[0]
     return {
         "ok": True,
-        "fcp_gating_applied": True,
+        "fcp_gating_applied": bool(lint_fn is not None or base_nums),
+        "all_candidates_failed_gate": not any(e["gate_passed"] for e in evaluated),
         "pairwise_cycle_detected": has_cycle,
         "recommended_index": best["index"],
         "recommended_label": best["label"],
@@ -248,9 +249,17 @@ def build_av_timeline(
         cur_t = t1
         segments.append({"id": f"SEG-{len(segments) + 1:03d}", "section": cur_h, "spoken_text": spoken, "start_sec": t0, "end_sec": t1, "duration_sec": dur})
 
-    srt = "\n".join(f"{i}\n{_fmt_srt(s['start_sec'])} --> {_fmt_srt(s['end_sec'])}\n{s['spoken_text']}\n" for i, s in enumerate(segments, 1))
-    ass_hdr = "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[Events]\nFormat: Layer, Start, End, Style, Text\n"
-    ass = ass_hdr + "\n".join(f"Dialogue: 0,{_fmt_ass(s['start_sec'])},{_fmt_ass(s['end_sec'])},Default,{s['spoken_text'].replace(chr(10), ' ')}" for s in segments) + "\n"
+    srt = "\n".join(f"{i}\n{_fmt_srt(s['start_sec'])} --> {_fmt_srt(s['end_sec'])}\n{s['spoken_text'].replace('-->', '->')}\n" for i, s in enumerate(segments, 1))
+    ass_hdr = (
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n"
+        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, BackColour, Bold, Italic, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Arial,44,&H00FFFFFF,&H80000000,0,0,2,40,40,60,1\n\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Text\n"
+    )
+    ass = ass_hdr + "\n".join(
+        "Dialogue: 0," + _fmt_ass(s["start_sec"]) + "," + _fmt_ass(s["end_sec"]) + ",Default," + s["spoken_text"].replace("{", "(").replace("}", ")").replace("\n", " ")
+        for s in segments
+    ) + "\n"
 
     ffmpeg_bin = find_binary("ffmpeg")
     used_audio = audio_path
@@ -340,10 +349,12 @@ def read_aloud_proof(
     out_wav: Optional[Path] = None,
     execute_tts: bool = False,
 ) -> Dict[str, Any]:
-    """Ear-proofing cadence audit: flag breathless run-on sentences & optionally synthesize local SAPI WAV."""
-    clean = strip_frontmatter(text or "").strip()
+    """Ear-proofing cadence audit: flag breathless run-on sentences (exact source line coords) & optional SAPI WAV."""
+    ir = parse_document(text or "")
+    body_start_line = ir.offset_to_line(ir.body_start) if ir.body_start > 0 else 1
+    clean = ir.body_text
     breath_flags: List[Dict[str, Any]] = []
-    for idx, ln in enumerate(clean.splitlines(), 1):
+    for idx, ln in enumerate(clean.splitlines(), body_start_line):
         for sent in re.split(r"(?<=[。！？!?])|(?<=\.)\s+", ln.strip()):
             s = sent.strip()
             if not s or s.startswith(("```", "#")):

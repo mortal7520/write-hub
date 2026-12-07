@@ -33,11 +33,14 @@
 
   function renderLint(host, data, onJumpLine) {
     clear(host);
-    var tone = data.passed ? "ok" : (data.blocking_count > 0 ? "err" : "warn");
     var oss = data.oss_english || {};
-    var lk = data.link_check ? (" | Links: " + (data.link_check.errors_count || 0) + " broken") : "";
+    var ossDegraded = oss.status === "unavailable";
+    var lkDegraded = data.link_check && data.link_check.status !== "ok";
+    var tone = !data.passed ? (data.blocking_count > 0 ? "err" : "warn") : ((ossDegraded || lkDegraded) ? "warn" : "ok");
+    var lk = data.link_check ? (lkDegraded ? " | Links: unavailable" : (" | Links: " + (data.link_check.errors_count || 0) + " broken")) : "";
     var summary = "Blocking: " + (data.blocking_count || 0) + " | Review: " + (data.review_count || 0) + " | OSS: " + (oss.status || "skipped") + lk;
-    host.appendChild(makeCard(tone, data.passed ? "Lint Passed" : "Lint Findings (click to jump)", summary));
+    var title = !data.passed ? "Lint Findings (click to jump)" : (ossDegraded || lkDegraded ? "Lint Passed (Degraded OSS)" : "Lint Passed");
+    host.appendChild(makeCard(tone, title, summary));
     (data.findings || []).slice(0, 40).forEach(function (f) {
       var sev = f.severity === "blocking" ? "err" : (f.severity === "review_required" ? "warn" : "");
       var head = "[" + (f.engine || "rule") + "] " + (f.rule || "") + (f.line ? " (L" + f.line + ")" : "");
@@ -53,7 +56,8 @@
     host.appendChild(makeCard(data.passed ? "ok" : "err", data.passed ? "Claims Verified" : "Fact Conflicts Found", sum));
     (data.claims || []).slice(0, 25).forEach(function (cl) {
       var tone = cl.verdict === "SUPPORTED" ? "ok" : (cl.verdict === "CONTRADICTED" ? "err" : "warn");
-      host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason, null, (cl.line && onJumpLine) ? function () { onJumpLine(cl.line); } : null));
+      var ev = cl.evidence_quote ? ("\nEvidence (L" + (cl.evidence_line || 0) + "): " + cl.evidence_quote) : "";
+      host.appendChild(makeCard(tone, cl.verdict + " (L" + cl.line + ")", cl.claim + "\n" + cl.reason + ev, null, (cl.line && onJumpLine) ? function () { onJumpLine(cl.line); } : null));
     });
   }
 

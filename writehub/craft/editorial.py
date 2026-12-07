@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from ..core.doc import parse_document
+from ..core.doc import compile_safe_user_regex, parse_document
 from ..core.manifest import is_module_enabled
 
 _LEGAL_NEG_RE = re.compile(r"(?:不得|禁止|不承担|排除|非|无|\b(?:not|no|never|without|exclude[sd]?|shall\s+not|no\s+longer)\b)[^.;,。；，]{0,18}$", re.I)
@@ -103,7 +103,9 @@ def run_editorial_playbook(text: str, playbook: str, *, spec: Optional[Mapping[s
         return {"ok": True, "playbook": pb, "passed": not any(f["severity"] == "blocking" for f in fnds), "checklist": checks[:30], "findings": fnds}
 
     if pb == "legal_playbook":
-        rules = list((spec or {}).get("rules") or _LEGAL_RULES)
+        custom_rules = (spec or {}).get("rules")
+        rules = list(custom_rules or _LEGAL_RULES)
+        scan_src = src[:65536] if custom_rules else src
         triage, edits = [], []
         for r in rules:
             tier, span = "green", ""
@@ -111,8 +113,9 @@ def run_editorial_playbook(text: str, playbook: str, *, spec: Optional[Mapping[s
                 if tier != "green":
                     break
                 for pat in (r.get(key) or ()):
-                    for m in re.finditer(str(pat), src, re.I):
-                        win = src[max(0, m.start() - 24) : m.start()]
+                    rx = compile_safe_user_regex(str(pat), re.I) if custom_rules else re.compile(str(pat), re.I)
+                    for m in rx.finditer(scan_src):
+                        win = scan_src[max(0, m.start() - 24) : m.start()]
                         if _LEGAL_NEG_RE.search(win):
                             continue  # Negated clause (e.g. "shall NOT have unlimited liability")
                         tier, span = tk, m.group(0)

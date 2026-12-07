@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from ..core.manifest import load_local_resources, resolve_home_dir
+from ..core.manifest import is_module_enabled, load_local_resources, resolve_home_dir
 from ..core.store import WriteHubStore
 from .registry import find_binary, run_subprocess
 
@@ -42,15 +43,22 @@ def ingest_note(
     store: Optional[WriteHubStore] = None,
 ) -> Dict[str, Any]:
     """Write a plain Obsidian-compatible Markdown note, update index.md & index into SQLite FTS5."""
+    if not is_module_enabled("engines.kb"):
+        return {"ok": False, "status": "module_detached", "module": "engines.kb", "error": "engines.kb is detached"}
     root = Path(kb_dir).resolve()
     target_dir = (root / subdir).resolve()
     if root not in target_dir.parents and target_dir != root:
         raise ValueError("subdir escapes kb_dir")
     target_dir.mkdir(parents=True, exist_ok=True)
     slug = _slug(title)
-    note_path = target_dir / f"{slug}.md"
     now_iso = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sha = hashlib.sha256((content or "").encode("utf-8")).hexdigest()[:16]
+    note_path = target_dir / f"{slug}.md"
+    if note_path.is_file():
+        old_raw = note_path.read_text(encoding="utf-8", errors="replace")
+        if f"sha256: {sha}" not in old_raw:
+            slug = f"{slug}-{sha[:6]}"
+            note_path = target_dir / f"{slug}.md"
     clean_title = re.sub(r"[\r\n]+", " ", title or "Note").strip()
     clean_url = re.sub(r"[\r\n]+", " ", source_url or "").strip()
     tag_s = ", ".join(dict.fromkeys(re.sub(r"[\r\n]+", " ", str(t)).strip() for t in tags if str(t).strip()))
@@ -73,10 +81,12 @@ def ingest_note(
     note_path.write_text(body, encoding="utf-8", newline="\n")
     rel = note_path.relative_to(root).as_posix()
     idx_path = root / "index.md"
-    line = f"- [[{slug}]] (`{rel}`) - {title}"
+    line = f"- [[{slug}]] (`{rel}`) - {clean_title}"
     existing = idx_path.read_text(encoding="utf-8") if idx_path.is_file() else "# Knowledge Base Index\n\n"
-    if f"[[{slug}]]" not in existing:
-        idx_path.write_text(existing.rstrip() + "\n" + line + "\n", encoding="utf-8", newline="\n")
+    if f"- [[{slug}]] (" not in existing:
+        tmp_idx = root / f".index.{os.getpid()}.tmp"
+        tmp_idx.write_text(existing.rstrip() + "\n" + line + "\n", encoding="utf-8", newline="\n")
+        os.replace(tmp_idx, idx_path)
     if store is not None:
         store.upsert_kb_note(rel, slug, title, content or "", source_url=source_url, sha256=sha)
     return {"ok": True, "slug": slug, "path": str(note_path), "rel_path": rel, "sha256": sha}
@@ -106,6 +116,8 @@ def reindex_kb(kb_dir: Path, store: WriteHubStore) -> Dict[str, Any]:
 
 def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteHubStore] = None, use_qmd: bool = False) -> Dict[str, Any]:
     """Search KB via optional tobi/qmd hybrid search, SQLite FTS5, or bounded CJK+Latin scan."""
+    if not is_module_enabled("engines.kb"):
+        return {"ok": False, "status": "module_detached", "module": "engines.kb", "query": query, "hits": [], "error": "engines.kb is detached"}
     q_clean = (query or "").strip()
     if use_qmd and q_clean and not q_clean.startswith("-") and (qmd := find_binary("qmd")):
         res = run_subprocess([qmd, "search", "--json", "-n", str(max(1, int(limit))), "--", q_clean], timeout_sec=12.0)
@@ -149,6 +161,8 @@ def query_kb(kb_dir: Path, query: str, *, limit: int = 6, store: Optional[WriteH
 
 def lint_kb(kb_dir: Path) -> Dict[str, Any]:
     """Karpathy LLM-Wiki lint: broken [[wikilinks]], orphan notes & cross-note numeric contradictions."""
+    if not is_module_enabled("engines.kb"):
+        return {"ok": False, "status": "module_detached", "module": "engines.kb", "passed": True, "notes_count": 0, "issues": [], "error": "engines.kb is detached"}
     root = Path(kb_dir).resolve()
     if not root.is_dir():
         return {"ok": True, "passed": True, "notes_count": 0, "issues": []}
@@ -180,14 +194,23 @@ def lint_kb(kb_dir: Path) -> Dict[str, Any]:
     return {"ok": True, "passed": not any(i["severity"] == "blocking" for i in issues), "notes_count": len(files), "issues": issues}
 
 
-def expand_partials(text: str, kb_dir: Path, *, _seen: Optional[Set[Path]] = None) -> Dict[str, Any]:
-    """Antora-style single-source transclusion: expand {{include:partials/foo.md}} safely inside kb_dir."""
+def expand_partials(text: str, kb_dir: Path, *, _seen: Optional[Set[Path]] = None, _depth: int = 0, _budget: Optional[List[int]] = None) -> Dict[str, Any]:
+    """Antora-style single-source transclusion: expand {{include:partials/foo.md}} safely with depth<=8 & 2MiB budget."""
+    if not is_module_enabled("engines.kb"):
+        return {"ok": False, "status": "module_detached", "module": "engines.kb", "text": text or "", "included": [], "missing": [], "error": "engines.kb is detached"}
+    if _depth > 8:
+        return {"ok": False, "error": "Include depth exceeded maximum (8).", "text": text or "", "included": [], "missing": []}
     root = Path(kb_dir).resolve()
     seen = set(_seen or ())
+    budget = _budget if _budget is not None else [2 * 1024 * 1024]
     included: List[str] = []
     missing: List[str] = []
+    err_msg = ""
 
     def _sub(m: re.Match[str]) -> str:
+        nonlocal err_msg
+        if err_msg:
+            return m.group(0)
         rel = m.group(1).strip()
         cand = (root / rel).resolve()
         if root not in cand.parents or not cand.is_file():
@@ -196,9 +219,20 @@ def expand_partials(text: str, kb_dir: Path, *, _seen: Optional[Set[Path]] = Non
         if cand in seen:
             return m.group(0)
         included.append(cand.relative_to(root).as_posix())
-        return expand_partials(cand.read_text(encoding="utf-8", errors="replace").strip(), root, _seen=seen | {cand})["text"]
+        sub_res = expand_partials(cand.read_text(encoding="utf-8", errors="replace").strip(), root, _seen=seen | {cand}, _depth=_depth + 1, _budget=budget)
+        if sub_res.get("error"):
+            err_msg = str(sub_res["error"])
+            return m.group(0)
+        frag = str(sub_res["text"])
+        budget[0] -= len(frag)
+        if budget[0] < 0:
+            err_msg = "Include expansion exceeded 2 MiB safety budget."
+            return m.group(0)
+        return frag
 
     expanded = _INCLUDE_RE.sub(_sub, text or "")
+    if err_msg:
+        return {"ok": False, "error": err_msg, "text": "", "included": included, "missing": missing}
     return {"ok": not missing, "text": expanded, "included": included, "missing": missing}
 
 
@@ -258,7 +292,8 @@ def check_docs_drift(repo_dir: Path, *, glossary_pairs: Sequence[Tuple[str, str]
                 tok = m.group(1)
                 if "/" not in tok or tok.startswith(("http", "example/", "path/to/")):
                     continue
-                if not (root / tok).exists():
+                cand = (root / tok).resolve()
+                if (cand != root and root not in cand.parents) or not cand.exists():
                     issues.append({"code": "docs-stale-path", "severity": "review_required", "file": rel, "line": idx, "path": tok})
         low = txt.lower()
         for a, b in glossary_pairs:
@@ -274,6 +309,8 @@ def check_docs_drift(repo_dir: Path, *, glossary_pairs: Sequence[Tuple[str, str]
 
 def build_kb_graph(kb_dir: Path, *, stale_days: int = 90) -> Dict[str, Any]:
     """Build Karpathy LLM-Wiki knowledge graph: duplicate-stem-safe backlinks, hubs, orphans, stale notes & raw/."""
+    if not is_module_enabled("engines.kb"):
+        return {"ok": False, "status": "module_detached", "module": "engines.kb", "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}, "error": "engines.kb is detached"}
     root = Path(kb_dir).resolve()
     if not root.is_dir():
         return {"ok": True, "notes_count": 0, "hubs": [], "orphans": [], "stale_notes": [], "unlinked_raw": [], "backlinks": {}}

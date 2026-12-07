@@ -24,9 +24,6 @@ CREATE TABLE IF NOT EXISTS writing_memories (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
-CREATE VIRTUAL TABLE IF NOT EXISTS writing_memories_fts USING fts5(
-    slug, title, body, domain_id
-);
 CREATE TABLE IF NOT EXISTS wh_diff_rules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rule_key TEXT UNIQUE NOT NULL,
@@ -96,28 +93,38 @@ class WriteHubStore:
         self._init_schema()
 
     @contextlib.contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(str(self.db_path), timeout=5.0)
+    def _connect(self, *, write: bool = True) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path), timeout=15.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=15000;")
+        if write:
+            conn.execute("BEGIN IMMEDIATE")
         try:
             yield conn
-            conn.commit()
+            if write and conn.in_transaction:
+                conn.execute("COMMIT")
         except Exception:
-            conn.rollback()
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
             raise
         finally:
             conn.close()
 
     def _init_schema(self) -> None:
-        with self._connect() as conn:
+        conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
             conn.executescript(_SCHEMA_SQL)
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(writing_memories)").fetchall()}
             if "trust_tier" not in cols and cols:
                 conn.execute("ALTER TABLE writing_memories ADD COLUMN trust_tier TEXT NOT NULL DEFAULT 'draft'")
                 cols.add("trust_tier")
+            conn.commit()
             self._mem_cols = cols
+        finally:
+            conn.close()
 
     def _mem_col_names(self) -> tuple[str, str, str]:
         dom = "domain_id" if "domain_id" in self._mem_cols else "domain"
@@ -162,7 +169,7 @@ class WriteHubStore:
     def search_memories(self, query: str, *, limit: int = 8) -> List[Dict[str, Any]]:
         q = (query or "").strip()
         dom_c, body_c, _ = self._mem_col_names()
-        with self._connect() as conn:
+        with self._connect(write=False) as conn:
             if not q:
                 rows = conn.execute(
                     f"SELECT slug, {dom_c} AS domain, title, substr({body_c},1,240) AS excerpt, trust_tier, updated_at "
@@ -170,10 +177,11 @@ class WriteHubStore:
                     (max(1, int(limit)),),
                 ).fetchall()
                 return [dict(r) for r in rows]
-            like = f"%{q}%"
+            esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{esc}%"
             rows = conn.execute(
                 f"SELECT slug, {dom_c} AS domain, title, substr({body_c},1,240) AS excerpt, trust_tier, updated_at "
-                f"FROM writing_memories WHERE title LIKE ? OR {body_c} LIKE ? OR slug LIKE ? ORDER BY updated_at DESC LIMIT ?",
+                f"FROM writing_memories WHERE title LIKE ? ESCAPE '\\' OR {body_c} LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT ?",
                 (like, like, like, max(1, int(limit))),
             ).fetchall()
             return [dict(r) for r in rows]
@@ -204,7 +212,7 @@ class WriteHubStore:
         if not q:
             return []
         safe_q = " ".join(f'"{tok}"' for tok in q.replace('"', " ").split() if tok)
-        with self._connect() as conn:
+        with self._connect(write=False) as conn:
             try:
                 rows = conn.execute(
                     "SELECT n.rel_path, n.slug, n.title, substr(n.content,1,400) AS excerpt, n.source_url, n.sha256 "
@@ -241,7 +249,7 @@ class WriteHubStore:
         return {"ok": True, "rule_key": key, "before": before, "after": after, "domain": domain}
 
     def list_diff_rules(self, *, domain: str = "", include_disabled: bool = False) -> List[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._connect(write=False) as conn:
             sql = "SELECT rule_key, domain_id AS domain, before_pat, after_pat, rationale, enabled, hits, updated_at FROM wh_diff_rules"
             clauses: List[str] = []
             params: List[Any] = []
@@ -268,7 +276,7 @@ class WriteHubStore:
     def append_trail_event(self, doc_id: str, event_type: str, *, char_delta: int = 0, meta: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
         now = _now_iso()
         meta_s = json.dumps(dict(meta or {}), ensure_ascii=False, sort_keys=True)
-        with self._connect() as conn:
+        with self._connect(write=True) as conn:
             prev = conn.execute("SELECT event_hash FROM origin_trail WHERE doc_id = ? ORDER BY id DESC LIMIT 1", (doc_id,)).fetchone()
             prev_h = str(prev["event_hash"]) if prev else "GENESIS"
             ev_h = hashlib.sha256(f"{prev_h}|{doc_id}|{event_type}|{char_delta}|{meta_s}|{now}".encode("utf-8")).hexdigest()[:24]
@@ -279,7 +287,7 @@ class WriteHubStore:
         return {"ok": True, "doc_id": doc_id, "event_type": event_type, "prev_hash": prev_h, "event_hash": ev_h, "created_at": now}
 
     def get_trail(self, doc_id: str) -> List[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._connect(write=False) as conn:
             rows = conn.execute(
                 "SELECT event_type, char_delta, prev_hash, event_hash, meta_json, created_at FROM origin_trail WHERE doc_id=? ORDER BY id ASC",
                 (doc_id,),
@@ -287,17 +295,20 @@ class WriteHubStore:
             return [dict(r) for r in rows]
 
     def record_audit_run(self, domain: str, passed: bool, blocking_count: int, summary: Mapping[str, Any]) -> None:
+        raw_s = json.dumps(dict(summary), ensure_ascii=False)
+        if len(raw_s) > 2000:
+            raw_s = json.dumps({"truncated": True, "original_chars": len(raw_s), "head": raw_s[:1800]}, ensure_ascii=False)
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO wh_audit_runs(domain_id, passed, blocking_count, summary_json, created_at) VALUES (?,?,?,?,?)",
-                (domain, 1 if passed else 0, int(blocking_count), json.dumps(dict(summary), ensure_ascii=False)[:2000], _now_iso()),
+                (domain, 1 if passed else 0, int(blocking_count), raw_s, _now_iso()),
             )
 
     def get_cached_doi(self, doi: str, *, max_age_days: int = 30) -> Optional[Dict[str, Any]]:
         norm = (doi or "").strip().lower()
         if not norm:
             return None
-        with self._connect() as conn:
+        with self._connect(write=False) as conn:
             row = conn.execute(
                 "SELECT doi, title, year, retracted, pulled, notice_doi, source, checked_at FROM wh_cite_cache WHERE doi = ?",
                 (norm,),

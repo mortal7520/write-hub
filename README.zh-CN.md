@@ -2,7 +2,7 @@
 
 # WriteHub v8.0
 
-**极简、零运行时依赖的 Python 写作编排薄壳（全仓 `< 10,000` 行），直接编排 25 个 MIT / Apache-2.0 顶级开源引擎，并补齐实时学术撤稿核验、文体学反 AI 味、SARIF/CriticMarkup 审校与本地实时预览工作台（`:5292`）。**
+**极简、零运行时依赖的 Python 写作编排薄壳（全仓 `< 10,000` 行），编排 25 个本地开源引擎（22 个 MIT/Apache-2.0 + Unlicense `yt-dlp` + 本地 `wsc` + 可选外部 `ffmpeg`），并补齐实时学术撤稿核验、文体学反 AI 味、SARIF/CriticMarkup 审校与本地实时预览工作台（`:5292`）。**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [在线静态工作台](https://mortal7520.github.io/write-hub/) | [版本发布](https://github.com/mortal7520/write-hub/releases)
 
@@ -21,14 +21,14 @@
 
 大多数写作工具要么只是套一层 Prompt，要么用脆弱正则重复造语法检查、格式转换和 PDF 排版的轮子。WriteHub v8.0 反过来做：
 
-1. **成熟开源能干的，全部交给 25 个真开源引擎**：直接调度预编译的 **Rust / Go / Node（MIT / Apache-2.0）** 单二进制与工具链（`Weavon`、`Harper`、`Vale` 8 大规则包、`Lychee`、`Typst`、`Tinymist`、`Typlite`、`Tylax`、`AutoCorrect`、`zhconv-rs`、`rumdl`、`typos`、`resvg`、`Ink`、`Marp`、`Wenyan`、`Afterwriting`、`MarkItDown`、`Defuddle`、`llama.cpp`），统一挂在可热插拔、失败诚实回报的声明式总线（[modules.json](modules.json)）上。
+1. **成熟开源能干的，全部交给 25 个本地开源引擎**：直接调度预编译的 **Rust / Go / Node** 单二进制与外部工具链（`Weavon`、`Harper`、`Vale` 8 大规则包、`Lychee`、`Typst`、`Tinymist`、`Typlite`、`Tylax`、`AutoCorrect`、`zhconv-rs`、`rumdl`、`typos`、`resvg`、`Ink`、`Marp`、`Wenyan`、`Afterwriting`、`MarkItDown`、`Defuddle`、`llama.cpp` 等），统一挂在可热插拔、失败诚实回报的声明式总线（[modules.json](modules.json)）上。
 2. **自研代码只留给开源生态真正的空白与 2026 前沿写作科学**：中文合规与 PUA 安全幂等润色、带原文引证行号的 5 态事实核验、`{{csv/json/kv}}` 数据绑定、三层实时学术引文与撤稿核验（Retraction Watch + OpenAlex + Crossref）、`arXiv:2608.27855` 改写扁平化检测、中文粒度 CriticMarkup 追踪修订、STORM/WriteHERE 预写规划、EQ-Bench v3 反 AI 味与 Arena-Hard 风格控制对比、ConStory/NST 叙事状态账本、HyperFrames 分镜与 RSS/Atom/JSON Feed，以及零依赖原生 Word 红线与 EPUB 3。
-3. **体量克制、高速可审计**：29 个声明式模块（单 `.py` 文件严格 `<= 400` 行）、全仓严格 `< 10,000` 行、零第三方运行时依赖（`dependencies = []`）、核心质检 `0.41 ms/篇`、12 个紧凑 MCP 工具。
+3. **体量克制、高速可审计**：29 个声明式模块（单 `.py` 文件严格 `<= 400` 行）、全仓严格 `< 10,000` 行、零第三方运行时依赖（`dependencies = []`）、核心质检 `< 5 ms/篇`（`wh bench`）、12 个紧凑 MCP 工具。
 
 ```mermaid
 flowchart LR
-    Input["草稿 / 本地知识库 / 证据 / BibTeX / DOI"] --> Core["writehub/core\nIR 行号映射 | SARIF/rdjsonl | SQLite FTS5 + 引文缓存 | 12 原型"]
-    Core --> OSS["writehub/engines（25 个真 MIT/Apache-2.0 开源引擎）\nWeavon | Harper | Vale 8包 | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
+    Input["草稿 / 本地知识库 / 证据 / BibTeX / DOI"] --> Core["writehub/core\nIR 行号映射 | SARIF/rdjsonl | SQLite FTS5 + 引文缓存 | 12 套档位"]
+    Core --> OSS["writehub/engines（25 个本地开源引擎）\nWeavon | Harper | Vale 8包 | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
     Core --> Craft["writehub/craft（仅做开源空白与前沿核验）\n中文质检润色 | 5态事实 | 实时撤稿 | 编辑部/EQ-Bench\n叙事/NST/POV | 文体漂移/CriticMarkup | 分镜/Feed | Word/EPUB3"]
     OSS --> App["writehub/app\nCLI (wh) | 实时预览工作台 (:5292) | 12 MCP 工具 | Harper/Tinymist LSP"]
     Craft --> App

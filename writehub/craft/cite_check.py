@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from ..core.manifest import is_module_enabled
 from ..core.store import WriteHubStore
 
-_ENTRY_RE = re.compile(r"@(\w+)\s*\{\s*([^,\s]+)\s*,([\s\S]*?)\n?\}(?=\s*(?:@|\Z))")
+_ENTRY_HEAD_RE = re.compile(r"@(\w+)\s*\{\s*([^,\s]+)\s*,")
 _FIELD_RE = re.compile(r"(\w+)\s*=\s*(?:\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}|\"([^\"]*)\"|(\d+))")
 _DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
 _DOI_PFX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.I)
@@ -39,15 +39,29 @@ def normalize_doi(raw: str) -> str:
 
 
 def parse_bibtex(bib_text: str) -> List[Dict[str, str]]:
-    """Parse BibTeX entries cleanly into normalized dicts."""
+    """Parse BibTeX entries via balanced-brace scanning (handles trailing comments & nested braces)."""
+    src = bib_text or ""
     entries: List[Dict[str, str]] = []
-    for m in _ENTRY_RE.finditer(bib_text or ""):
+    pos = 0
+    while (m := _ENTRY_HEAD_RE.search(src, pos)):
+        depth, i, end = 1, m.end(), len(src)
+        while i < end and depth > 0:
+            ch = src[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            i += 1
+        if depth != 0:
+            break
+        body = src[m.end() : i - 1]
         fields: Dict[str, str] = {"entry_type": m.group(1).lower(), "cite_key": m.group(2).strip()}
-        for fm in _FIELD_RE.finditer(m.group(3)):
+        for fm in _FIELD_RE.finditer(body):
             k = fm.group(1).lower()
             v = next((g for g in fm.groups()[1:] if g is not None), "").strip()
             fields[k] = re.sub(r"\s+", " ", v.replace("{", "").replace("}", ""))
         entries.append(fields)
+        pos = i
     return entries
 
 
@@ -212,12 +226,18 @@ def verify_bibliography(
                 elif st == "error":
                     verdict, reason = "lookup_error", f"Transient scholarly API error for DOI '{doi}' (not marked fabricated)."
             if rec is None and verdict == "verified":
-                verdict, reason = "fabricated_doi", f"DOI '{doi}' not found in authoritative index."
+                if verify_live or custom_index is not None:
+                    verdict, reason = "fabricated_doi", f"DOI '{doi}' not found in authoritative index."
+                else:
+                    verdict, reason = "unverified_offline", f"DOI '{doi}' not cached offline; pass verify_live=True or custom_index."
         elif ntitle:
             base_rec = by_title.get(ntitle)
             rec = dict(base_rec) if base_rec is not None else None
             if rec is None:
-                verdict, reason = "ghost_paper", f"Title '{title}' not found in authoritative index."
+                if custom_index is not None or verify_live:
+                    verdict, reason = "ghost_paper", f"Title '{title}' not found in authoritative index."
+                else:
+                    verdict, reason = "unverified_offline", f"Title '{title}' cannot be verified offline without custom_index."
         else:
             verdict, reason = "malformed", "Entry missing both DOI and title."
 
@@ -241,7 +261,7 @@ def verify_bibliography(
             "reason": reason,
         })
 
-    passed = all(r["verdict"] == "verified" for r in results)
+    passed = all(r["verdict"] in ("verified", "unverified_offline") for r in results)
     return {
         "ok": True,
         "status": "ok",

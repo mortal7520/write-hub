@@ -14,25 +14,25 @@ from ..core.profiles import list_profiles
 from ..core.sanitize import audit_repo_sanitization
 from .service import WriteHubService
 
-_HTTP_FORBIDDEN_ARGS = frozenset({
+HTTP_FORBIDDEN_ARGS = frozenset({
     "out_path", "out_dir", "out_png", "out_wav", "out_json", "csv_path", "kb_dir", "base_dir", "repo_dir", "markdown_file",
     "execute_local", "execute_ffmpeg", "execute_tts", "confirm_draftbox", "allow_live_tools", "online_links", "use_qmd",
-    "cover", "server_url", "model_path",
+    "cover", "server_url", "model_path", "raw_typst", "allow_local_files", "spec", "custom_bib_index",
 })
 
 _TOOL_SPECS: Tuple[Tuple[str, str, Dict[str, Any]], ...] = (
-    ("wh_lint", "Run Harper + Vale (8 packs incl. ai-tells/Readability/Microsoft/RedHat) + AutoCorrect + rumdl + typos + Lychee links + SARIF/rdjsonl.", {"text": "string", "domain_id": "string", "use_oss": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean"}),
+    ("wh_lint", "Run Harper + Vale (8 packs incl. ai-tells/Readability/Microsoft/RedHat) + AutoCorrect + rumdl + typos + Lychee links + SARIF/rdjsonl.", {"text": "string", "domain_id": "string", "use_oss": "boolean", "check_links": "boolean", "online_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean"}),
     ("wh_polish", "PUA-safe idempotent polisher (Harper+AutoCorrect+typos+rumdl), stylometric drift guard, span lock & CIPHER diff learner.", {"text": "string", "domain_id": "string", "mode": "string", "use_oss": "boolean", "learn_before": "string", "learn_after": "string"}),
     ("wh_audit", "Unified document audit (lint + Lychee links + 5-state fact verify + OpenAlex/Crossref citation check + AIGC FP + SARIF/rdjsonl).", {"text": "string", "domain_id": "string", "evidence_text": "string", "bib_text": "string", "verify_live_cite": "boolean", "check_links": "boolean", "sarif": "boolean", "rdjsonl": "boolean", "use_oss": "boolean"}),
-    ("wh_fact", "Fact & citation engine: verify (5-state), cite (BibTeX/DOI + opt-in live OpenAlex/Crossref retraction), bind, drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "bib_text": "string", "verify_live": "boolean", "base_dir": "string"}),
-    ("wh_editorial", "Editorial playbooks, de_spin, dfquad, hostile (+optional local LLM), eq_slop (EQ-Bench v3) & prewrite (STORM/WriteHERE).", {"action": "string", "text": "string", "playbook": "string", "persona": "string", "target_words": "integer"}),
-    ("wh_narrative", "Narrative craft: golden3, lorebook, world_state (ConStory/NST), char_card (CCv3), ink (inklecate), pov_firewall, arc_plan, Fountain<->FDX.", {"action": "string", "text": "string", "chapters": "array", "pov_character": "string", "chapter_num": "integer"}),
+    ("wh_fact", "Fact & citation engine: verify (5-state + optional local LLM), cite (BibTeX/DOI + opt-in live OpenAlex/Crossref retraction), load_retractions, bind, drift, disagreement.", {"action": "string", "text": "string", "evidence_text": "string", "bib_text": "string", "verify_live": "boolean", "use_local_llm": "boolean", "base_dir": "string", "bindings": "array", "summaries": "array"}),
+    ("wh_editorial", "Editorial playbooks, de_spin, dfquad, hostile (+optional local LLM), eq_slop (EQ-Bench v3), prewrite (STORM/WriteHERE) & style-controlled compare.", {"action": "string", "text": "string", "draft_a": "string", "draft_b": "string", "evidence_text": "string", "playbook": "string", "persona": "string", "use_local_llm": "boolean", "target_words": "integer"}),
+    ("wh_narrative", "Narrative craft: golden3, lorebook, world_state (ConStory/NST), char_card (CCv3), ink (inklecate), pov_firewall, arc_plan, Fountain<->FDX, revision_pages.", {"action": "string", "text": "string", "fdx_xml": "string", "chapters": "array", "pov_character": "string", "current_chapter": "integer", "chapter_num": "integer", "before": "string", "after": "string"}),
     ("wh_capture", "Capture note, voice dictation, highlights, file (Weavon/MarkItDown/Defuddle), URL (wsc/crawl) or video subtitles into KB.", {"source": "string", "kind": "string", "title": "string", "kb_dir": "string", "allow_live_tools": "boolean"}),
-    ("wh_kb", "Living Obsidian KB: query (FTS5/qmd), ingest, reindex, lint, graph (backlinks/hubs/orphans/stale), expand, anchors, bundle, drift.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string"}),
-    ("wh_publish", "Compile/convert via Weavon (Pandoc 3.14 drop-in), Typst, Tylax (Typst<->LaTeX), Typlite, zhconv, resvg PNG, Marp, Wenyan, Afterwriting, Redline DOCX, EPUB 3, Storyboard JSON, RSS/Atom/JSON Feed & CriticMarkup.", {"format": "string", "text": "string", "title": "string", "out_path": "string", "theme": "string", "variant": "string"}),
+    ("wh_kb", "Living Obsidian KB: query (FTS5/qmd), ingest, reindex, lint, graph (backlinks/hubs/orphans/stale), expand, anchors, bundle, drift.", {"action": "string", "query": "string", "kb_dir": "string", "title": "string", "content": "string", "text": "string", "anchors_markdown": "string", "rel_paths": "array"}),
+    ("wh_publish", "Compile/convert via Weavon (Pandoc 3.14 drop-in + diff), Typst, Tylax, Typlite, zhconv, resvg PNG, Marp, Wenyan, Afterwriting, DOCX/Redline, EPUB 3, Storyboard JSON, Feeds & CriticMarkup.", {"format": "string", "text": "string", "revised_text": "string", "title": "string", "template": "string", "style": "string", "theme": "string", "variant": "string", "use_weavon": "boolean", "accept": "boolean", "out_path": "string"}),
     ("wh_draftbox", "Human-gated Draftbox: wechat_clipboard (CF_HTML), gmail_draft, feishu_tsv, cf_pages_bundle, notebooklm_pack, substack_ghost_md.", {"title": "string", "text": "string", "target": "string", "out_dir": "string", "execute_local": "boolean"}),
-    ("wh_gpu", "Local Vulkan GPU perplexity, loopback local_llm (/v1/chat/completions), read_aloud ear-proofing, Pareto ranker & ffmpeg AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "execute_ffmpeg": "boolean"}),
-    ("wh_admin", "Doctor (25 OSS engines), module verify/enable/disable/swap, profiles, memories search/upsert, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string"}),
+    ("wh_gpu", "Local Vulkan GPU perplexity, loopback local_llm (/v1/chat/completions), read_aloud ear-proofing, Pareto ranker & ffmpeg AV timeline.", {"action": "string", "text": "string", "candidates": "array", "evidence_text": "string", "domain_id": "string", "execute_ffmpeg": "boolean", "execute_tts": "boolean"}),
+    ("wh_admin", "Doctor (25 local engines), module verify/enable/disable/swap, profiles, memories search/upsert, arch_audit & sanitize.", {"action": "string", "module_id": "string", "slot": "string", "provider": "string", "query": "string"}),
 )
 
 
@@ -44,9 +44,9 @@ def _build_tools() -> List[Dict[str, Any]]:
 
 
 def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, http_confined: bool = False) -> Dict[str, Any]:
-    a = {k: v for k, v in (args or {}).items() if not (http_confined and k in _HTTP_FORBIDDEN_ARGS)}
+    a = {k: v for k, v in (args or {}).items() if not (http_confined and k in HTTP_FORBIDDEN_ARGS)}
     if name == "wh_lint":
-        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=bool(a.get("use_oss", True)), check_links=bool(a.get("check_links", False)), sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)))
+        return svc.lint(a.get("text", ""), a.get("domain_id", "everyday_bilingual"), use_oss=bool(a.get("use_oss", True)), check_links=bool(a.get("check_links", False)), online_links=bool(a.get("online_links", False)) and not http_confined, sarif=bool(a.get("sarif", False)), rdjsonl=bool(a.get("rdjsonl", False)))
     if name == "wh_polish":
         if a.get("learn_before") and a.get("learn_after"):
             return svc.learn_diff(a["learn_before"], a["learn_after"], domain_id=a.get("domain_id", "general"), rationale=a.get("rationale", ""))
@@ -202,4 +202,4 @@ def run_mcp_stdio() -> int:
     return 0
 
 
-__all__ = ["handle_jsonrpc_request", "run_mcp_stdio"]
+__all__ = ["HTTP_FORBIDDEN_ARGS", "handle_jsonrpc_request", "run_mcp_stdio"]

@@ -133,13 +133,21 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
         if not re.search(r"dependencies\s*=\s*\[\s*\]", ptxt):
             findings.append({"code": "nonzero-dependencies", "severity": "blocking", "file": "pyproject.toml"})
 
-    # 4. Declarative modules.json integrity & license guard
-    man = load_manifest()
+    # 4. Declarative modules.json integrity & license guard (scoped to target root_dir)
+    if root == repo_root().resolve():
+        man = load_manifest()
+    elif (root / "modules.json").is_file():
+        man = json.loads((root / "modules.json").read_text(encoding="utf-8-sig"))
+    else:
+        man = {}
     for sname, smeta in (man.get("slots") or {}).items():
         lic = str(smeta.get("license") or "")
         if any(bad in lic.upper() for bad in _FORBIDDEN_LIC):
             findings.append({"code": "forbidden-slot-license", "severity": "blocking", "slot": sname, "license": lic})
     for mid, mmeta in (man.get("modules") or {}).items():
+        mlic = str(mmeta.get("license") or "")
+        if mlic and any(bad in mlic.upper() for bad in _FORBIDDEN_LIC):
+            findings.append({"code": "forbidden-module-license", "severity": "blocking", "module": mid, "license": mlic})
         mpath = root / str(mmeta.get("path") or "")
         if not mpath.is_file():
             findings.append({"code": "missing-declared-module", "severity": "blocking", "module": mid, "path": str(mmeta.get("path") or "")})
@@ -177,7 +185,7 @@ def run_arch_audit(root_dir: Path | None = None, *, strict: bool = True) -> Dict
                     sub_loc += _count_lines(fp)
         buckets[sub] = sub_loc
     total_loc = sum(buckets.values())
-    if strict and total_loc >= _MAX_REPO_LOC:
+    if total_loc >= _MAX_REPO_LOC:
         findings.append({"code": "repo-loc-budget-exceeded", "severity": "blocking", "total_loc": total_loc, "limit": _MAX_REPO_LOC})
 
     passed = len(findings) == 0

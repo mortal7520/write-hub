@@ -5,13 +5,15 @@ from __future__ import annotations
 import csv
 import html
 import io
+import ipaddress
 import json
 import re
 import tempfile
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from ..core.manifest import get_slot_provider
+from ..core.manifest import get_slot_provider, is_module_enabled
 from ..core.store import WriteHubStore
 from .kb import ingest_note
 from .registry import find_binary, run_subprocess
@@ -108,10 +110,23 @@ def _extract_file(fp: Path, *, allow_live_tools: bool) -> Dict[str, Any]:
 
 
 def _extract_url(url: str) -> Dict[str, Any]:
-    if _VIDEO_URL_RE.match(url) and (yt := find_binary("yt-dlp")):
+    u = (url or "").strip()
+    if not _URL_RE.match(u) or any(ch.isspace() for ch in u):
+        raise ValueError("URL must start with http:// or https:// without whitespace.")
+    host = (urllib.parse.urlparse(u).hostname or "").lower()
+    if host in ("localhost", "") or host.endswith(".local"):
+        raise ValueError("Loopback/local URLs are rejected by SSRF guard.")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise ValueError("Private/loopback IP URLs are rejected by SSRF guard.")
+    except ValueError as exc:
+        if "SSRF" in str(exc):
+            raise
+    if _VIDEO_URL_RE.match(u) and (yt := find_binary("yt-dlp")):
         with tempfile.TemporaryDirectory() as tmp:
             res = run_subprocess(
-                [yt, "--skip-download", "--write-sub", "--write-auto-sub", "--sub-langs", "zh-Hans,zh,en", "--sub-format", "vtt/srt", "-o", str(Path(tmp) / "vid.%(ext)s"), url],
+                [yt, "--skip-download", "--write-sub", "--write-auto-sub", "--sub-langs", "zh-Hans,zh,en", "--sub-format", "vtt/srt", "-o", str(Path(tmp) / "vid.%(ext)s"), "--", u],
                 timeout_sec=35.0,
             )
             subs = sorted(Path(tmp).glob("*.vtt")) + sorted(Path(tmp).glob("*.srt"))
@@ -119,7 +134,7 @@ def _extract_url(url: str) -> Dict[str, Any]:
                 parsed = _parse_subtitles(subs[0].read_text(encoding="utf-8", errors="replace"))
                 if parsed.strip():
                     return {"text": parsed, "extractor": "yt_dlp_subtitles"}
-    for cli, args in (("wsc", ["read", url]), ("crawl", ["fetch", url, "--format", "markdown"])):
+    for cli, args in (("wsc", ["read", u]), ("crawl", ["fetch", u, "--format", "markdown"])):
         if (exe := find_binary(cli)):
             res = run_subprocess([exe, *args], timeout_sec=30.0)
             if res["status"] == "ok" and res["stdout"].strip():
@@ -139,6 +154,8 @@ def capture_to_kb(
     store: Optional[WriteHubStore] = None,
 ) -> Dict[str, Any]:
     """Capture note, dictation, highlights, file, URL, or video subtitles into local KB + FTS5 index."""
+    if not is_module_enabled("engines.capture_oss"):
+        return {"ok": False, "status": "module_detached", "module": "engines.capture_oss", "error": "engines.capture_oss is detached"}
     raw = str(source or "")
     nk = (kind or "auto").strip().lower()
     extractor, warning, extracted = "inline_text", "", raw

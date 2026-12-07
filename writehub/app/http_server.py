@@ -13,21 +13,22 @@ from .. import __version__
 from ..core.manifest import asset_path
 from ..core.profiles import list_profiles
 from .hooks import run_hook
-from .mcp_server import handle_jsonrpc_request
+from .mcp_server import HTTP_FORBIDDEN_ARGS, handle_jsonrpc_request
 from .service import WriteHubService
 
 _ALLOWED_HOST_RE = re.compile(r"^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", re.I)
 _ALLOWED_ORIGIN_RE = re.compile(r"^https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$", re.I)
 _MAX_BODY_BYTES = 4 * 1024 * 1024
-_FORBIDDEN_HTTP_KEYS = frozenset({
-    "out_path", "out_dir", "out_png", "out_wav", "out_json", "csv_path", "kb_dir", "base_dir", "repo_dir", "markdown_file",
-    "execute_local", "execute_ffmpeg", "execute_tts", "confirm_draftbox", "allow_live_tools", "online_links", "use_qmd",
-    "cover", "server_url", "model_path",
-})
+_FORBIDDEN_HTTP_KEYS = HTTP_FORBIDDEN_ARGS
 
 
 def _strip_unconfined(body: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in body.items() if k not in _FORBIDDEN_HTTP_KEYS}
+
+
+def _safe_err(exc: Exception) -> str:
+    msg = re.sub(r"(?:[A-Za-z]:\\|/(?:home|Users|mnt|tmp|etc|var)/)[^\s'\",;)]+", "<path>", str(exc))
+    return f"{type(exc).__name__}: {msg[:240]}"
 
 
 def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store: bool = True) -> ThreadingHTTPServer:
@@ -78,7 +79,8 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             if data:
@@ -131,7 +133,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 else:
                     self._serve_static(path)
             except Exception as exc:
-                self._send_json(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                self._send_json(500, {"ok": False, "error": _safe_err(exc)})
 
         def do_POST(self) -> None:
             if not self._check_host() or not self._check_post_csrf():
@@ -167,7 +169,7 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                     kind = str(safe.get("kind") or "note").strip().lower()
                     if kind in ("file", "auto"):
                         kind = "note"
-                    self._send_json(200, svc.capture(safe.get("source", ""), kind=kind, title=safe.get("title", ""), allow_live_tools=False))
+                    self._send_json(200, svc.capture(safe.get("source", ""), kind=kind, title=safe.get("title", ""), tags=safe.get("tags") or (), source_url=safe.get("source_url", ""), allow_live_tools=False))
                 elif path == "/api/kb":
                     act = str(safe.pop("action", "query")).lower()
                     if act == "drift":
@@ -185,17 +187,28 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 elif path == "/api/gpu":
                     self._send_json(200, svc.gpu(safe.pop("action", "perplexity"), **safe))
                 elif path == "/api/diff-rules/learn":
-                    self._send_json(200, svc.learn_diff(safe.get("before", ""), safe.get("after", ""), domain_id=safe.get("domain_id", "general"), rationale=safe.get("rationale", "")))
-                elif path == "/api/diff-rules/toggle" and svc.store:
-                    self._send_json(200, svc.store.toggle_diff_rule(str(safe["rule_key"]), enabled=bool(safe.get("enabled", True))))
-                elif path == "/api/diff-rules/delete" and svc.store:
-                    self._send_json(200, svc.store.delete_diff_rule(str(safe["rule_key"])))
+                    if not svc.store:
+                        self._send_json(503, {"ok": False, "error": "Store disabled."})
+                    else:
+                        self._send_json(200, svc.learn_diff(safe.get("before", ""), safe.get("after", ""), domain_id=safe.get("domain_id", "general"), rationale=safe.get("rationale", "")))
+                elif path == "/api/diff-rules/toggle":
+                    if not svc.store:
+                        self._send_json(503, {"ok": False, "error": "Store disabled."})
+                    else:
+                        self._send_json(200, svc.store.toggle_diff_rule(str(safe["rule_key"]), enabled=bool(safe.get("enabled", True))))
+                elif path == "/api/diff-rules/delete":
+                    if not svc.store:
+                        self._send_json(503, {"ok": False, "error": "Store disabled."})
+                    else:
+                        self._send_json(200, svc.store.delete_diff_rule(str(safe["rule_key"])))
                 else:
                     self._send_json(404, {"ok": False, "error": f"Unknown API endpoint: {path}"})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-                self._send_json(400, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                self._send_json(400, {"ok": False, "error": _safe_err(exc)})
+            except PermissionError as exc:
+                self._send_json(403, {"ok": False, "error": _safe_err(exc)})
             except Exception as exc:
-                self._send_json(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                self._send_json(500, {"ok": False, "error": _safe_err(exc)})
 
     return ThreadingHTTPServer((host, int(port)), _Handler)
 

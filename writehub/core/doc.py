@@ -7,11 +7,11 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from .manifest import resolve_home_dir
 
-_FRONTMATTER_RE = re.compile(r"\A---\n[\s\S]*?\n---(?:\n|$)")
+_FRONTMATTER_RE = re.compile(r"\A\ufeff?---\n[\s\S]*?\n---(?:\n|$)")
 _HANZI_RE = re.compile(r"[\u4e00-\u9fff]")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_'-]*")
 _SENT_SPLIT_RE = re.compile(r"(?<=[。！？!?])|(?<=\.)\s+|\n+")
@@ -54,6 +54,7 @@ class DocumentIR:
     paragraphs: Tuple[Tuple[int, int, str], ...]
     metrics: Dict[str, float | int | str]
     ignore_directives: Dict[int, Set[str]] = field(default_factory=dict)
+    ignore_blocks: Tuple[Tuple[int, int, FrozenSet[str]], ...] = ()
 
     def offset_to_line(self, offset: int) -> int:
         """Map any character offset in raw_text to exact 1-based source line number."""
@@ -73,17 +74,20 @@ class DocumentIR:
         return False
 
     def should_ignore(self, start: int, end: int, rule_id: str = "") -> bool:
-        """Orthogonal textlint-style ignore check (protected spans + inline writehub-disable comments)."""
+        """Orthogonal textlint-style ignore check (protected spans + sparse line/block disable directives)."""
         if self.is_protected(start, end):
             return True
         ln = self.offset_to_line(start)
         blocked = self.ignore_directives.get(ln)
-        if not blocked:
-            return False
-        return "*" in blocked or (bool(rule_id) and rule_id in blocked)
+        if blocked and ("*" in blocked or (bool(rule_id) and rule_id in blocked)):
+            return True
+        for bs, be, rules in self.ignore_blocks:
+            if bs <= ln <= be and ("*" in rules or (bool(rule_id) and rule_id in rules)):
+                return True
+        return False
 
 
-_DISABLE_LINE_RE = re.compile(r"<!--\s*writehub-disable(?:-next-line)?(?:\s+([A-Za-z0-9_,.* -]+))?\s*-->", re.I)
+_DISABLE_LINE_RE = re.compile(r"<!--\s*writehub-(disable(?:-next-line)?|enable)(?:\s+([A-Za-z0-9_,.* -]+))?\s*-->", re.I)
 
 
 def _line_starts(text: str) -> Tuple[int, ...]:
@@ -95,15 +99,34 @@ def _line_starts(text: str) -> Tuple[int, ...]:
     return tuple(starts)
 
 
-def _parse_ignore_directives(text: str, starts: Tuple[int, ...]) -> Dict[int, Set[str]]:
+def _parse_ignore_directives(text: str, starts: Tuple[int, ...]) -> Tuple[Dict[int, Set[str]], Tuple[Tuple[int, int, FrozenSet[str]], ...]]:
     out: Dict[int, Set[str]] = {}
+    blocks: List[Tuple[int, int, FrozenSet[str]]] = []
+    lines = text.split("\n")
+    total_lines = len(lines)
+    open_blocks: Dict[str, int] = {}
     for m in _DISABLE_LINE_RE.finditer(text):
         ln = bisect.bisect_right(starts, m.start())
-        target_ln = ln + 1 if "next-line" in m.group(0).lower() else ln
-        raw_rules = (m.group(1) or "").strip()
+        verb = m.group(1).lower()
+        raw_rules = (m.group(2) or "").strip()
         rules = {r.strip() for r in re.split(r"[\s,]+", raw_rules) if r.strip()} if raw_rules else {"*"}
-        out.setdefault(target_ln, set()).update(rules)
-    return out
+        raw_ln = lines[ln - 1].strip() if 1 <= ln <= total_lines else ""
+        if verb == "enable":
+            targets = list(open_blocks) if "*" in rules else [r for r in rules if r in open_blocks]
+            for r in targets:
+                st_ln = open_blocks.pop(r)
+                if ln > st_ln:
+                    blocks.append((st_ln, ln - 1, frozenset({r})))
+        elif verb == "disable-next-line":
+            out.setdefault(ln + 1, set()).update(rules)
+        elif raw_ln == m.group(0).strip():
+            for r in rules:
+                open_blocks.setdefault(r, ln)
+        else:
+            out.setdefault(ln, set()).update(rules)
+    for r, st_ln in open_blocks.items():
+        blocks.append((st_ln, total_lines + 1, frozenset({r})))
+    return out, tuple(blocks)
 
 
 def _collect_spans(text: str, body_start: int) -> Tuple[ProtectedSpan, ...]:
@@ -148,8 +171,8 @@ def is_pure_english_paragraph(para: str) -> bool:
 
 
 def clean_xml_text(raw: str) -> str:
-    """Strip XML 1.0 illegal control characters while preserving tab/LF/CR."""
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", raw or "")
+    """Strip XML 1.0 illegal control characters & lone UTF-16 surrogates while preserving tab/LF/CR."""
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", raw or "")
 
 
 def strip_frontmatter(text: str) -> str:
@@ -166,7 +189,7 @@ def parse_document(text: str) -> DocumentIR:
     body_start = fm.end() if fm else 0
     spans = _collect_spans(norm, body_start)
     masked = _mask_preserving_newlines(norm, body_start, spans)
-    ignores = _parse_ignore_directives(norm, starts)
+    ignores, ignore_blocks = _parse_ignore_directives(norm, starts)
 
     paras: List[Tuple[int, int, str]] = []
     for pm in re.finditer(r"(?:[^\n]+(?:\n(?!\s*\n)[^\n]+)*)", norm[body_start:]):
@@ -217,6 +240,7 @@ def parse_document(text: str) -> DocumentIR:
         paragraphs=tuple(paras),
         metrics=metrics,
         ignore_directives=ignores,
+        ignore_blocks=ignore_blocks,
     )
 
 
@@ -247,6 +271,30 @@ def load_user_dictionary(
     return terms
 
 
+def _safe_pos_int(val: object, default: int = 1) -> int:
+    try:
+        return max(1, int(str(val).split(":", 1)[0]))
+    except (TypeError, ValueError):
+        return default
+
+
+_UNSAFE_USER_REGEX_RE = re.compile(r"\\[1-9]|\(\?[=!<]|\([^)]*[+*{][^)]*\)[+*{?]|\([^)]*\|[^)]*\)[+*{]")
+_UNBOUNDED_QUANT_RE = re.compile(r"(?<!\\)(?:[*+]|\{\d+,\s*\})")
+
+
+def compile_safe_user_regex(pattern: str, flags: int = 0) -> re.Pattern[str]:
+    """Compile caller/overlay regex with strict ReDoS pre-filter (nested + multi-unbounded quantifiers)."""
+    p = str(pattern or "")
+    if not p or len(p) > 200:
+        raise ValueError("Custom regex pattern must be 1..200 chars.")
+    if _UNSAFE_USER_REGEX_RE.search(p) or len(_UNBOUNDED_QUANT_RE.findall(p)) >= 2:
+        raise ValueError("Unsafe regex pattern rejected by ReDoS guard.")
+    try:
+        return re.compile(p, flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid regex pattern: {exc}") from exc
+
+
 def format_diagnostics_sarif(
     findings: Sequence[Dict[str, object]],
     *,
@@ -262,8 +310,8 @@ def format_diagnostics_sarif(
         eng = str(f.get("engine") or "writehub")
         full_id = f"{eng}/{rid}" if "/" not in rid else rid
         lvl = sev_map.get(str(f.get("severity") or "advisory").lower(), "note")
-        ln = max(1, int(f.get("line") or 1))
-        col = max(1, int(f.get("column") or 1))
+        ln = _safe_pos_int(f.get("line"), 1)
+        col = _safe_pos_int(f.get("column"), 1)
         if full_id not in rules_seen:
             rules_seen[full_id] = {"id": full_id, "shortDescription": {"text": f"{eng}: {rid}"}}
         results.append({
@@ -294,8 +342,8 @@ def format_diagnostics_rdjsonl(findings: Sequence[Dict[str, object]], *, path: s
     sev_map = {"blocking": "ERROR", "review_required": "WARNING", "advisory": "INFO"}
     lines: List[str] = []
     for f in findings:
-        ln = max(1, int(f.get("line") or 1))
-        col = max(1, int(f.get("column") or 1))
+        ln = _safe_pos_int(f.get("line"), 1)
+        col = _safe_pos_int(f.get("column"), 1)
         rec = {
             "message": f"[{f.get('engine') or 'writehub'}/{f.get('rule') or f.get('code') or 'rule'}] {f.get('message') or ''}".strip(),
             "location": {"path": path, "range": {"start": {"line": ln, "column": col}}},
@@ -309,6 +357,7 @@ __all__ = [
     "DocumentIR",
     "ProtectedSpan",
     "clean_xml_text",
+    "compile_safe_user_regex",
     "format_diagnostics_rdjsonl",
     "format_diagnostics_sarif",
     "is_pure_english_paragraph",

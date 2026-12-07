@@ -178,7 +178,7 @@ def run_vale_lint(
 
 def run_autocorrect_lint(text: str, *, ext: str = ".md") -> Dict[str, Any]:
     """Run huacnlee/autocorrect (Rust, MIT) AST-aware CJK-English typography linter via zero-disk stdin."""
-    if not is_module_enabled("engines.lint_oss") or get_slot_provider("cjk_formatter") == "disabled":
+    if not is_module_enabled("engines.lint_oss") or get_slot_provider("cjk_formatter") in ("disabled", "stdlib-fallback"):
         return {"ok": True, "status": "detached", "engine": "autocorrect", "available": False, "findings_count": 0, "findings": []}
     exe = find_binary("autocorrect")
     if not exe:
@@ -248,8 +248,11 @@ def run_rumdl_fix(text: str) -> Dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / "doc.md"
         fp.write_text(text or "", encoding="utf-8", newline="")
-        run_subprocess([exe, "fmt", "--no-cache", str(fp)], cwd=Path(tmp), timeout_sec=15.0)
-        fixed = fp.read_text(encoding="utf-8")
+        res = run_subprocess([exe, "fmt", "--no-cache", str(fp)], cwd=Path(tmp), timeout_sec=15.0)
+        if res["status"] != "ok":
+            return {"ok": False, "status": res["status"], "engine": "rumdl", "text": text, "changed": False, "error": (res["stderr"] or res["stdout"]).strip()[:200]}
+        with fp.open("r", encoding="utf-8", newline="") as fh:
+            fixed = fh.read()
         if not (text or "").endswith("\n") and fixed.endswith("\n"):
             fixed = fixed[:-1]
         return {"ok": True, "status": "ok", "engine": "rumdl", "text": fixed, "changed": fixed != (text or "")}
@@ -291,8 +294,11 @@ def run_typos_fix(text: str, *, ext: str = ".md") -> Dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         fp = Path(tmp) / f"doc{_safe_ext(ext)}"
         fp.write_text(text or "", encoding="utf-8", newline="")
-        run_subprocess([exe, "--write-changes", str(fp)], timeout_sec=15.0)
-        fixed = fp.read_text(encoding="utf-8")
+        res = run_subprocess([exe, "--write-changes", str(fp)], timeout_sec=15.0)
+        if res["status"] not in ("ok",) and res.get("returncode") not in (0, 2):
+            return {"ok": False, "status": res["status"], "engine": "typos", "text": text, "changed": False, "error": (res["stderr"] or res["stdout"]).strip()[:200]}
+        with fp.open("r", encoding="utf-8", newline="") as fh:
+            fixed = fh.read()
         return {"ok": True, "status": "ok", "engine": "typos", "text": fixed, "changed": fixed != (text or "")}
 
 
@@ -341,7 +347,7 @@ def run_harper_fix(text: str, *, dialect: str = "us", ext: str = ".md", project_
         if not (isinstance(s, int) and isinstance(e, int) and 0 <= s < e <= len(src) and len(sugs) == 1):
             continue
         mt = str(f.get("match") or "")
-        if mt and not src[s:e].startswith(mt):
+        if mt and src[s:e] != mt:
             continue
         sg = str(sugs[0]).strip()
         if sg.lower() == "remove":
@@ -362,9 +368,13 @@ def run_harper_fix(text: str, *, dialect: str = "us", ext: str = ".md", project_
 
 
 def spawn_harper_ls(extra_args: Optional[List[str]] = None) -> int:
-    """Delegate `wh lsp` directly to native Rust Automattic/harper-ls (Apache-2.0)."""
-    if get_slot_provider("writing_lsp") == "disabled":
+    """Delegate `wh lsp` directly to native Rust Automattic/harper-ls or tinymist per writing_lsp slot."""
+    prov = get_slot_provider("writing_lsp")
+    if prov == "disabled":
         return 1
+    if prov == "tinymist":
+        from .convert_oss import spawn_tinymist_lsp
+        return spawn_tinymist_lsp(extra_args)
     exe = find_binary("harper-ls")
     return 127 if not exe else int(subprocess.run([exe, "--stdio", *(extra_args or [])], check=False).returncode)
 

@@ -31,6 +31,18 @@ from ..engines.publish_oss import compile_afterwriting, compile_marp, compile_ty
 from ..engines.registry import probe_engines
 
 
+FACT_ACTIONS = ("verify", "cite", "load_retractions", "bind", "drift", "disagreement")
+EDITORIAL_ACTIONS = ("playbook", "de_spin", "dfquad", "hostile", "eq_slop", "prewrite", "compare")
+NARRATIVE_ACTIONS = ("golden3", "lorebook", "world_state", "char_card", "ink", "pov_firewall", "arc_plan", "fountain_to_fdx", "fdx_to_fountain", "revision_pages")
+KB_ACTIONS = ("query", "ingest", "reindex", "lint", "graph", "expand", "anchors", "bundle", "drift")
+GPU_ACTIONS = ("perplexity", "local_llm", "read_aloud", "pareto", "av_timeline")
+PUBLISH_FORMATS = (
+    "typst_pdf", "typst_svg", "weavon_docx", "weavon_epub", "weavon_pdf", "weavon_latex", "weavon_html", "weavon_audit", "weavon_diff",
+    "tylax_t2l", "tylax_l2t", "typlite", "zhconv", "marp_html", "marp_pptx", "marp_pdf", "marp_notes", "marp_png",
+    "wenyan", "wenyan_publish", "afterwriting", "docx", "redline_docx", "epub3", "origin_proof", "views", "svg_card", "svg_png", "resvg", "storyboard", "feeds", "critic_diff", "critic_apply",
+)
+
+
 class WriteHubService:
     """Single orchestration surface shared by CLI, HTTP (:5292) & 12-tool MCP server."""
 
@@ -149,7 +161,7 @@ class WriteHubService:
         if act == "verify":
             ev_txt = kw.get("evidence_text", "")
             kb = Path(kw["kb_dir"]) if kw.get("kb_dir") else (default_kb_dir() if not str(ev_txt).strip() else None)
-            return verify_claims(kw.get("text", ""), ev_txt, kb_dir=kb, store=self.store, scope_keywords=kw.get("scope_keywords") or ())
+            return verify_claims(kw.get("text", ""), ev_txt, kb_dir=kb, store=self.store, scope_keywords=kw.get("scope_keywords") or (), use_local_llm=bool(kw.get("use_local_llm", False)))
         if act == "cite":
             return verify_bibliography(kw.get("bib_text") or kw.get("text", ""), custom_index=kw.get("custom_index"), verify_live=bool(kw.get("verify_live", False)), store=self.store)
         if act == "load_retractions":
@@ -201,11 +213,12 @@ class WriteHubService:
         if act == "pov_firewall":
             return check_pov_firewall(kw.get("text", ""), pov_character=kw.get("pov_character", ""), chapter_num=int(kw.get("chapter_num", 1)), secrets=kw.get("secrets") or ())
         if act == "arc_plan":
-            return build_rolling_arc_plan(int(kw.get("current_chapter", 1)), arc_length=int(kw.get("arc_length", 12)), active_threads=kw.get("active_threads") or ())
+            ch = kw.get("current_chapter") if kw.get("current_chapter") is not None else kw.get("chapter_num", 1)
+            return build_rolling_arc_plan(int(ch), arc_length=int(kw.get("arc_length", 12)), active_threads=kw.get("active_threads") or ())
         if act == "fountain_to_fdx":
             return fountain_to_fdx(kw.get("text", ""), title=kw.get("title", "Untitled Script"), out_path=Path(kw["out_path"]) if kw.get("out_path") else None)
         if act == "fdx_to_fountain":
-            return fdx_to_fountain(kw.get("fdx_xml", ""))
+            return fdx_to_fountain(str(kw.get("fdx_xml") or kw.get("text") or ""))
         if act == "revision_pages":
             return build_revision_pages(kw.get("before", ""), kw.get("after", ""), color=kw.get("color", "Blue"))
         raise ValueError(f"Unknown narrative action: {action}")
@@ -240,7 +253,7 @@ class WriteHubService:
         if f == "docx":
             return build_docx(text, title=kw.get("title", "Document"), style=kw.get("style", "memo"), out_path=out_p)
         if f == "redline_docx":
-            return build_redline_docx(text, revised_text=kw.get("revised_text"), edits=kw.get("edits") or (), comments=kw.get("comments") or (), author=kw.get("author", "WriteHub Editor"), out_path=out_p)
+            return build_redline_docx(text, revised_text=kw.get("revised_text"), edits=kw.get("edits") or (), comments=kw.get("comments") or (), author=kw.get("author", "WriteHub Editor"), out_path=out_p, use_weavon=bool(kw.get("use_weavon", False)))
         if f == "epub3":
             return compile_epub3(text, title=kw.get("title", "Untitled Book"), author=kw.get("author", "Author"), language=kw.get("language", "zh-CN"), chapters=kw.get("chapters"), out_path=out_p)
         if f == "origin_proof":
@@ -249,7 +262,10 @@ class WriteHubService:
         if f == "views":
             return derive_markdown_views(text, title=kw.get("title", "Update"), views=kw.get("views") or ("x_thread", "xiaohongshu", "exec_tldr", "release_notes"))
         if f in ("svg_card", "svg_png"):
-            return render_svg_card(kw.get("title", "Card"), text, footer=kw.get("footer", f"WriteHub v{__version__}"), ratio=kw.get("ratio", "3:4"), out_path=out_p, rasterize_png=(f == "svg_png" or bool(kw.get("rasterize_png"))), out_png=Path(kw["out_png"]) if kw.get("out_png") else None)
+            want_png = f == "svg_png" or bool(kw.get("rasterize_png"))
+            png_out = Path(kw["out_png"]) if kw.get("out_png") else (out_p if (want_png and out_p and out_p.suffix.lower() == ".png") else None)
+            svg_out = None if (png_out is not None and png_out == out_p) else out_p
+            return render_svg_card(kw.get("title", "Card"), text, footer=kw.get("footer", f"WriteHub v{__version__}"), ratio=kw.get("ratio", "3:4"), out_path=svg_out, rasterize_png=want_png, out_png=png_out)
         if f == "resvg":
             return rasterize_svg_resvg(text, width=int(kw.get("width", 1080)), out_png=out_p)
         if f == "storyboard":
@@ -349,11 +365,15 @@ class WriteHubService:
     def learn_diff(self, before: str, after: str, *, domain_id: str = "general", rationale: str = "") -> Dict[str, Any]:
         return learn_from_diff(before, after, domain_id=domain_id, rationale=rationale, store=self.store)
 
-    def harper(self, text: str, dialect: str = "us") -> Dict[str, Any]:
-        return run_harper_lint(text, dialect=dialect)
 
-    def vale(self, text: str) -> Dict[str, Any]:
-        return run_vale_lint(text)
-
-
-__all__ = ["WriteHubService", "clean_voice_dictation", "parse_highlights"]
+__all__ = [
+    "EDITORIAL_ACTIONS",
+    "FACT_ACTIONS",
+    "GPU_ACTIONS",
+    "KB_ACTIONS",
+    "NARRATIVE_ACTIONS",
+    "PUBLISH_FORMATS",
+    "WriteHubService",
+    "clean_voice_dictation",
+    "parse_highlights",
+]

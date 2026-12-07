@@ -2,7 +2,7 @@
 
 # WriteHub v8.0
 
-**A thin, zero-dependency Python writing orchestrator (`< 10,000` LOC) wiring 25 real MIT / Apache-2.0 open-source engines together with live scholarly retraction checks, stylometric anti-slop science, SARIF/CriticMarkup CI, and a live-preview local Studio (`:5292`).**
+**A thin, zero-dependency Python writing orchestrator (`< 10,000` LOC) wiring 25 local open-source engines (22 MIT/Apache-2.0 + Unlicense `yt-dlp` + local `wsc` + optional external `ffmpeg`) together with live scholarly retraction checks, stylometric anti-slop science, SARIF/CriticMarkup CI, and a live-preview local Studio (`:5292`).**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [Live Static Studio](https://mortal7520.github.io/write-hub/) | [Releases](https://github.com/mortal7520/write-hub/releases)
 
@@ -21,14 +21,14 @@
 
 Most AI writing tools either wrap a prompt in thin glue or reimplement fragile regex copies of grammar checkers, document converters, and PDF exporters. WriteHub v8.0 takes the opposite approach:
 
-1. **Orchestrate 25 real MIT / Apache-2.0 OSS binaries** (`Weavon`, `Harper`, `Vale` 8-pack, `Lychee`, `Typst`, `Tinymist`, `Typlite`, `Tylax`, `AutoCorrect`, `zhconv-rs`, `rumdl`, `typos`, `resvg`, `Ink`, `Marp`, `Wenyan`, `Afterwriting`, `MarkItDown`, `Defuddle`, `llama.cpp`) behind a fail-honest, hot-swappable declarative slot registry ([modules.json](modules.json)).
+1. **Orchestrate 25 real local OSS engines** (`Weavon`, `Harper`, `Vale` 8-pack, `Lychee`, `Typst`, `Tinymist`, `Typlite`, `Tylax`, `AutoCorrect`, `zhconv-rs`, `rumdl`, `typos`, `resvg`, `Ink`, `Marp`, `Wenyan`, `Afterwriting`, `MarkItDown`, `Defuddle`, `llama.cpp`, plus optional `yt-dlp`/`ffmpeg`/`wsc`) behind a fail-honest, hot-swappable declarative slot registry ([modules.json](modules.json)).
 2. **Focus custom Python strictly on genuine gaps**: Chinese compliance & PUA-safe idempotent polishing, 5-state atomic claim verification with evidence quotes + `{{csv/json/kv}}` data-bound prose, 3-tier live OpenAlex/Crossref citation & retraction checking, `arXiv:2608.27855` stylometric edit-flattening alarms, CriticMarkup diffing, STORM/WriteHERE pre-write planning, EQ-Bench v3 anti-slop & Arena-Hard style-controlled comparison, ConStory/NST world-state ledgers, HyperFrames storyboard + RSS/Atom/JSON Feed emitters, and zero-dep OOXML Track Changes + EPUB 3.
-3. **Stay disciplined, fast, and auditable**: `29` declarative modules (`<= 400` LOC per `.py` file), `< 10,000` total repo LOC, `0` runtime PyPI dependencies (`dependencies = []`), `0.41 ms/doc` core lint speed, and `12` KV-cache-friendly MCP tools.
+3. **Stay disciplined, fast, and auditable**: `29` declarative modules (`<= 400` LOC per `.py` file), `< 10,000` total repo LOC, `0` runtime PyPI dependencies (`dependencies = []`), `< 5 ms/doc` core lint benchmark (`wh bench`), and `12` KV-cache-friendly MCP tools.
 
 ```mermaid
 flowchart LR
     Input["Draft / KB / Evidence / BibTeX / DOIs"] --> Core["writehub/core\nIR, SARIF/rdjsonl, SQLite FTS5 + Cite Cache, 12 Profiles"]
-    Core --> OSS["writehub/engines (25 Real MIT/Apache-2.0 OSS)\nWeavon | Harper | Vale 8-Pack | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
+    Core --> OSS["writehub/engines (25 Local OSS Engines)\nWeavon | Harper | Vale 8-Pack | Lychee | AutoCorrect | zhconv | rumdl | typos\nTypst | Tinymist | Typlite | Tylax | resvg | Ink | Marp | Wenyan | Afterwriting | llama.cpp"]
     Core --> Craft["writehub/craft (Genuine Gaps Only)\nCN Lint/Polish | 5-State Fact | Live Retraction | Editorial/EQ-Bench\nNarrative/NST/POV | Stylometrics/CriticMarkup | Storyboard/Feeds | DOCX/EPUB3"]
     OSS --> App["writehub/app\nCLI (wh) | Live-Preview Studio (:5292) | 12 MCP Tools | Harper & Tinymist LSP"]
     Craft --> App

@@ -379,6 +379,13 @@ class TestV9ArchitectureAndFixes(unittest.TestCase):
             )
             self.assertIn("result", r_tel)
             self.assertTrue(r_tel["result"]["structuredContent"]["ok"])
+            # MCP proxy / Streamable HTTP compatibility: ping + protocolVersion negotiation + prompts/list
+            r_init = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}, service=svc_http)
+            self.assertEqual(r_init["result"]["protocolVersion"], "2025-03-26")
+            r_ping = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 4, "method": "ping"}, service=svc_http)
+            self.assertEqual(r_ping["result"], {})
+            r_pr = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 5, "method": "prompts/list"}, service=svc_http)
+            self.assertEqual(r_pr["result"]["prompts"], [])
 
         # 2. C2: O(n) fenced_code & inline_math ReDoS immunity + nested bounded quantifier guard
         t0 = time.perf_counter()

@@ -138,6 +138,9 @@ def _dispatch_tool(name: str, args: Mapping[str, Any], svc: WriteHubService, *, 
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
+_SUPPORTED_MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+
 def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHubService] = None, http_confined: bool = False) -> Dict[str, Any]:
     """Handle one MCP JSON-RPC 2.0 request (enforces confinement when invoked over HTTP)."""
     rid = req.get("id")
@@ -147,19 +150,27 @@ def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHub
 
     if method == "initialize":
         man = load_manifest()
+        req_ver = str(params.get("protocolVersion") or "").strip()
+        neg_ver = req_ver if req_ver in _SUPPORTED_MCP_VERSIONS else _SUPPORTED_MCP_VERSIONS[0]
         return {
             "jsonrpc": "2.0",
             "id": rid,
             "result": {
-                "protocolVersion": "2025-11-25",
+                "protocolVersion": neg_ver,
                 "serverInfo": {"name": "write-hub", "version": str(man.get("version", __version__))},
                 "capabilities": {"tools": {}, "resources": {}},
             },
         }
-    if method == "notifications/initialized":
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": rid, "result": {}}
+    if method == "notifications/initialized" or method.startswith("notifications/"):
         return {"jsonrpc": "2.0", "id": rid, "result": {}}
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": _build_tools()}}
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": rid, "result": {"prompts": []}}
+    if method == "resources/templates/list":
+        return {"jsonrpc": "2.0", "id": rid, "result": {"resourceTemplates": []}}
     if method == "resources/list":
         return {
             "jsonrpc": "2.0",
@@ -204,6 +215,10 @@ def handle_jsonrpc_request(req: Mapping[str, Any], *, service: Optional[WriteHub
 
 def run_mcp_stdio() -> int:
     """Serve newline-delimited JSON-RPC 2.0 MCP server over stdin/stdout."""
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     svc = WriteHubService(with_store=True)
     for line in sys.stdin:
         s = line.strip()

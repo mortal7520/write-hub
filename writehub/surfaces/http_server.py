@@ -32,7 +32,7 @@ def _safe_err(exc: Exception) -> str:
 
 
 def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store: bool = True) -> ThreadingHTTPServer:
-    """Create a hardened loopback WriteHub v8 HTTP server preserving /health, /api/health, Host/CSRF 403 & confined /mcp."""
+    """Create a hardened loopback WriteHub v9 HTTP server preserving /health, /api/health, Host/CSRF 403 & confined /mcp."""
     svc = WriteHubService(with_store=with_store)
     pub_root = asset_path("public").resolve()
 
@@ -140,6 +140,8 @@ def create_http_server(host: str = "127.0.0.1", port: int = 5292, *, with_store:
                 elif path == "/api/diff-rules":
                     rules = svc.store.list_diff_rules(include_disabled=True) if svc.store else []
                     self._send_json(200, {"ok": True, "rules": rules})
+                elif path == "/mcp":
+                    self._send_json(405, {"ok": False, "error": "Use POST /mcp for JSON-RPC requests; SSE GET stream is not enabled."})
                 elif path == "/llms.txt":
                     self._serve_static("llms.txt")
                 else:
